@@ -76,6 +76,13 @@ class Phone {
   async pending() { return (await this.stored()).records.filter(r => !r.sent); }
 }
 
+/**
+ * Opens the app once more on the same phone, as a browser tab beside the installed app.
+ * @param {Phone} phone - The copy already open. It stays open.
+ * @returns {Promise<Phone>} The new copy, sharing the phone's storage and servers.
+ */
+async function secondCopy(phone) { const other = new Phone(phone.context, phone.app, phone.receiver); await other.open(); return other; }
+
 /** @param {number} offset - Months from now, negative for the past. @returns {string} `YYYY-MM`. */
 function month(offset) {
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + offset);
@@ -89,4 +96,4 @@ const test = base.test.extend({
   phone: async ({ context, app, receiver }, use) => { await use(new Phone(context, app, receiver)); },
 });
 
-module.exports = { test, expect, month, STORE };
+module.exports = { test, expect, month, STORE, secondCopy };
