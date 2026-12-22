@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ספירה">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>ספירת ציוד</title>
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--ink:#111;--muted:#5b6560;--line:#dfe4e0;--ok:#15803d;--okbg:#dcfce7;--bad:#b91c1c;--badbg:#fee2e2;--warn:#92400e;--warnbg:#fef3c7;--pri:#14532d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{background:var(--pri);color:#fff;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px}
+header h1{font-size:17px;margin:0}
+.pill{font-size:12px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.18);white-space:nowrap}
+.pill.off{background:#fbbf24;color:#111}
+main{padding:12px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.kit{border-inline-start:5px solid var(--pri)}
+h2{font-size:17px;margin:0 0 6px}
+h3{font-size:15px;margin:14px 0 6px;color:var(--muted)}
+.sub{font-size:13px;color:var(--muted)}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 14px;min-height:44px}
+button.primary{background:var(--pri);color:#fff;border-color:var(--pri);width:100%;font-weight:600;font-size:17px}
+button.soft{background:#ecfdf3;border-color:#86efac;color:var(--pri);font-weight:600}
+input,select,textarea{font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;width:100%;background:#fff;color:var(--ink)}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+.row{padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.rtop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rtop .name{flex:1;line-height:1.3}
+.step{display:flex;align-items:center;gap:4px;flex:none}
+.step button{width:44px;padding:0;font-size:20px}
+.step input{width:56px;text-align:center;padding:8px 2px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px}
+.flag{display:none;margin-top:8px;background:var(--warnbg);border-radius:8px;padding:8px}
+.flag.show{display:block}
+.flag .grid2{margin-top:4px}
+.short .step input{border-color:var(--bad);background:var(--badbg)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{padding:8px 12px;min-height:42px}
+.seg button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:6px}
+.chips button{padding:6px 0;min-height:48px;font-weight:600;position:relative}
+.chips button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.chips button small{display:block;font-size:10px;font-weight:400;opacity:.8}
+.sealbox{background:#f8faf9;border:1px dashed #a7b3ad;border-radius:10px;padding:10px;margin-top:8px}
+.tabs{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs button{border:0;border-radius:0;background:#fff;font-size:13px;padding:6px 2px;min-height:58px;color:var(--muted)}
+.tabs button b{display:block;font-size:19px}
+.tabs button.act{color:var(--pri);font-weight:700;background:#ecfdf3}
+.badge{display:inline-block;min-width:20px;padding:1px 6px;border-radius:99px;background:var(--bad);color:#fff;font-size:12px;margin-inline-start:4px}
+.note{background:var(--warnbg);color:#713f12;border-radius:8px;padding:10px;font-size:14px;margin:8px 0}
+.okmsg{background:var(--okbg);color:#14532d;border-radius:8px;padding:10px;font-size:14px;margin:8px 0}
+.bad{color:var(--bad)} .ok{color:var(--ok)}
+.rec{font-size:14px;padding:8px 0;border-bottom:1px solid var(--line)}
+.toast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:12px;right:12px;z-index:9;background:#111;color:#fff;border-radius:10px;padding:12px;text-align:center;font-size:15px}
+.hidden{display:none!important}
+.toolbar{display:flex;gap:8px;margin:8px 0}
+.toolbar button{flex:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header><h1 id="hdr">ספירת ציוד</h1><span id="net" class="pill">מחובר</span></header>
+<main id="main"></main>
+<nav class="tabs" id="tabs">
+  <button type="button" data-v="count"><b>℞</b>ספירה</button>
+  <button type="button" data-v="outbox"><b>⇪</b>שליחה<span id="obc"></span></button>
+  <button type="button" data-v="setup"><b>⚙︎</b>הגדרות</button>
+</nav>
+<script src="config.js"></script>
+<script>
+{
+/* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
+let KITS={}, LOCS=[];
+const ROLES = {mtb:'מטפל/ת בכיר/ה (אמבולנס)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
+const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
+
+/* ============ STORAGE ============ */
+const KEY='sfira.v3';
+let S = load();
+if(S.cfg){ KITS=S.cfg.kits; LOCS=S.cfg.locs; }
+function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) return Object.assign(blank(),s);}catch(e){} return blank(); }
+function blank(){ return {code:'',cfg:null,name:'',role:'',site:'',mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{}}; }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('שגיאת שמירה במכשיר'); } }
+try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
+if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+const SYNC = ()=> (window.SYNC_URL||'').trim();
+
+/* ============ HELPERS ============ */
+const $=(s,el=document)=>el.querySelector(s);
+const $$=(s,el=document)=>[...el.querySelectorAll(s)];
+const main=$('#main');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=> (crypto.randomUUID? crypto.randomUUID() : 'x'+Date.now().toString(36)+Math.random().toString(36).slice(2));
+const fmt=ts=>{const d=new Date(ts);return d.toLocaleDateString('he-IL')+' '+d.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});};
+function toast(m){ const d=document.createElement('div'); d.className='toast'; d.textContent=m; document.body.appendChild(d); setTimeout(()=>d.remove(),2600); }
+function monthsTo(ym){ if(!ym) return 99; const [y,m]=ym.split('-').map(Number); const n=new Date(); return (y-n.getFullYear())*12+(m-1-n.getMonth()); }
+const lkey=(k,no,sub,drug)=>[k,no,sub,drug].join('|');
+function badge(){ const n=S.records.filter(r=>!r.sent).length; $('#obc').innerHTML=n?'<span class="badge">'+n+'</span>':''; }
+function net(){ const on=navigator.onLine, el=$('#net'); el.textContent=on?'מחובר':'ללא קליטה, נשמר במכשיר'; el.classList.toggle('off',!on); }
+addEventListener('online',()=>{net();trySync();}); addEventListener('offline',net);
+
+/* ============ NAV ============ */
+let view='count';
+$$('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+function go(v){
+  if(!S.cfg) v='join'; else if(!S.role) v='setup';
+  view=v;
+  $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===v));
+  $('#hdr').textContent = S.cfg&&S.role? 'ספירה '+S.cfg.unit+' · '+ROLES[S.role].split(' ')[0] : 'ספירת ציוד';
+  ({join:vJoin, count:vCount, outbox:vOutbox, setup:vSetup})[v]();
+  scrollTo(0,0);
+}
+
+/* ============ ACCESS CODE ============ */
+async function post(o){
+  const res=await fetch(SYNC(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({code:S.code,...o})});
+  return res.json();
+}
+function vJoin(){
+  main.innerHTML=`<div class="card"><h2>כניסה ראשונה</h2><p class="sub">צריך קליטה פעם אחת. אחר כך האפליקציה עובדת גם בלי קליטה.</p>
+    <label for="cd">קוד כניסה</label><input id="cd" dir="ltr" autocapitalize="characters" autocomplete="off">
+    <div style="margin-top:14px"><button type="button" class="primary" id="jn">כניסה</button></div><p class="sub bad" id="jr"></p>
+    ${SYNC()?'':'<div class="note">כתובת השליחה עוד לא הוגדרה ב-config.js</div>'}</div>
+    <div class="card"><h3 style="margin-top:0">קודם מתקינים, אחר כך נכנסים</h3><p class="sub">אייפון: Safari ← שיתוף ← "הוספה למסך הבית".<br>אנדרואיד: Chrome ← תפריט ⋮ ← "הוספה למסך הבית".<br>לפתוח מהאייקון ולהזין שם את הקוד.</p></div>`;
+  $('#jn').onclick=async()=>{
+    const c=$('#cd').value.trim().toUpperCase(); if(!c||!SYNC()) return;
+    $('#jr').textContent='בודק…';
+    try{ const j=await post({code:c,action:'config'}); if(!j.ok){ $('#jr').textContent=j.error||'הכניסה נכשלה'; return; }
+      S.code=c; S.cfg=j.config; KITS=S.cfg.kits; LOCS=S.cfg.locs; save(); go('setup');
+    }catch(e){ $('#jr').textContent='אין חיבור לגיליון. בדוק/י קליטה ונסה/י שוב.'; }
+  };
+}
+
+/* ============ SETUP ============ */
+function vSetup(){
+  const sel=(id,n,v)=>`<select id="${id}"><option value="">—</option>${Array.from({length:n},(_,i)=>`<option ${String(v)===String(i+1)?'selected':''}>${i+1}</option>`).join('')}</select>`;
+  main.innerHTML=`<div class="card"><h2>הגדרות</h2>
+    <label>שם (יופיע בעמודת האחראי בגיליון)</label><input id="nm" value="${esc(S.name)}" autocomplete="name">
+    <label>תפקיד</label><div class="seg" id="rl">${Object.entries(ROLES).map(([k,l])=>`<button type="button" data-r="${k}" class="${S.role===k?'on':''}">${l}</button>`).join('')}</div>
+    <label>מיקום עיקרי</label><div class="seg" id="st">${LOCS.filter(l=>l!=='מחסן').map(l=>`<button type="button" data-s="${l}" class="${S.site===l?'on':''}">${l}</button>`).join('')}</div>
+    <div id="mineBox"></div>
+    <div style="margin-top:14px"><button type="button" class="primary" id="sv">שמירה</button></div></div>
+    <div class="card"><h3 style="margin-top:0">התקנה על הטלפון</h3>
+    <p class="sub">אייפון: לפתוח ב-Safari ← כפתור השיתוף ← "הוספה למסך הבית".<br>אנדרואיד: לפתוח ב-Chrome ← תפריט ⋮ ← "הוספה למסך הבית" / "התקנת אפליקציה".<br>אחרי ההתקנה לפתוח רק מהאייקון ולמלא כאן שוב את ההגדרות.</p>
+    <p class="sub">${SYNC()?'כתובת שליחה מוגדרת ✓':'<span class="bad">כתובת השליחה עוד לא הוגדרה (config.js). הדיווחים נשמרים במכשיר.</span>'}</p></div>`;
+  const role=()=>S._r??S.role;
+  function mine(){
+    const r=role(), m=S.mine;
+    $('#mineBox').innerHTML = r==='mtb'? `<h3>הערכות שעליי</h3><div class="grid2">
+      <div><label>ווסט מט״ב מס׳</label>${sel('mv',KITS.vest.n,m.vest)}</div><div><label>תיק אר״ן מס׳</label>${sel('ma',KITS.aran.n,m.aran)}</div>
+      <div><label>ארגז שחלוף/תספוקת מס׳ (אם באמבולנס)</label>${sel('mt',KITS.tisp.n,m.tisp)}</div></div>`
+      : r==='medic'? `<h3>הערכה שעליי</h3><label>ערכת חובש מס׳</label>${sel('mm',KITS.medic.n,m.medic)}`
+      : r==='q'? `<p class="sub">במסך הספירה תראה/י את כל הערכות, כולל מצב מחסן לסימון מהיר.</p>` : '';
+  }
+  $('#rl').onclick=e=>{const k=e.target.closest('button')?.dataset.r; if(!k)return; S._r=k; $$('#rl button').forEach(b=>b.classList.toggle('on',b.dataset.r===k)); mine();};
+  $('#st').onclick=e=>{const k=e.target.closest('button')?.dataset.s; if(!k)return; S._s=k; $$('#st button').forEach(b=>b.classList.toggle('on',b.dataset.s===k));};
+  mine();
+  $('#sv').onclick=()=>{
+    const r=role(); if(!r) return toast('בחר/י תפקיד');
+    if(!(S._s??S.site)) return toast('בחר/י מיקום'); S.role=r; S.site=S._s??S.site; S.name=$('#nm').value.trim(); delete S._r; delete S._s;
+    if(r==='mtb'){ S.mine.vest=$('#mv').value; S.mine.aran=$('#ma').value; S.mine.tisp=$('#mt').value; if(!S.mine.vest&&!S.mine.aran) return toast('בחר/י לפחות ווסט או תיק אר״ן'); }
+    if(r==='medic'){ S.mine.medic=$('#mm').value; if(!S.mine.medic) return toast('בחר/י מספר ערכה'); }
+    save(); go('count');
+  };
+}
+
+/* ============ COUNT ============ */
+function vCount(){
+  if(S.role==='q') return vStore();
+  const list = S.role==='mtb'? [['vest',S.mine.vest],['aran',S.mine.aran],['tisp',S.mine.tisp]] : [['medic',S.mine.medic]];
+  const kits=list.filter(([k,no])=>no);
+  main.innerHTML=`<div class="card"><h2>ספירה</h2><p class="sub">"הכל בתקן" ממלא את הכמויות. שנה/י רק מה שחסר. אצווה ותוקף נשמרים מהספירה הקודמת.</p></div>`+
+    kits.map(([k,no])=>kitCard(k,no)).join('')+
+    `<div class="card"><button type="button" class="primary" id="go">שליחת ספירה</button></div>`;
+  kits.forEach(([k,no])=>wireKit(k,no));
+  $('#go').onclick=()=>submitKits(kits);
+}
+
+function kitCard(k,no,opts={}){
+  const K=KITS[k], id=`${k}-${no}`;
+  const loc = S.kitSeen[id]?.loc || (opts.loc) || S.site;
+  return `<div class="card kit" data-kit="${k}" data-no="${no}">
+    <div class="rtop"><div class="name"><h2>${esc(K.label)} ${K.n>1?'מס׳ '+no:''}</h2><div class="sub">${esc(K.name)} · ${K.mkt}</div></div></div>
+    <label>מיקום</label><select class="loc">${LOCS.map(l=>`<option ${l===loc?'selected':''}>${l}</option>`).join('')}</select>
+    ${K.groups.map((g,gi)=> g.sealed? sealedGroup(k,no,g,gi) : openGroup(k,no,g,gi)).join('')}
+  </div>`;
+}
+function rowHtml(k,no,g,r,gi,ri,t){
+  const L=S.last[lkey(k,no,g.sub,r.drug)]||{};
+  return `<div class="row" data-g="${gi}" data-r="${ri}" data-t="${t}">
+    <div class="rtop"><div class="name">${esc(r.drug)}<div class="sub">תקן: ${t}</div></div>
+      <div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" class="cnt" value=""><button type="button" class="pl">+</button></div></div>
+    <div class="grid2"><input class="batch" dir="ltr" placeholder="אצווה" inputmode="numeric" value="${esc(L.batch||'')}"><input class="exp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף"></div>
+    <div class="flag"><span class="msg"></span><div class="grid2"><select class="why"><option value="">סיבה</option>${REASONS.map(x=>`<option>${x}</option>`).join('')}</select><input class="whyt" placeholder="פירוט"></div></div>
+  </div>`;
+}
+function openGroup(k,no,g,gi){
+  return `${g.sub?`<h3>${esc(g.label||g.sub)}</h3>`:''}<div class="toolbar"><button type="button" class="soft all" data-g="${gi}">✓ הכל בתקן</button></div>
+    ${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk)).join('')}`;
+}
+function sealedGroup(k,no,g,gi){
+  const L=S.last[lkey(k,no,g.sub,'#seal')]||{};
+  const multi=g.units>1;
+  return `<div class="sealbox" data-sg="${gi}">
+    <h3 style="margin-top:0">${esc(g.label||g.sub)} <span class="sub">(חתום, לא לפתוח)</span></h3>
+    <div class="rtop"><div class="name">${multi?`${g.unitName} שלמים וחתומים מתוך ${g.units}`:'חותם שלם?'}</div>
+      ${multi? `<div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" class="units" value=""><button type="button" class="pl">+</button></div>`
+             : `<div class="seg"><button type="button" class="sy">כן</button><button type="button" class="sn">לא / נפתח</button></div>`}</div>
+    <div class="grid2"><input class="sealno" dir="ltr" placeholder="מס׳ חותם / אצווה" value="${esc(L.batch||'')}"><input class="sexp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף הערכה"></div>
+    <div class="flag sflag"><span class="msg"></span><div class="grid2"><select class="why"><option value="">סיבה</option>${REASONS.map(x=>`<option>${x}</option>`).join('')}</select><input class="whyt" placeholder="פירוט"></div></div>
+    <div class="opened hidden"><p class="sub">הערכה נפתחה: ספור/י את התוכן.</p>${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk*g.units)).join('')}</div>
+  </div>`;
+}
+function wireKit(k,no){
+  const card=$(`.kit[data-kit="${k}"][data-no="${no}"]`); if(!card) return;
+  const upd=row=>{ const t=+row.dataset.t, c=$('.cnt',row).value, n=c===''?null:+c, ex=$('.exp',row).value, m=monthsTo(ex);
+    const msgs=[]; if(n!==null&&n<t) msgs.push('חסר '+(t-n)); if(n!==null&&n>t) msgs.push('עודף '+(n-t)); if(ex&&m<0) msgs.push('פג תוקף'); else if(ex&&m<=3) msgs.push('תוקף קרוב');
+    row.classList.toggle('short',n!==null&&n<t); $('.flag',row).classList.toggle('show',msgs.length>0); $('.flag .msg',row).textContent=msgs.join(' · ');
+  };
+  $$('.row',card).forEach(row=>{
+    const inp=$('.cnt',row);
+    $('.mn',row).onclick=()=>{inp.value=Math.max(0,(+inp.value||0)-1);upd(row);};
+    $('.pl',row).onclick=()=>{inp.value=(inp.value===''?+row.dataset.t:+inp.value+1);upd(row);};
+    inp.oninput=upd.bind(null,row); $('.exp',row).onchange=upd.bind(null,row);
+  });
+  $$('.all',card).forEach(b=>b.onclick=()=>{ $$(`.row[data-g="${b.dataset.g}"]`,card).forEach(row=>{ if(row.closest('.opened')) return; $('.cnt',row).value=row.dataset.t; upd(row); }); });
+  $$('.sealbox',card).forEach(sb=>{
+    const g=KITS[k].groups[+sb.dataset.sg];
+    const supd=()=>{ const msgs=[]; let open=false;
+      if(g.units>1){ const v=$('.units',sb).value; if(v!==''&&+v<g.units){msgs.push(`${g.units-(+v)} ${g.unitName} לא שלמים`);} if(v!==''&&+v>g.units) msgs.push('עודף'); }
+      else { if(sb.dataset.seal==='no'){ msgs.push('חותם לא שלם'); open=true; } }
+      const m=monthsTo($('.sexp',sb).value); if($('.sexp',sb).value&&m<0) msgs.push('פג תוקף'); else if($('.sexp',sb).value&&m<=3) msgs.push('תוקף קרוב');
+      $('.sflag',sb).classList.toggle('show',msgs.length>0); $('.sflag .msg',sb).textContent=msgs.join(' · ');
+      $('.opened',sb).classList.toggle('hidden',!open);
+    };
+    if(g.units>1){ const u=$('.units',sb); $('.mn',sb).onclick=()=>{u.value=Math.max(0,(u.value===''?g.units:+u.value)-1);supd();}; $('.pl',sb).onclick=()=>{u.value=(u.value===''?g.units:+u.value+1);supd();}; u.oninput=supd; }
+    else { $('.sy',sb).onclick=()=>{sb.dataset.seal='yes';$('.sy',sb).classList.add('on');$('.sn',sb).classList.remove('on');supd();};
+           $('.sn',sb).onclick=()=>{sb.dataset.seal='no';$('.sn',sb).classList.add('on');$('.sy',sb).classList.remove('on');supd();}; }
+    $('.sexp',sb).onchange=supd;
+  });
+}
+
+// Read one kit card into a record, or return an error string
+function readKit(k,no){
+  const K=KITS[k], card=$(`.kit[data-kit="${k}"][data-no="${no}"]`);
+  const loc=$('.loc',card).value, rows=[];
+  const status=(n,t,ex)=> (ex&&monthsTo(ex)<0)?'פג תוקף' : (n<t?'חסר':'תקין');
+  const need=(flag)=>{ const w=$('.why',flag).value, wt=$('.whyt',flag).value.trim(); return {w,wt,txt:[w,wt].filter(Boolean).join(': ')}; };
+  for(const [gi,g] of K.groups.entries()){
+    if(!g.sealed){
+      for(const row of $$(`.row[data-g="${gi}"]`,card)){
+        const r=g.rows[+row.dataset.r], t=+row.dataset.t, c=$('.cnt',row).value;
+        if(c==='') return `${K.label} ${no}: חסרה כמות ב${r.drug} (או "הכל בתקן")`;
+        const n=+c, b=$('.batch',row).value.trim(), ex=$('.exp',row).value, fl=$('.flag',row);
+        if(!ex) return `${K.label} ${no}: חסר תוקף ב${r.drug}`;
+        const rs=need(fl); if(fl.classList.contains('show')&&!rs.w) return `${K.label} ${no}: חסרה סיבה ב${r.drug}`;
+        rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:b,exp:ex,status:status(n,t,ex),reason:rs.txt});
+      }
+    } else {
+      const sb=$(`.sealbox[data-sg="${gi}"]`,card), sno=$('.sealno',sb).value.trim(), sexp=$('.sexp',sb).value, fl=$('.sflag',sb);
+      let units;
+      if(g.units>1){ const v=$('.units',sb).value; if(v==='') return `${K.label} ${no}: כמה ${g.unitName} שלמים ב${g.label}?`; units=+v; }
+      else { if(!sb.dataset.seal) return `${K.label} ${no}: סמן/י אם החותם שלם (${g.label||'ערכה'})`; units= sb.dataset.seal==='yes'?1:0; }
+      if(!sexp) return `${K.label} ${no}: חסר תוקף ל${g.label||'ערכה'}`;
+      const rs=need(fl); if(fl.classList.contains('show')&&!rs.w) return `${K.label} ${no}: חסרה סיבה ב${g.label||'ערכה'}`;
+      const opened = g.units===1 && sb.dataset.seal==='no';
+      const sealNote = opened? `חותם נפתח${sno?' (#'+sno+')':''}` : `חתום, לא נפתח${sno?' · חותם/אצווה '+sno:''}`;
+      if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:g.units,count:units,batch:sno,exp:sexp,status:units<g.units?'חסר':status(units,g.units,sexp),reason:[rs.txt,sealNote].filter(Boolean).join(' · '),seal:true});
+      for(const [ri,r] of g.rows.entries()){
+        const t=r.pk*g.units;
+        if(opened){
+          const row=$(`.opened .row[data-r="${ri}"]`,sb), c=$('.cnt',row).value;
+          if(c==='') return `${K.label} ${no}: הערכה נפתחה, ספור/י ${r.drug}`;
+          const n=+c, ex=$('.exp',row).value||sexp, rfl=$('.flag',row), rr=need(rfl);
+          if(rfl.classList.contains('show')&&!rr.w) return `${K.label} ${no}: חסרה סיבה ב${r.drug}`;
+          rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:$('.batch',row).value.trim()||sno,exp:ex,status:'בבדיקה',reason:[rr.txt,rs.txt,sealNote].filter(Boolean).join(' · ')});
+        } else {
+          const n=r.pk*units;
+          rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:sno,exp:sexp,status:n<t?'חסר':status(n,t,sexp),reason:[rs.txt,sealNote].filter(Boolean).join(' · ')});
+        }
+      }
+      S.last[lkey(k,no,g.sub,'#seal')]={batch:sno,exp:sexp};
+    }
+  }
+  return {k,kit:K.name,mkt:K.mkt,no,loc,rows};
+}
+function submitKits(kits){
+  const out=[];
+  for(const [k,no] of kits){ const r=readKit(k,no); if(typeof r==='string') return toast(r); out.push(r); }
+  out.forEach(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]={batch:x.batch,exp:x.exp}; }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; addRecord(r); });
+  save(); trySync();
+  const issues=out.flatMap(r=>r.rows.filter(x=>x.status!=='תקין').map(x=>`${KITS[r.k].label} ${r.no} · ${x.drug}: ${x.status}${x.reason?' ('+x.reason+')':''}`));
+  main.innerHTML=`<div class="card"><h2>נשמר ✓</h2>${issues.length?`<p class="bad">${issues.length} חריגים:</p>${issues.map(i=>`<div class="rec">${esc(i)}</div>`).join('')}`:'<p class="ok">הכל תקין.</p>'}
+    <p class="sub">${navigator.onLine&&SYNC()?'נשלח לגיליון.':'יישלח אוטומטית כשתהיה קליטה.'}</p>
+    <button type="button" class="primary" id="back">חזרה</button></div>`;
+  $('#back').onclick=()=>go(S.role==='q'?'count':'outbox');
+}
+function addRecord(r){ S.records.push({id:uid(),ts:new Date().toISOString(),by:S.name,role:S.role,kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,sent:false}); badge(); }
+
+/* ============ STORAGE MODE (אחראי צר״פ) ============ */
+let qType=null, qSel=new Set();
+function vStore(){
+  if(qType) return vStoreType();
+  const types=Object.entries(KITS);
+  main.innerHTML=`<div class="card"><h2>כל הערכות</h2><p class="sub">בחר/י סוג ערכה. בערכות עם כמה מספרים אפשר לסמן כמה יחד ולדווח "במחסן, הכל בתקן" בלחיצה אחת.</p></div>`+
+    types.map(([k,K])=>{ const seen=Array.from({length:K.n},(_,i)=>S.kitSeen[`${k}-${i+1}`]).filter(Boolean).length;
+      return `<div class="card" style="padding:0"><button type="button" class="tbtn" data-k="${k}" style="width:100%;border:0;text-align:start;padding:14px;background:none">
+        <b>${esc(K.label)}</b> <span class="sub">(${K.n>1?K.n+' ערכות':'ערכה פלוגתית'})</span><div class="sub">דווחו מהמכשיר הזה: ${seen}/${K.n}</div></button></div>`;}).join('');
+  $$('.tbtn').forEach(b=>b.onclick=()=>{qType=b.dataset.k; qSel=new Set(); vStore();});
+}
+function vStoreType(){
+  const K=KITS[qType], k=qType;
+  if(K.n===1){
+    main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>`+kitCard(k,1,{loc:'מחסן'})+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
+    wireKit(k,1); $('#bk').onclick=()=>{qType=null;vStore();}; $('#go').onclick=()=>submitKits([[k,1]]); return;
+  }
+  const chip=i=>{const s=S.kitSeen[`${k}-${i}`]; return `<button type="button" data-i="${i}" class="${qSel.has(i)?'on':''}">${i}<small>${s?esc(s.loc):''}</small></button>`;};
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>
+    <div class="card"><h2>${esc(K.label)}</h2><p class="sub">סמן/י מספרים, ואז בחר/י פעולה. מתחת לכל מספר מופיע המיקום האחרון שדווח מהמכשיר.</p>
+    <div class="toolbar"><button type="button" id="sa">סמן הכל</button><button type="button" id="sc">נקה</button></div>
+    <div class="chips" id="ch">${Array.from({length:K.n},(_,i)=>chip(i+1)).join('')}</div></div>
+    <div class="card"><label>מיקום לערכות המסומנות</label><select id="bl">${LOCS.map(l=>`<option ${l==='מחסן'?'selected':''}>${l}</option>`).join('')}</select>
+    <label>תוקף מוקדם ביותר בערכות המסומנות (חובה)</label><input type="month" id="be">
+    <label>חותם / אצווה (לא חובה)</label><input id="bb" dir="ltr">
+    <div style="margin-top:12px"><button type="button" class="primary" id="bulk">✓ המסומנות: הכל בתקן${K.groups.some(g=>g.sealed)?' וחתומות':''}</button></div>
+    <div style="margin-top:8px"><button type="button" id="one" style="width:100%">ספירה מפורטת לערכה אחת (לחריגים)</button></div></div>`;
+  const refresh=()=>$$('#ch button').forEach(b=>b.classList.toggle('on',qSel.has(+b.dataset.i)));
+  $('#ch').onclick=e=>{const b=e.target.closest('button'); if(!b)return; const i=+b.dataset.i; qSel.has(i)?qSel.delete(i):qSel.add(i); refresh();};
+  $('#sa').onclick=()=>{for(let i=1;i<=K.n;i++)qSel.add(i);refresh();}; $('#sc').onclick=()=>{qSel.clear();refresh();};
+  $('#bk').onclick=()=>{qType=null;vStore();};
+  $('#bulk').onclick=()=>{
+    if(!qSel.size) return toast('לא סומנו ערכות'); const ex=$('#be').value; if(!ex) return toast('חסר תוקף');
+    const loc=$('#bl').value, b=$('#bb').value.trim(), st=monthsTo(ex)<0?'פג תוקף':'תקין';
+    [...qSel].sort((a,b)=>a-b).forEach(no=>{
+      const rows=[]; K.groups.forEach(g=>{ const u=g.units||1;
+        if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:u,count:u,batch:b,exp:ex,status:st,reason:'דיווח מרוכז: חתום, לא נפתח',seal:true});
+        g.rows.forEach(r=>rows.push({sub:g.sub,drug:r.drug,tak:r.pk*u,count:r.pk*u,batch:b,exp:ex,status:st,reason:'דיווח מרוכז'+(g.sealed?': חתום, לא נפתח':': הכל בתקן')})); });
+      addRecord({kit:K.name,mkt:K.mkt,no,loc,rows}); S.kitSeen[`${k}-${no}`]={loc,ts:Date.now()};
+    });
+    save(); trySync(); toast(`נשמרו ${qSel.size} ערכות ✓`); qSel.clear(); vStoreType();
+  };
+  $('#one').onclick=()=>{
+    if(qSel.size!==1) return toast('סמן/י ערכה אחת בדיוק'); const no=[...qSel][0];
+    main.innerHTML=`<div class="toolbar"><button type="button" id="bk2">→ חזרה</button></div>`+kitCard(k,no,{loc:$('#bl')?.value})+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
+    wireKit(k,no); $('#bk2').onclick=()=>vStoreType(); $('#go').onclick=()=>submitKits([[k,no]]);
+  };
+}
+
+/* ============ OUTBOX + SYNC ============ */
+function vOutbox(){
+  const pend=S.records.filter(r=>!r.sent), done=S.records.filter(r=>r.sent).slice(-12).reverse();
+  const line=r=>`${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
+  main.innerHTML=`<div class="card"><h2>שליחה</h2>${!SYNC()?'<div class="note">כתובת השליחה לא הוגדרה. הכל נשמר במכשיר.</div>':''}
+    <p>${pend.length?pend.length+' דיווחים ממתינים':'הכל נשלח ✓'}</p>${pend.map(r=>`<div class="rec">⏳ ${line(r)}</div>`).join('')}
+    <div style="margin-top:12px"><button type="button" class="primary" id="sn">שלח עכשיו</button></div><p class="sub" id="sres"></p></div>
+    ${done.length?`<div class="card"><h2>נשלחו לאחרונה</h2>${done.map(r=>`<div class="rec">✓ ${line(r)}</div>`).join('')}</div>`:''}`;
+  $('#sn').onclick=async()=>{ $('#sres').textContent='שולח…'; const m=await trySync(); $('#sres').textContent=m; setTimeout(()=>view==='outbox'&&vOutbox(),900); };
+}
+let syncing=false;
+async function trySync(){
+  if(syncing) return 'כבר שולח'; const pend=S.records.filter(r=>!r.sent);
+  if(!pend.length) return 'אין מה לשלוח'; if(!SYNC()) return 'אין כתובת שליחה'; if(!navigator.onLine) return 'אין קליטה. יישלח אוטומטית.';
+  syncing=true;
+  try{
+    const j=await post({records:pend.slice(0,40).map(({sent,...r})=>r)}); const ok=new Set(j.received||[]);
+    S.records.forEach(r=>{ if(ok.has(r.id)) r.sent=true; });
+    if(S.records.length>400) S.records=S.records.filter(r=>!r.sent).concat(S.records.filter(r=>r.sent).slice(-200));
+    save(); badge(); return j.ok? 'נשלחו '+ok.size+' ✓' : 'השרת דחה: '+(j.error||'');
+  }catch(e){ return 'השליחה נכשלה. ננסה שוב כשיש קליטה.'; }
+  finally{ syncing=false; }
+}
+setInterval(trySync,60000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) trySync(); });
+
+net(); badge(); go(S.role?'count':'setup'); trySync();
+}
+</script>
+</body>
+</html>
