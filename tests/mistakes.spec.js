@@ -28,3 +28,58 @@ test('a negative number of packs is not accepted', async ({ phone }) => {
   await phone.send();
   await expect(phone.error()).toContainText('רק מספר שלם, בלי מינוס');
 });
+
+test('what is left in opened packs is counted', async ({ phone, receiver }) => {
+  await openPacks(phone);
+  await expect(phone.page.locator('.loose')).toBeHidden();
+  await phone.page.fill('.units', '2');
+  await phone.page.fill('.sflag .whyt', 'נפתח בטיפול');
+  await phone.send();
+  await expect(phone.error()).toContainText('כמה פריט א נשאר');
+  await phone.page.fill('.left', '5');
+  await phone.send();
+  await expect(phone.saved()).toBeVisible();
+  const { rows } = await sent(receiver);
+  expect(rows[0]).toMatchObject({ drug: 'פריט א', tak: 63, count: 47, status: 'חסר' });
+  expect(rows[0].reason).toBe('נפתח בטיפול · 2 מתוך 3 חתומים · נשאר בפתוחים: 5');
+});
+
+test('more than the opened packs can hold is not accepted', async ({ phone }) => {
+  await openPacks(phone);
+  await phone.page.fill('.units', '2');
+  await phone.page.fill('.sflag .whyt', 'נפתח');
+  for (const value of ['22', '-1']) {
+    await phone.page.fill('.left', value);
+    await phone.send();
+    await expect(phone.error()).toContainText('לכל היותר 21');
+  }
+});
+
+test('opened packs with everything still in them are marked for checking', async ({ phone, receiver }) => {
+  await openPacks(phone);
+  await phone.page.fill('.units', '2');
+  await phone.page.fill('.sflag .whyt', 'נפתח');
+  await phone.page.fill('.left', '21');
+  await phone.send();
+  expect((await sent(receiver)).rows[0]).toMatchObject({ count: 63, status: 'בבדיקה' });
+});
+
+test('a number left in opened packs is ignored once all packs are intact', async ({ phone, receiver }) => {
+  await openPacks(phone);
+  await phone.page.fill('.units', '2');
+  await phone.page.fill('.left', '5');
+  await phone.page.fill('.units', '3');
+  await expect(phone.page.locator('.loose')).toBeHidden();
+  await phone.send();
+  expect((await sent(receiver)).rows[0]).toMatchObject({ count: 63, status: 'תקין', reason: 'חתום, לא נפתח' });
+});
+
+test('an unfinished count keeps what was left in opened packs', async ({ phone }) => {
+  await openPacks(phone);
+  await phone.page.fill('.units', '2');
+  await phone.page.fill('.left', '5');
+  await phone.reopen();
+  await phone.page.click('.tbtn[data-k="box"]');
+  await expect(phone.page.locator('.left')).toBeVisible();
+  await expect(phone.page.locator('.left')).toHaveValue('5');
+});

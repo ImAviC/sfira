@@ -46,6 +46,7 @@ test('missing sealed packs reduce the contents and need a reason', async ({ phon
   await phone.send();
   await expect(phone.error()).toContainText('לבחור או לכתוב סיבה');
   await phone.page.fill('.sflag .whyt', 'מארז חסר');
+  await phone.page.click('.none');
   await phone.send();
   await expect(phone.saved()).toBeVisible();
   await expect.poll(() => receiver.log.length).toBe(1);

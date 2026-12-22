@@ -307,6 +307,24 @@ function openGroup(k,no,g,gi){
   return `${g.sub?`<h3>${esc(g.label||g.sub)}</h3>`:''}<div class="toolbar"><button type="button" class="soft all" data-g="${gi}">✓ הכל בתקן</button></div>
     ${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk)).join('')}`;
 }
+/**
+ * Asks what is left in packs of a group that are no longer sealed. Hidden while all are intact.
+ * @param {object} g - Group with several packs.
+ * @returns {string} HTML.
+ */
+function looseBox(g){
+  return `<div class="loose hidden"><p class="sub">כמה נשאר בסך הכל בתוך ${esc(g.unitName)} שנפתחו?</p>
+    <div class="toolbar"><button type="button" class="soft none">לא נשאר כלום</button></div>
+    ${g.rows.map((r,ri)=>`<div class="rtop line"><div class="name">${esc(r.drug)}<div class="sub max"></div></div><div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" class="left" data-r="${ri}" value="" aria-label="נשאר ${esc(r.drug)}"><button type="button" class="pl">+</button></div></div>`).join('')}</div>`;
+}
+/**
+ * The card part for boxes that must not be opened to count.
+ * @param {string} k - Kit key.
+ * @param {string|number} no - Kit number.
+ * @param {object} g - The group.
+ * @param {number} gi - Its place in the kit.
+ * @returns {string} HTML.
+ */
 function sealedGroup(k,no,g,gi){
   const L=S.last[lkey(k,no,g.sub,'#seal')]||{};
   const multi=g.units>1;
@@ -316,10 +334,34 @@ function sealedGroup(k,no,g,gi){
       ${multi? `<div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" class="units" value=""><button type="button" class="pl">+</button></div>`
              : `<div class="seg"><button type="button" class="sy">כן</button><button type="button" class="sn">לא / נפתח</button></div>`}</div>
     <div class="grid2"><input class="sealno" dir="ltr" placeholder="מס׳ חותם / אצווה" value="${esc(L.batch||'')}"><input class="sexp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף הערכה"></div>
-    ${flagBox('sflag')}
+    ${flagBox('sflag')}${multi?looseBox(g):''}
     <div class="opened hidden"><p class="sub">הערכה נפתחה: ספור/י את התוכן.</p>${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk*g.units)).join('')}</div>
   </div>`;
 }
+/**
+ * Shows the question about opened packs when some are not intact, with the most each drug can have left.
+ * @param {HTMLElement} sb - The group's box.
+ * @param {object} g - The group.
+ */
+function showLoose(sb,g){
+  const v=$('.units',sb).value, open=isCount(v)?g.units-v:0;
+  $('.loose',sb).classList.toggle('hidden',open<=0);
+  $$('.left',sb).forEach(e=>{ $('.max',e.closest('.line')).textContent=`לכל היותר ${open*g.rows[+e.dataset.r].pk}`; });
+}
+/**
+ * Wires the buttons beside the numbers of what is left in opened packs.
+ * @param {HTMLElement} sb - The group's box.
+ */
+function wireLoose(sb){
+  $('.none',sb).onclick=()=>$$('.left',sb).forEach(e=>{ e.value=0; });
+  $$('.loose .line',sb).forEach(l=>{ const e=$('.left',l); $('.mn',l).onclick=()=>{ e.value=Math.max(0,+e.value-1); }; $('.pl',l).onclick=()=>{ e.value=+e.value+1; }; });
+}
+/**
+ * Makes one kit card work, and restores an unfinished count into it.
+ * @param {string} k - Kit key.
+ * @param {string|number} no - Kit number.
+ * Side effects: "התחל מחדש" removes the unfinished count from phone storage.
+ */
 function wireKit(k,no){
   const card=$(`.kit[data-kit="${k}"][data-no="${no}"]`); if(!card) return;
   const upd=row=>{ const t=+row.dataset.t, c=$('.cnt',row).value, n=c===''?null:+c, ex=$('.exp',row).value, m=monthsTo(ex);
@@ -336,13 +378,13 @@ function wireKit(k,no){
   $$('.sealbox',card).forEach(sb=>{
     const g=KITS[k].groups[+sb.dataset.sg];
     const supd=()=>{ const msgs=[]; let open=false;
-      if(g.units>1){ const v=$('.units',sb).value; if(v!==''&&+v<g.units){msgs.push(`${g.units-(+v)} ${g.unitName} לא שלמים`);} if(v!==''&&+v>g.units) msgs.push('עודף'); }
+      if(g.units>1){ const v=$('.units',sb).value; if(v!==''&&+v<g.units){msgs.push(`${g.units-(+v)} ${g.unitName} לא שלמים`);} if(v!==''&&+v>g.units) msgs.push('עודף'); showLoose(sb,g); }
       else { if(sb.dataset.seal==='no'){ msgs.push('חותם לא שלם'); open=true; } }
       const m=monthsTo($('.sexp',sb).value); if($('.sexp',sb).value&&m<0) msgs.push('פג תוקף'); else if($('.sexp',sb).value&&m<=3) msgs.push('תוקף קרוב');
       $('.sflag',sb).classList.toggle('show',msgs.length>0); $('.sflag .msg',sb).textContent=msgs.join(' · ');
       $('.opened',sb).classList.toggle('hidden',!open);
     };
-    if(g.units>1){ const u=$('.units',sb); $('.mn',sb).onclick=()=>{u.value=Math.max(0,(u.value===''?g.units:+u.value)-1);supd();}; $('.pl',sb).onclick=()=>{u.value=(u.value===''?g.units:+u.value+1);supd();}; u.oninput=supd; }
+    if(g.units>1){ const u=$('.units',sb); $('.mn',sb).onclick=()=>{u.value=Math.max(0,(u.value===''?g.units:+u.value)-1);supd();}; $('.pl',sb).onclick=()=>{u.value=(u.value===''?g.units:+u.value+1);supd();}; u.oninput=supd; wireLoose(sb); }
     else { $('.sy',sb).onclick=()=>{sb.dataset.seal='yes';$('.sy',sb).classList.add('on');$('.sn',sb).classList.remove('on');supd();};
            $('.sn',sb).onclick=()=>{sb.dataset.seal='no';$('.sn',sb).classList.add('on');$('.sy',sb).classList.remove('on');supd();}; }
     $('.sexp',sb).onchange=supd; sb._u=supd;
@@ -399,8 +441,14 @@ function readKit(k,no){
       else { if(!sb.dataset.seal) return F($('.seg',sb),`${K.label} ${no}: סמן/י אם החותם שלם (${g.label||'ערכה'})`); units= sb.dataset.seal==='yes'?1:0; }
       if(!sexp) return F($('.sexp',sb),`${K.label} ${no}: חסר תוקף ל${g.label||'ערכה'}`);
       const rs=reasonIn(fl); if(fl.classList.contains('show')&&!rs) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${g.label||'ערכה'}`);
-      const opened = g.units===1 && sb.dataset.seal==='no';
-      const sealNote = opened? `חותם נפתח${sno?' (#'+sno+')':''}` : `חתום, לא נפתח${sno?' · חותם/אצווה '+sno:''}`;
+      const opened = g.units===1 && sb.dataset.seal==='no', left=g.rows.map(()=>0);
+      if(g.units>1&&units<g.units) for(const [ri,r] of g.rows.entries()){
+        const e=$(`.left[data-r="${ri}"]`,sb), max=(g.units-units)*r.pk;
+        if(e.value==='') return F(e.closest('.step'),`${K.label} ${no}: כמה ${r.drug} נשאר בתוך ${g.unitName} שנפתחו? (או "לא נשאר כלום")`);
+        if(!isCount(e.value)||+e.value>max) return F(e.closest('.step'),`${K.label} ${no}: ב${r.drug} יכולים להישאר לכל היותר ${max}. ${WHOLE}`);
+        left[ri]=+e.value;
+      }
+      const sealNote = opened? `חותם נפתח${sno?' (#'+sno+')':''}` : (units<g.units?`${units} מתוך ${g.units} חתומים`:'חתום, לא נפתח')+(sno?' · חותם/אצווה '+sno:'');
       if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:g.units,count:units,batch:sno,exp:sexp,status:units<g.units?'חסר':status(units,g.units,sexp),reason:[rs,sealNote].filter(Boolean).join(' · '),seal:true});
       for(const [ri,r] of g.rows.entries()){
         const t=r.pk*g.units;
@@ -412,8 +460,8 @@ function readKit(k,no){
           if(rfl.classList.contains('show')&&!rr) return F(rfl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
           rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:$('.batch',row).value.trim()||sno,exp:ex,status:'בבדיקה',reason:[rr,rs,sealNote].filter(Boolean).join(' · ')});
         } else {
-          const n=r.pk*units;
-          rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:sno,exp:sexp,status:n<t?'חסר':status(n,t,sexp),reason:[rs,sealNote].filter(Boolean).join(' · ')});
+          const n=r.pk*units+left[ri], st=n<t?'חסר':status(n,t,sexp);
+          rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:sno,exp:sexp,status:st==='תקין'&&left[ri]?'בבדיקה':st,reason:[rs,sealNote,left[ri]?'נשאר בפתוחים: '+left[ri]:''].filter(Boolean).join(' · ')});
         }
       }
       S.last[lkey(k,no,g.sub,'#seal')]={batch:sno,exp:sexp};
