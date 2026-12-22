@@ -2,6 +2,15 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 8
+
+- A name is required in settings.
+- A quantity with a minus or a fraction is refused.
+- When some packs in a set are not sealed, the app asks what is left in them. "לא נשאר כלום" fills in zeros.
+- Kits reported together need a reason when the expiry is past or near.
+- A reason typed before a quantity was corrected is no longer sent.
+- A new main place applies to every kit, also one already reported or half counted.
+
 ## Version 7
 
 - Reports are no longer lost when the app is open twice on one phone, for example from the icon and in a browser tab. After updating, close every open copy once.

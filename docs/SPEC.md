@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 7, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 8, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -33,7 +33,7 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 1. With no kits on the phone, every tab leads to the access code screen. The code is trimmed and upper-cased.
 2. A wrong code shows the receiver's error. No connection shows a message asking to check reception.
 3. After the right code, the code and the kits are stored and are not asked for again.
-4. Settings require a role and a main place. The name is optional.
+4. Settings require a name, a role and a main place. A phone set up without a name is sent to settings before the next count. Reports already waiting still go out.
 
 | Role | Key | Must choose | Sees |
 |---|---|---|---|
@@ -60,16 +60,16 @@ With reception, the app checks for newer lists when it opens, when it comes back
 
 **Open groups** (items counted one by one)
 - "הכל בתקן" fills every quantity with the standard. The user then changes only what differs.
-- Each item needs a quantity and an expiry month. The batch is optional.
+- Each item needs a quantity and an expiry month. Every quantity is a whole number from 0 up; anything else is refused with a message. The batch is optional.
 - Batch and expiry are filled in from the last count on this phone. The quantity never is.
 
 **Sealed groups** (boxes that must not be opened to count)
 - Only the seal, the seal or batch number (optional) and the expiry are checked. The contents are reported at standard with the note "חתום, לא נפתח".
-- A group with several packs asks how many are intact, and the contents are calculated from that number.
+- A group with several packs asks how many are intact, and the contents are calculated from that number. When some are not intact, it also asks what is left of each drug in the opened ones, with one button for "לא נשאר כלום". The answer is added to the count, and cannot be more than those packs hold.
 - If a single box is marked as opened, a reason is required and the contents are counted item by item. An item with no expiry of its own gets the box's.
 - A group with `kitDrug` is also reported as an item in its own right. That line is separate from its contents, so the drug totals are not counted twice.
 
-**Place**: starts as the last place reported for that kit on this phone if it is still in the list, otherwise the main place in settings.
+**Place**: starts as the last place reported for that kit on this phone if it is still in the list, otherwise the main place in settings. After the main place changes, it applies to every kit, including an unfinished count. Storage mode keeps each kit's own last place, unless another place was just chosen on that screen.
 
 **Status of each line**
 
@@ -80,9 +80,10 @@ With reception, the app checks for newer lists when it opens, when it comes back
 | Expiry before this month | `פג תוקף` |
 | Below standard | `חסר` |
 | Above standard | `עודף` |
+| At standard, but part of it is in opened packs | `בבדיקה` |
 | Otherwise | `תקין` |
 
-**A reason is required** for a shortage, a surplus, a broken seal, a past expiry, and an expiry from this month to three months ahead. A choice from the list, typed text, or both are accepted. Both are joined as `choice: text`.
+**A reason is required** for a shortage, a surplus, a broken seal, a past expiry, and an expiry from this month to three months ahead. A choice from the list, typed text, or both are accepted. Both are joined as `choice: text`. If the count is corrected and no reason is needed any more, the old one is not sent.
 
 **Errors** stay beside the button until the next try, start with "לא נשמר", and mark the field that needs attention.
 
@@ -92,7 +93,7 @@ With reception, the app checks for newer lists when it opens, when it comes back
 
 - A kit type with a single kit opens the detailed count directly.
 - For other types, the equipment lead marks any number of kits and reports them together as "all at standard, sealed kits intact".
-- An expiry is required and applies to every marked kit. The place starts as `מחסן`. A seal or batch number is optional.
+- An expiry is required and applies to every marked kit. A past or near one needs a reason, as in section 4. The place starts as `מחסן`. A seal or batch number is optional.
 - Each marked kit becomes its own report, with "דיווח מרוכז" in the reason.
 - Exceptions are entered through the detailed count of a single kit.
 
@@ -106,7 +107,7 @@ This is the part that must never lose a report.
 4. On opening, unsent reports found only in the second copy are restored. If the first copy is gone, everything up to the last full save is restored. An unfinished count has only the first copy.
 5. A report is marked as sent only when the receiver returns its id.
 6. Past 400 stored reports, only the oldest sent ones are removed. Unsent reports are never removed.
-7. The app may be open twice on one phone. Before every save and every send, and when the שליחה screen opens, the reports already stored are combined with those in memory, by id and in order of count time, so neither copy erases the other's. A report sent by either copy stays sent. Only a report whose save failed is taken back. Combining covers reports only, see gap 16 in section 9.
+7. The app may be open twice on one phone. Before every save and every send, and when the שליחה screen opens, the reports already stored are combined with those in memory, by id and in order of count time, so neither copy erases the other's. A report sent by either copy stays sent. Only a report whose save failed is taken back. Combining covers reports only, see gap 9 in section 9.
 8. Changing the storage key or the shape of the data needs a migration, because phones may hold unsent reports.
 
 ## 7. Sending
@@ -131,12 +132,18 @@ The app tries to send after each report, when it opens, when reception returns, 
 - It takes a lock, so two phones cannot write at once.
 - It logs each id once. An id it already has is returned as received and not written again, so a lost reply is safe to resend.
 - It finds the line in `סמים` by kit, number, sub-kit and item, ignoring differences in quote marks and spaces.
-- It updates place, name (when given), count, batch, expiry, status and notes on that line. An item with no line is still logged, marked `לא נמצאה`.
+- It updates place, name, count, batch, expiry, status and notes on that line. An item with no line is still logged, marked `לא נמצאה`.
+- A count made before the one `סמים` already holds for that line is logged and marked in `סוג`, and does not change `סמים`. This relies on the phones' clocks. A time in the future is replaced with the time of arrival.
+- An empty batch keeps the one in `סמים` while the expiry is the same. With another expiry the batch is emptied, and the note says "אצווה לא דווחה".
+- Its part of the note starts with "אפליקציה:". Only that part is replaced, so text typed by hand stays.
+- A report without a name, possible only from an older version, writes "לא צוין שם".
+- If the sheet refuses a cell, for example a place missing from its dropdown, only that cell stays as it was. It is named in the note and in `סוג`, and all the reports are confirmed. If the sheet accepts nothing, nothing is confirmed and the phone tries again.
+- A quantity that is not a whole number from 0 up, possible only from an older version, is logged and marked, and does not change `סמים`.
 
 **What the receiver does with admin actions**
 - A correction adds a line to `ספירות`, marked `תיקון מנהל`, with the old values in `לפני התיקון`. The original line is never changed. It then updates `סמים`, leaving the name of the person responsible.
 - It refuses a correction if the line changed since the admin loaded it. Repeating one that went through is harmless, but the same id with other values is refused.
-- A report counted before a correction but arriving after it is logged, marked as late, and does not change `סמים`. This relies on the phone's clock.
+- A correction counts as the newest count of its line, so an older report arriving after it does not change `סמים`.
 - A list change updates standards in `סמים` and adds lines for new kits and drugs, placed inside the existing block so the formulas in `סיכום סמים` include them.
 - It refuses to remove a kit or drug while `סמים` still shows a quantity for it. A removed line stays, with standard 0.
 - A removed place is still accepted in reports, so a phone that was offline is not blocked.
@@ -153,35 +160,28 @@ The app tries to send after each report, when it opens, when reception returns, 
 
 None is fixed here, because each changes what soldiers see or how the receiver behaves, and needs the owner's decision. The most serious come first.
 
-**Can lose a report or show a wrong number**
+**Can show a wrong number**
 
-1. **`סמים` shows the last report to arrive, not the last count made.** An older count sent late overwrites a newer one, unless the newer one is an admin correction. `ספירות` keeps both.
-2. **One line the sheet refuses can hold up a whole batch.** The receiver answers with an error for all of it, after some lines in `סמים` may already have changed.
-3. **Negative quantities are accepted.**
-4. **An opened pack in a group of several counts as empty.** There is no place to count what is left in it.
-5. **A report can clear details in `סמים`.** An empty batch erases the one there, and notes typed by hand are replaced. A report with no name leaves the previous name beside the new count.
+1. **A phone whose clock is wrong can lose its place in the order.** If it runs behind, its count can look older than one already in `סמים` and not update it. `ספירות` has both, and marks it.
 
 **Can delay a report**
 
-6. **A changed access code locks out installed phones.** There is no screen for a new code, so reports stay on the phone.
-7. **A stalled send blocks the next ones.** The request has no time limit, so on very weak reception the app can answer "כבר שולח" until the browser gives up.
-8. **More than 40 waiting reports take several sends.** The rest go on the next trigger, up to a minute later.
-9. **A download that stalls halfway can keep the app from opening.** The 4-second limit covers only the wait for the answer to start.
+2. **A changed access code locks out installed phones.** There is no screen for a new code, so reports stay on the phone.
+3. **A stalled send blocks the next ones.** The request has no time limit, so on very weak reception the app can answer "כבר שולח" until the browser gives up.
+4. **More than 40 waiting reports take several sends.** The rest go on the next trigger, up to a minute later.
+5. **A download that stalls halfway can keep the app from opening.** The 4-second limit covers only the wait for the answer to start.
 
 **Can mislead**
 
-10. **Kit changes reach a phone only when the app is opened with reception.** Until then it counts against the old standards. The log shows which standard was used.
-11. **Reporting storage kits together skips the reason rule.** An expiry that has passed or is near is accepted with no reason. Past expiry is still marked `פג תוקף`.
-12. **An item with no line in `סמים` is confirmed as arrived.** Only the log shows it.
-13. **A corrected count keeps its old reason.** The field is hidden, but its text is still sent with a line marked `תקין`.
-14. **A new main place does not apply to kits already reported.** They open with their last place, also when another place was just chosen in storage mode.
-15. **The שליחה screen does not refresh after an automatic send.** The number on the tab does.
-16. **Two open copies still do not share settings, unfinished counts, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one can disappear, or one already reported can be offered again. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
-17. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
+6. **Kit changes reach a phone only when the app is opened with reception.** Until then it counts against the old standards. The log shows which standard was used.
+7. **An item with no line in `סמים` is confirmed as arrived.** Only the log shows it.
+8. **The שליחה screen does not refresh after an automatic send.** The number on the tab does.
+9. **Two open copies still do not share settings, unfinished counts, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one can disappear, or one already reported can be offered again. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
+10. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 7. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 8. Each needs its own agreed spec before work starts.
 
 - **Daily check**: short and visual, covering kits present and sealed, devices charged, oxygen, and the ambulance.
 - **Weekly check**: thorough, item by item against the standard, with device tests and a list of what is missing.
@@ -190,7 +190,7 @@ Requested or proposed for the system, and absent from version 7. Each needs its 
 
 An early prototype had versions of the first three. It is not in this repository.
 
-**Open question**: early on, role codes were proposed instead of names. Version 7 sends the typed name.
+**Open question**: early on, role codes were proposed instead of names. Version 8 sends the typed name.
 
 ## 11. Checking a change
 
@@ -207,3 +207,5 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 7. In the sheet, check that `ספירות` has the report once and that the right line in `סמים` changed.
 8. Repeat steps 2 to 4, but turn reception back on while the app is closed, then open it. Expect the report to be sent.
 9. Open the app twice on the same phone, both on the new version. On Android use the icon and a Chrome tab. On iPhone use two Safari tabs, because the installed app and Safari do not share storage. In airplane mode, save a report in the second copy and close it, then save one in the first. Close the first and open it again. Expect 2 reports waiting under שליחה, and both in the sheet once reception returns.
+10. In airplane mode, count a kit on one phone. Then count the same kit with other numbers on a second phone with reception. Turn reception back on for the first phone and open the app. Expect both counts in `ספירות`, the first marked in `סוג`, and the second one's numbers in `סמים`.
+11. As the equipment lead, open a kit with several packs, mark one pack as not intact, and enter what is left in it. Expect the total in `סמים` to include it.
