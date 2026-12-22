@@ -282,13 +282,25 @@ function kitCard(k,no,opts={}){
     ${K.groups.map((g,gi)=> g.sealed? sealedGroup(k,no,g,gi) : openGroup(k,no,g,gi)).join('')}
   </div>`;
 }
+/**
+ * The box that asks for a reason. It is hidden until something is unusual.
+ * @param {string} [cls] - Extra class, to tell it from the boxes of the lines inside.
+ * @returns {string} HTML.
+ */
+function flagBox(cls=''){ return `<div class="flag ${cls}"><span class="msg"></span><div class="grid2"><select class="why"><option value="">בחירת סיבה</option>${REASONS.map(x=>`<option>${x}</option>`).join('')}</select><input class="whyt" placeholder="או לכתוב כאן"></div></div>`; }
+/**
+ * Reads a reason box.
+ * @param {HTMLElement} flag
+ * @returns {string} The choice and the typed text, joined.
+ */
+function reasonIn(flag){ return [$('.why',flag).value,$('.whyt',flag).value.trim()].filter(Boolean).join(': '); }
 function rowHtml(k,no,g,r,gi,ri,t){
   const L=S.last[lkey(k,no,g.sub,r.drug)]||{};
   return `<div class="row" data-g="${gi}" data-r="${ri}" data-t="${t}">
     <div class="rtop"><div class="name">${esc(r.drug)}<div class="sub">תקן: ${t}</div></div>
       <div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" class="cnt" value=""><button type="button" class="pl">+</button></div></div>
     <div class="grid2"><input class="batch" dir="ltr" placeholder="אצווה" inputmode="numeric" value="${esc(L.batch||'')}"><input class="exp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף"></div>
-    <div class="flag"><span class="msg"></span><div class="grid2"><select class="why"><option value="">בחירת סיבה</option>${REASONS.map(x=>`<option>${x}</option>`).join('')}</select><input class="whyt" placeholder="או לכתוב כאן"></div></div>
+    ${flagBox()}
   </div>`;
 }
 function openGroup(k,no,g,gi){
@@ -304,7 +316,7 @@ function sealedGroup(k,no,g,gi){
       ${multi? `<div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" class="units" value=""><button type="button" class="pl">+</button></div>`
              : `<div class="seg"><button type="button" class="sy">כן</button><button type="button" class="sn">לא / נפתח</button></div>`}</div>
     <div class="grid2"><input class="sealno" dir="ltr" placeholder="מס׳ חותם / אצווה" value="${esc(L.batch||'')}"><input class="sexp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף הערכה"></div>
-    <div class="flag sflag"><span class="msg"></span><div class="grid2"><select class="why"><option value="">בחירת סיבה</option>${REASONS.map(x=>`<option>${x}</option>`).join('')}</select><input class="whyt" placeholder="או לכתוב כאן"></div></div>
+    ${flagBox('sflag')}
     <div class="opened hidden"><p class="sub">הערכה נפתחה: ספור/י את התוכן.</p>${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk*g.units)).join('')}</div>
   </div>`;
 }
@@ -356,7 +368,6 @@ function readKit(k,no){
   const K=KITS[k], card=$(`.kit[data-kit="${k}"][data-no="${no}"]`);
   const loc=$('.loc',card).value, rows=[];
   const status=(n,t,ex)=> (ex&&monthsTo(ex)<0)?'פג תוקף' : (n<t?'חסר':n>t?'עודף':'תקין');
-  const need=(flag)=>{ const w=$('.why',flag).value, wt=$('.whyt',flag).value.trim(); return {w,wt,txt:[w,wt].filter(Boolean).join(': ')}; };
   for(const [gi,g] of K.groups.entries()){
     if(!g.sealed){
       for(const row of $$(`.row[data-g="${gi}"]`,card)){
@@ -364,8 +375,8 @@ function readKit(k,no){
         if(c==='') return F($('.step',row),`${K.label} ${no}: חסרה כמות ב${r.drug} (או "הכל בתקן")`);
         const n=+c, b=$('.batch',row).value.trim(), ex=$('.exp',row).value, fl=$('.flag',row);
         if(!ex) return F($('.exp',row),`${K.label} ${no}: חסר תוקף ב${r.drug}`);
-        const rs=need(fl); if(fl.classList.contains('show')&&!rs.txt) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
-        rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:b,exp:ex,status:status(n,t,ex),reason:rs.txt});
+        const rs=reasonIn(fl); if(fl.classList.contains('show')&&!rs) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
+        rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:b,exp:ex,status:status(n,t,ex),reason:rs});
       }
     } else {
       const sb=$(`.sealbox[data-sg="${gi}"]`,card), sno=$('.sealno',sb).value.trim(), sexp=$('.sexp',sb).value, fl=$('.sflag',sb);
@@ -373,21 +384,21 @@ function readKit(k,no){
       if(g.units>1){ const v=$('.units',sb).value; if(v==='') return F($('.step',sb),`${K.label} ${no}: כמה ${g.unitName} שלמים ב${g.label}?`); units=+v; }
       else { if(!sb.dataset.seal) return F($('.seg',sb),`${K.label} ${no}: סמן/י אם החותם שלם (${g.label||'ערכה'})`); units= sb.dataset.seal==='yes'?1:0; }
       if(!sexp) return F($('.sexp',sb),`${K.label} ${no}: חסר תוקף ל${g.label||'ערכה'}`);
-      const rs=need(fl); if(fl.classList.contains('show')&&!rs.txt) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${g.label||'ערכה'}`);
+      const rs=reasonIn(fl); if(fl.classList.contains('show')&&!rs) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${g.label||'ערכה'}`);
       const opened = g.units===1 && sb.dataset.seal==='no';
       const sealNote = opened? `חותם נפתח${sno?' (#'+sno+')':''}` : `חתום, לא נפתח${sno?' · חותם/אצווה '+sno:''}`;
-      if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:g.units,count:units,batch:sno,exp:sexp,status:units<g.units?'חסר':status(units,g.units,sexp),reason:[rs.txt,sealNote].filter(Boolean).join(' · '),seal:true});
+      if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:g.units,count:units,batch:sno,exp:sexp,status:units<g.units?'חסר':status(units,g.units,sexp),reason:[rs,sealNote].filter(Boolean).join(' · '),seal:true});
       for(const [ri,r] of g.rows.entries()){
         const t=r.pk*g.units;
         if(opened){
           const row=$(`.opened .row[data-r="${ri}"]`,sb), c=$('.cnt',row).value;
           if(c==='') return F($('.step',row),`${K.label} ${no}: הערכה נפתחה, ספור/י ${r.drug}`);
-          const n=+c, ex=$('.exp',row).value||sexp, rfl=$('.flag',row), rr=need(rfl);
-          if(rfl.classList.contains('show')&&!rr.txt) return F(rfl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
-          rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:$('.batch',row).value.trim()||sno,exp:ex,status:'בבדיקה',reason:[rr.txt,rs.txt,sealNote].filter(Boolean).join(' · ')});
+          const n=+c, ex=$('.exp',row).value||sexp, rfl=$('.flag',row), rr=reasonIn(rfl);
+          if(rfl.classList.contains('show')&&!rr) return F(rfl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
+          rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:$('.batch',row).value.trim()||sno,exp:ex,status:'בבדיקה',reason:[rr,rs,sealNote].filter(Boolean).join(' · ')});
         } else {
           const n=r.pk*units;
-          rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:sno,exp:sexp,status:n<t?'חסר':status(n,t,sexp),reason:[rs.txt,sealNote].filter(Boolean).join(' · ')});
+          rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:sno,exp:sexp,status:n<t?'חסר':status(n,t,sexp),reason:[rs,sealNote].filter(Boolean).join(' · ')});
         }
       }
       S.last[lkey(k,no,g.sub,'#seal')]={batch:sno,exp:sexp};
