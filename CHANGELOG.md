@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 7
+
+- Reports are no longer lost when the app is open twice on one phone, for example from the icon and in a browser tab. After updating, close every open copy once.
+
 ## Version 6
 
 - A count above the standard is reported as "עודף" instead of "תקין", and is listed as an exception after saving.
