@@ -1,0 +1,91 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { config, CODE } = require('./kits');
+
+const ROOT = path.join(__dirname, '..', '..');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+
+/**
+ * Starts a local server whose reception can be cut.
+ * @param {Function} handler - Node request handler, used while the server is reachable.
+ * @returns {Promise<{url: string, close: Function, unreachable: boolean, stalled: boolean}>} Set `unreachable`
+ *   to drop every connection (no reception), or `stalled` to never answer (very weak reception).
+ * Side effects: opens a port on 127.0.0.1 until close() is called.
+ */
+function listen(handler) {
+  return new Promise(resolve => {
+    const server = http.createServer((req, res) => {
+      if (self.unreachable) return req.socket.destroy();
+      if (!self.stalled) handler(req, res);
+    });
+    const self = { unreachable: false, stalled: false };
+    server.listen(0, '127.0.0.1', () => resolve(Object.assign(self, {
+      url: `http://127.0.0.1:${server.address().port}/`,
+      close: () => new Promise(done => { server.close(() => done()); server.closeAllConnections(); }),
+    })));
+  });
+}
+
+/**
+ * Serves the real app files, with config.js pointing at the stand-in receiver so no test reaches the sheet.
+ * @param {string} syncUrl - Address of the stand-in receiver.
+ * @returns {Promise<object>} The server, as described in listen().
+ * Side effects: reads the app files from disk and opens a local port.
+ */
+function startApp(syncUrl) {
+  return listen((req, res) => {
+    const name = new URL(req.url, 'http://x').pathname.slice(1) || 'index.html';
+    if (name === 'config.js') {
+      res.writeHead(200, { 'Content-Type': TYPES['.js'] });
+      return res.end(`window.SYNC_URL = ${JSON.stringify(syncUrl)};`);
+    }
+    const file = path.join(ROOT, path.basename(name));
+    if (!TYPES[path.extname(file)] || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] });
+    fs.createReadStream(file).pipe(res);
+  });
+}
+
+/**
+ * Logs each report once, as the real receiver does, so a resend is harmless.
+ * @param {object[]} log - Reports kept so far. New ones are added to it.
+ * @param {object[]} records - Reports in this request.
+ * @returns {string[]} The ids of all of them, including repeats.
+ */
+function keepOnce(log, records) {
+  for (const rec of records) if (!log.some(x => x.id === rec.id)) log.push(rec);
+  return records.map(rec => rec.id);
+}
+
+/**
+ * Stand-in for doPost in sfira-backend (contract: docs/SPEC.md, "Sending"). It checks the code,
+ * returns the kits, logs each report id once and answers with the ids it received.
+ * mode: 'ok' | 'down' (drops the connection) | 'loseReply' (logs, then drops the connection)
+ *     | 'reject' (answers ok:false) | 'partial' (takes only the first report) | 'hold' (waits for release())
+ * @returns {Promise<object>} The server plus `mode`, `config`, `log` (reports kept), `posts` (ids in each request)
+ *   and `release`.
+ * Side effects: opens a local port. Reports are kept in memory only, and no sheet is written.
+ */
+async function startReceiver() {
+  const r = await listen((req, res) => {
+    let raw = '';
+    req.on('data', d => { raw += d; });
+    req.on('end', async () => {
+      const reply = o => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(o)); };
+      const body = JSON.parse(raw);
+      if (r.mode === 'down') return req.socket.destroy();
+      if (body.code !== CODE) return reply({ ok: false, error: 'קוד כניסה שגוי', received: [] });
+      if (body.action === 'config') return reply({ ok: true, config: r.config });
+      r.posts.push(body.records.map(x => x.id));
+      if (r.mode === 'reject') return reply({ ok: false, error: 'שגיאת בדיקה', received: [] });
+      if (r.mode === 'hold') await new Promise(go => { r.release = go; });
+      const received = keepOnce(r.log, r.mode === 'partial' ? body.records.slice(0, 1) : body.records);
+      if (r.mode === 'loseReply') return req.socket.destroy();
+      reply({ ok: true, received });
+    });
+  });
+  return Object.assign(r, { mode: 'ok', config: structuredClone(config), log: [], posts: [], release: () => {} });
+}
+
+module.exports = { startApp, startReceiver };
