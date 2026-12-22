@@ -1,0 +1,177 @@
+# sfira: specification
+
+What the app must do, taken from the code of version 6, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in `CONFIG` in `sfira-backend/Code.js`.
+
+Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
+
+## 1. Purpose and limits
+
+- Soldiers count the controlled drugs in their medical kits on their own phone, in Hebrew, right to left.
+- It works on iPhone (Safari) and Android (Chrome), installed to the home screen from a link. There is no app store.
+- It costs nothing to run: GitHub Pages serves the app, and Google Apps Script receives the reports into a Google Sheet.
+- Everything except the first entry works with no reception.
+
+| Part | Where | Role |
+|---|---|---|
+| App | `index.html`, `config.js`, `sw.js`, `manifest.webmanifest`, icons | The whole phone app, with no build step |
+| Receiver | `sfira-backend/Code.js`, deployed as an Apps Script web app | Checks the code, hands out the kits, writes to the sheet |
+| Sheet tab `ספירות` | Google Sheet | The full log: one line per item per report, never overwritten |
+| Sheet tab `סמים` | Google Sheet | The current state: one line per item per kit, updated by each report |
+
+## 2. Privacy
+
+- The public files contain no unit identity, quantities, catalogue numbers, places or access code. The kits arrive from the receiver only after the right access code.
+- The access code is created by `setup()` and stored in the script's properties. It is sent to soldiers privately, separately from the link.
+- The address in `config.js` is public by necessity. Without the code the receiver returns nothing and stores nothing.
+- Each report carries the name typed in settings. Personal numbers are never asked for.
+
+## 3. First entry and settings
+
+1. With no kits on the phone, every tab leads to the access code screen. The code is trimmed and upper-cased.
+2. A wrong code shows the receiver's error. No connection shows a message asking to check reception.
+3. After the right code, the code and the kits are stored and are not asked for again.
+4. Settings require a role and a main place. The name is optional.
+
+| Role | Key | Must choose | Sees |
+|---|---|---|---|
+| Senior medic (ambulance) | `mtb` | At least a vest or an אר״ן bag; the exchange box is optional | Only the chosen kits |
+| Medic | `medic` | One kit number | Only that kit |
+| Company medical equipment lead | `q` | Nothing more | Every kit, in storage mode |
+
+The app looks up the kit keys `vest`, `aran`, `tisp` and `medic` by name, so the receiver must keep them.
+
+## 4. Counting a kit
+
+**Open groups** (items counted one by one)
+- "הכל בתקן" fills every quantity with the standard. The user then changes only what differs.
+- Each item needs a quantity and an expiry month. The batch is optional.
+- Batch and expiry are filled in from the last count on this phone. The quantity never is.
+
+**Sealed groups** (boxes that must not be opened to count)
+- Only the seal, the seal or batch number (optional) and the expiry are checked. The contents are reported at standard with the note "חתום, לא נפתח".
+- A group with several packs asks how many are intact, and the contents are calculated from that number.
+- If a single box is marked as opened, a reason is required and the contents are counted item by item. An item with no expiry of its own gets the box's.
+- A group with `kitDrug` is also reported as an item in its own right. That line is separate from its contents, so the drug totals are not counted twice.
+
+**Place**: starts as the last place reported for that kit on this phone, otherwise the main place in settings.
+
+**Status of each line**
+
+| Condition, first match wins | Status |
+|---|---|
+| Contents of an opened box | `בבדיקה` |
+| Fewer intact sealed units than standard | `חסר` |
+| Expiry before this month | `פג תוקף` |
+| Below standard | `חסר` |
+| Above standard | `עודף` |
+| Otherwise | `תקין` |
+
+**A reason is required** for a shortage, a surplus, a broken seal, a past expiry, and an expiry from this month to three months ahead. A choice from the list, typed text, or both are accepted. Both are joined as `choice: text`.
+
+**Errors** stay beside the button until the next try, start with "לא נשמר", and mark the field that needs attention.
+
+**Unfinished counts** are kept on every change and restored for 12 hours, with an option to start again.
+
+## 5. Storage mode
+
+- A kit type with a single kit opens the detailed count directly.
+- For other types, the equipment lead marks any number of kits and reports them together as "all at standard, sealed kits intact".
+- An expiry is required and applies to every marked kit. The place starts as `מחסן`. A seal or batch number is optional.
+- Each marked kit becomes its own report, with "דיווח מרוכז" in the reason.
+- Exceptions are entered through the detailed count of a single kit.
+
+## 6. Saving on the phone
+
+This is the part that must never lose a report.
+
+1. A report is saved on the phone before anything is sent.
+2. It is stored twice: in `localStorage` under `sfira.v3`, and in IndexedDB (database `sfira`, store `s`).
+3. "נשמר ✓" appears only after at least one copy is confirmed. If neither is, the app says it was not saved, keeps the screen filled in, and allows another try without creating a duplicate.
+4. On opening, unsent reports found only in the second copy are restored. If the first copy is gone, everything up to the last full save is restored. An unfinished count has only the first copy.
+5. A report is marked as sent only when the receiver returns its id.
+6. Past 400 stored reports, only the oldest sent ones are removed. Unsent reports are never removed on purpose, but see gap 1 in section 9.
+7. Changing the storage key or the shape of the data needs a migration, because phones may hold unsent reports.
+
+## 7. Sending
+
+The app tries to send after each report, when it opens, when reception returns, when it comes back to the screen, every 60 seconds while open, and on "שלח עכשיו". On iPhone nothing is sent while the app is closed.
+
+**Request**: `POST` to `SYNC_URL` as `text/plain`, which avoids a CORS preflight that Apps Script cannot answer.
+
+- Entry: `{code, action: "config"}` returns `{ok: true, config: {unit, locs, kits}}`.
+- Reports: `{code, records: [...]}`, at most 40, returns `{ok, received: [ids], error?}`.
+
+**Report**: `id`, `ts` (ISO time of the count), `by`, `role`, `kit`, `mkt`, `no`, `loc`, `rows`.
+**Row**: `sub`, `drug`, `tak` (standard), `count`, `batch`, `exp` (`YYYY-MM`), `status`, `reason`, and `seal` on a `kitDrug` line.
+
+**What the receiver does**
+- It refuses a wrong code and stores nothing.
+- It takes a lock, so two phones cannot write at once.
+- It logs each id once. An id it already has is returned as received and not written again, so a lost reply is safe to resend.
+- It finds the line in `סמים` by kit, number, sub-kit and item, ignoring differences in quote marks and spaces.
+- It updates place, name (when given), count, batch, expiry, status and notes on that line. An item with no line is still logged, marked `לא נמצאה`.
+
+**What the user sees**: "הגיע לגיליון ✓" only after the receiver confirms. Otherwise the report is shown as waiting on the phone, and the tab shows how many are waiting.
+
+## 8. Opening with no reception, and updates
+
+- `sw.js` stores the app's files on the first visit. It asks the network first. If no answer starts within 4 seconds, it uses the stored copy.
+- It never touches the requests that send reports.
+- On each release, a change to an app file raises both `VER` in `index.html` and `CACHE` in `sw.js`. The settings screen shows the version, which is how users confirm an update.
+
+## 9. Known gaps
+
+None is fixed here, because each changes what soldiers see or how the receiver behaves, and needs the owner's decision. The most serious come first.
+
+**Can lose a report or show a wrong number**
+
+1. **Two open copies of the app overwrite each other.** Each keeps everything in memory and rewrites both stored copies when it saves. A report saved in one can be erased by the next save in the other. Until this is fixed, use the app only from its icon, never also in a browser tab.
+2. **`סמים` shows the last report to arrive, not the last count made.** An older count sent late overwrites a newer one. `ספירות` keeps both.
+3. **One line the sheet refuses can hold up a whole batch.** The receiver answers with an error for all of it, after some lines in `סמים` may already have changed.
+4. **Negative quantities are accepted.**
+5. **An opened pack in a group of several counts as empty.** There is no place to count what is left in it.
+6. **A report can clear details in `סמים`.** An empty batch erases the one there, and notes typed by hand are replaced. A report with no name leaves the previous name beside the new count.
+
+**Can delay a report**
+
+7. **A changed access code locks out installed phones.** There is no screen for a new code, so reports stay on the phone.
+8. **A stalled send blocks the next ones.** The request has no time limit, so on very weak reception the app can answer "כבר שולח" until the browser gives up.
+9. **More than 40 waiting reports take several sends.** The rest go on the next trigger, up to a minute later.
+10. **A download that stalls halfway can keep the app from opening.** The 4-second limit covers only the wait for the answer to start.
+
+**Can mislead**
+
+11. **Kit changes never reach phones that already entered.** The kits are fetched only with the access code.
+12. **Reporting storage kits together skips the reason rule.** An expiry that has passed or is near is accepted with no reason. Past expiry is still marked `פג תוקף`.
+13. **An item with no line in `סמים` is confirmed as arrived.** Only the log shows it.
+14. **A corrected count keeps its old reason.** The field is hidden, but its text is still sent with a line marked `תקין`.
+15. **A new main place does not apply to kits already reported.** They open with their last place, also when another place was just chosen in storage mode.
+16. **The שליחה screen does not refresh after an automatic send.** The number on the tab does.
+
+## 10. Planned, not built
+
+Requested or proposed for the system, and absent from version 6. Each needs its own agreed spec before work starts.
+
+- **Daily check**: short and visual, covering kits present and sealed, devices charged, oxygen, and the ambulance.
+- **Weekly check**: thorough, item by item against the standard, with device tests and a list of what is missing.
+- **Controlled-drug log**: each receipt, use, transfer, breakage and expiry as its own entry, ideally confirmed by two people, with the balance calculated from the entries. The official forms remain the formal record.
+- **Blood products**: off until needed.
+
+An early prototype had versions of the first three. It is not in this repository.
+
+**Open question**: early on, role codes were proposed instead of names. Version 6 sends the typed name.
+
+## 11. Checking a change
+
+`npm test` runs the app in Chromium at iPhone size against an invented set of kits and a stand-in receiver. It cannot reach the real sheet. It is not Safari, and it does not run the real `Code.js`.
+
+Any change to saving or sending also needs these steps on a real iPhone (Safari, installed) and a real Android phone (Chrome, installed), with a test name and a kit agreed with the owner, and the test lines cleared from the sheet afterwards:
+
+1. With reception, close the app fully and open it from the icon. Check the version at the bottom of הגדרות.
+2. Turn on airplane mode and make sure Wi-Fi is off.
+3. Fill in a count with one shortage and a typed reason, and press שליחת ספירה. Expect "נשמר ✓" and "שמור בטלפון".
+4. Close the app fully and open it from the icon, still in airplane mode. Expect it to open, with one report waiting under שליחה.
+5. Start another count, change one quantity, close the app fully and open it. Expect the count to be restored.
+6. Turn airplane mode off with the app open. Within a minute the number on the שליחה tab should clear. Tap שליחה again and expect the report under "נשלחו לאחרונה".
+7. In the sheet, check that `ספירות` has the report once and that the right line in `סמים` changed.
+8. Repeat steps 2 to 4, but turn reception back on while the app is closed, then open it. Expect the report to be sent.
