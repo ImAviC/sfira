@@ -27,6 +27,7 @@ test('kits past their expiry are reported as expired', async ({ phone, receiver 
   await phone.page.click('.tbtn[data-k="medic"]');
   await phone.page.click('#ch button[data-i="3"]');
   await phone.page.fill('#be', month(-1));
+  await phone.page.fill('.bflag .whyt', 'סיבה');
   await phone.page.click('#bulk');
   await expect.poll(() => receiver.log.length).toBe(1);
   expect(receiver.log[0].rows[0].status).toBe('פג תוקף');

@@ -299,9 +299,10 @@ function flagBox(cls=''){ return `<div class="flag ${cls}"><span class="msg"></s
 /**
  * Reads a reason box.
  * @param {HTMLElement} flag
- * @returns {string} The choice and the typed text, joined.
+ * @returns {string} The choice and the typed text, joined. Empty while the box is hidden, because its text then
+ *   explains something that was already corrected.
  */
-function reasonIn(flag){ return [$('.why',flag).value,$('.whyt',flag).value.trim()].filter(Boolean).join(': '); }
+function reasonIn(flag){ if(!flag.classList.contains('show')) return ''; return [$('.why',flag).value,$('.whyt',flag).value.trim()].filter(Boolean).join(': '); }
 function rowHtml(k,no,g,r,gi,ri,t){
   const L=S.last[lkey(k,no,g.sub,r.drug)]||{};
   return `<div class="row" data-g="${gi}" data-r="${ri}" data-t="${t}">
@@ -519,6 +520,18 @@ function vStore(){
         <b>${esc(K.label)}</b> <span class="sub">(${K.n>1?K.n+' ערכות':'ערכה פלוגתית'})</span><div class="sub">דווחו מהמכשיר הזה: ${seen}/${K.n}</div></button></div>`;}).join('');
   $$('.tbtn').forEach(b=>b.onclick=()=>{qType=b.dataset.k; qSel=new Set(); vStore();});
 }
+/**
+ * Asks for a reason when the shared expiry of the marked kits is past or near, as the detailed count does.
+ * Side effects: shows or hides the reason box.
+ */
+function flagShared(){
+  const ex=$('#be').value, m=monthsTo(ex), msg=!ex||m>3?'':m<0?'פג תוקף':'תוקף קרוב', f=$('.bflag');
+  f.classList.toggle('show',!!msg); $('.msg',f).textContent=msg;
+}
+/**
+ * Storage screen of one kit type: marks kits to report together, or opens the detailed count.
+ * Side effects: reporting writes phone storage, then tries to send.
+ */
 function vStoreType(){
   const K=KITS[qType], k=qType;
   if(K.n===1){
@@ -531,7 +544,7 @@ function vStoreType(){
     <div class="toolbar"><button type="button" id="sa">סמן הכל</button><button type="button" id="sc">נקה</button></div>
     <div class="chips" id="ch">${Array.from({length:K.n},(_,i)=>chip(i+1)).join('')}</div></div>
     <div class="card"><label>מיקום לערכות המסומנות</label><select id="bl">${LOCS.map(l=>`<option ${l==='מחסן'?'selected':''}>${l}</option>`).join('')}</select>
-    <label>תוקף מוקדם ביותר בערכות המסומנות (חובה)</label><input type="month" id="be">
+    <label>תוקף מוקדם ביותר בערכות המסומנות (חובה)</label><input type="month" id="be">${flagBox('bflag')}
     <label>חותם / אצווה (לא חובה)</label><input id="bb" dir="ltr">
     <div style="margin-top:12px"><button type="button" class="primary" id="bulk">✓ המסומנות: הכל בתקן${K.groups.some(g=>g.sealed)?' וחתומות':''}</button></div>
     <div style="margin-top:8px"><button type="button" id="one" style="width:100%">ספירה מפורטת לערכה אחת (לחריגים)</button></div></div>`;
@@ -539,14 +552,17 @@ function vStoreType(){
   $('#ch').onclick=e=>{const b=e.target.closest('button'); if(!b)return; const i=+b.dataset.i; qSel.has(i)?qSel.delete(i):qSel.add(i); refresh();};
   $('#sa').onclick=()=>{for(let i=1;i<=K.n;i++)qSel.add(i);refresh();}; $('#sc').onclick=()=>{qSel.clear();refresh();};
   $('#bk').onclick=()=>{qType=null;vStore();};
+  $('#be').onchange=$('#be').oninput=flagShared;
   $('#bulk').onclick=async()=>{
     if(busy) return; const btn=$('#bulk'); clearErr();
-    if(!qSel.size) return errAt(btn,'לא סומנו ערכות',$('#ch')); const ex=$('#be').value; if(!ex) return errAt(btn,'חסר תוקף',$('#be')); busy=true;
+    if(!qSel.size) return errAt(btn,'לא סומנו ערכות',$('#ch')); const ex=$('#be').value; if(!ex) return errAt(btn,'חסר תוקף',$('#be'));
+    flagShared(); const fl=$('.bflag'), rs=reasonIn(fl); if(fl.classList.contains('show')&&!rs) return errAt(btn,'לבחור או לכתוב סיבה לתוקף',fl); busy=true;
+    const why=t=>[rs,'דיווח מרוכז: '+t].filter(Boolean).join(' · ');
     const loc=$('#bl').value, b=$('#bb').value.trim(), st=monthsTo(ex)<0?'פג תוקף':'תקין';
     const ids=[...qSel].sort((a,b)=>a-b).map(no=>{
       const rows=[]; K.groups.forEach(g=>{ const u=g.units||1;
-        if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:u,count:u,batch:b,exp:ex,status:st,reason:'דיווח מרוכז: חתום, לא נפתח',seal:true});
-        g.rows.forEach(r=>rows.push({sub:g.sub,drug:r.drug,tak:r.pk*u,count:r.pk*u,batch:b,exp:ex,status:st,reason:'דיווח מרוכז'+(g.sealed?': חתום, לא נפתח':': הכל בתקן')})); });
+        if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:u,count:u,batch:b,exp:ex,status:st,reason:why('חתום, לא נפתח'),seal:true});
+        g.rows.forEach(r=>rows.push({sub:g.sub,drug:r.drug,tak:r.pk*u,count:r.pk*u,batch:b,exp:ex,status:st,reason:why(g.sealed?'חתום, לא נפתח':'הכל בתקן')})); });
       S.kitSeen[`${k}-${no}`]={loc,ts:Date.now()}; return addRecord({kit:K.name,mkt:K.mkt,no,loc,rows});
     });
     const ok=await save(); busy=false; if(!ok){ dropRecords(ids); return errAt(btn,'הטלפון לא הצליח לשמור. נסה/י שוב.'); }
