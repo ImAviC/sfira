@@ -2,7 +2,7 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
-## Version 7
+## Version 8
 
 - Changes to kits, standards and places reach the phone when the app is opened with reception. An open count is finished first.
 - Settings have a small "כניסת מנהל" link at the bottom. It needs a separate code.
