@@ -134,3 +134,39 @@ for (const [title, offset, status] of [['a past', -1, 'פג תוקף'], ['a near
     expect((await sent(receiver)).rows[0]).toMatchObject({ status, reason: 'הוזמן חדש · דיווח מרוכז: הכל בתקן' });
   });
 }
+
+/** Changes the main place in settings. @param {object} phone @param {string} site */
+async function moveTo(phone, site) { await phone.tab('setup'); await phone.page.click(`#st button[data-s="${site}"]`); await phone.page.click('#sv'); }
+
+test('a new main place applies to kits already reported', async ({ phone }) => {
+  await phone.start();
+  await phone.page.selectOption('.loc', 'מחסן');
+  await phone.countAll();
+  await phone.send();
+  await expect(phone.saved()).toBeVisible();
+  await phone.tab('count');
+  await expect(phone.page.locator('.loc')).toHaveValue('מחסן');
+  await moveTo(phone, 'אתר ב');
+  await expect(phone.page.locator('.loc')).toHaveValue('אתר ב');
+});
+
+test('a new main place applies to an unfinished count too', async ({ phone }) => {
+  await phone.start();
+  await phone.countAll();
+  await moveTo(phone, 'אתר ב');
+  await expect(phone.row('פריט א').locator('.cnt')).toHaveValue('9');
+  await expect(phone.page.locator('.loc')).toHaveValue('אתר ב');
+});
+
+test('a place just chosen in storage mode applies to the detailed count', async ({ phone, receiver }) => {
+  await phone.start({ role: 'q', kits: {} });
+  await phone.page.click('.tbtn[data-k="medic"]');
+  await phone.page.click('#ch button[data-i="3"]');
+  await phone.page.fill('#be', month(24));
+  await phone.page.click('#bulk');
+  await sent(receiver);
+  await phone.page.click('#ch button[data-i="3"]');
+  await phone.page.selectOption('#bl', 'אתר ב');
+  await phone.page.click('#one');
+  await expect(phone.page.locator('.loc')).toHaveValue('אתר ב');
+});

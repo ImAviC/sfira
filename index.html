@@ -101,7 +101,7 @@ const KEY='sfira.v3';
 let S = load();
 if(S.cfg){ KITS=S.cfg.kits; LOCS=S.cfg.locs; }
 function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) return Object.assign(blank(),s);}catch(e){} return blank(); }
-function blank(){ return {code:'',cfg:null,cfgV:'',name:'',role:'',site:'',mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{}}; }
+function blank(){ return {code:'',cfg:null,cfgV:'',name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{}}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
@@ -264,7 +264,7 @@ function vSetup(){
     if(r==='medic'&&!$('#mm').value) return errAt(b,'בחר/י מספר ערכה',$('#mineBox'));
     if(r==='mtb'){ S.mine.vest=$('#mv').value; S.mine.aran=$('#ma').value; S.mine.tisp=$('#mt').value; }
     if(r==='medic') S.mine.medic=$('#mm').value;
-    S.role=r; S.site=site; S.name=name; delete S._r; delete S._s;
+    S.role=r; if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.name=name; delete S._r; delete S._s;
     save(); go('count');
   };
 }
@@ -281,9 +281,28 @@ function vCount(){
   $('#go').onclick=()=>submitKits(kits);
 }
 
+/* The main place belongs to whoever carries the kits. Storage mode covers kits in many places, so it keeps each one's own. */
+const ownKits=()=>S.role!=='q'&&!admin;
+/**
+ * The place a kit card opens with.
+ * @param {string} id - Kit key and number.
+ * @param {{pick?: string, loc?: string}} opts - `pick` was just chosen on the screen before; `loc` is a default.
+ * @returns {string|undefined} A place that is still in the list; a removed one would show as the first in it.
+ */
+function placeFor(id,opts){
+  const seen=S.kitSeen[id], stale=ownKits()&&seen?.ts<S.siteAt;
+  return [opts.pick, stale?'':seen?.loc, opts.loc, S.site].find(l=>LOCS.includes(l));
+}
+/**
+ * The card for counting one kit.
+ * @param {string} k - Kit key.
+ * @param {string|number} no - Kit number.
+ * @param {{pick?: string, loc?: string}} [opts] - See placeFor().
+ * @returns {string} HTML.
+ */
 function kitCard(k,no,opts={}){
   const K=KITS[k], id=`${k}-${no}`;
-  const loc = [S.kitSeen[id]?.loc, opts.loc, S.site].find(l=>LOCS.includes(l)); // a removed place would show as the first one in the list
+  const loc = placeFor(id,opts);
   return `<div class="card kit" data-kit="${k}" data-no="${no}">
     <div class="rtop"><div class="name"><h2>${esc(K.label)} ${K.n>1?'מס׳ '+no:''}</h2><div class="sub">${esc(K.name)} · ${K.mkt}</div></div></div>
     <label>מיקום</label><select class="loc">${LOCS.map(l=>`<option ${l===loc?'selected':''}>${l}</option>`).join('')}</select>
@@ -400,7 +419,7 @@ function wireKit(k,no){
   });
   const id=`${k}-${no}`, D=S.draft[id], f=fields(card);
   if(D&&(D.cv||'')===(S.cfgV||'')&&D.v.length===f.length&&Date.now()-D.ts<12*3600e3){
-    f.forEach((x,i)=>x.value=D.v[i]);
+    const place=$('.loc',card).value; f.forEach((x,i)=>x.value=D.v[i]); if(ownKits()&&D.ts<S.siteAt) $('.loc',card).value=place;
     $$('.sealbox',card).forEach((sb,i)=>{ if(D.s[i]) $(D.s[i]==='yes'?'.sy':'.sn',sb).click(); else sb._u(); });
     $$('.row',card).forEach(upd);
     const n=document.createElement('div'); n.className='draft'; n.innerHTML=`<span>שוחזרה ספירה שלא נשלחה (${fmt(D.ts)})</span><button type="button">התחל מחדש</button>`;
@@ -551,6 +570,7 @@ function vStoreType(){
   const refresh=()=>$$('#ch button').forEach(b=>b.classList.toggle('on',qSel.has(+b.dataset.i)));
   $('#ch').onclick=e=>{const b=e.target.closest('button'); if(!b)return; const i=+b.dataset.i; qSel.has(i)?qSel.delete(i):qSel.add(i); refresh();};
   $('#sa').onclick=()=>{for(let i=1;i<=K.n;i++)qSel.add(i);refresh();}; $('#sc').onclick=()=>{qSel.clear();refresh();};
+  let pick=''; $('#bl').onchange=e=>{pick=e.target.value;};
   $('#bk').onclick=()=>{qType=null;vStore();};
   $('#be').onchange=$('#be').oninput=flagShared;
   $('#bulk').onclick=async()=>{
@@ -570,7 +590,7 @@ function vStoreType(){
   };
   $('#one').onclick=()=>{
     if(qSel.size!==1) return errAt($('#one'),'סמן/י ערכה אחת בדיוק'); const no=[...qSel][0];
-    main.innerHTML=`<div class="toolbar"><button type="button" id="bk2">→ חזרה</button></div>`+kitCard(k,no,{loc:$('#bl')?.value})+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
+    main.innerHTML=`<div class="toolbar"><button type="button" id="bk2">→ חזרה</button></div>`+kitCard(k,no,{pick,loc:$('#bl').value})+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
     wireKit(k,no); $('#bk2').onclick=()=>vStoreType(); $('#go').onclick=()=>submitKits([[k,no]]);
   };
 }
