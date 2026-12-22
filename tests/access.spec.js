@@ -26,9 +26,12 @@ test('the code works in lower case and is asked for once', async ({ phone }) => 
   await expect(phone.page.locator('#cd')).toHaveCount(0);
 });
 
-test('settings need a role, a place and a kit', async ({ phone }) => {
+test('settings need a name, a role, a place and a kit', async ({ phone }) => {
   await phone.open();
   await phone.join();
+  await phone.page.click('#sv');
+  await expect(phone.error()).toHaveText('לא נשמר. מלא/י שם');
+  await phone.page.fill('#nm', 'בודק');
   await phone.page.click('#sv');
   await expect(phone.error()).toHaveText('לא נשמר. בחר/י תפקיד');
   await phone.page.click('#rl button[data-r="medic"]');

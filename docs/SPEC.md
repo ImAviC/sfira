@@ -162,7 +162,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 **Can show a wrong number**
 
-1. **A phone whose clock is wrong can lose its place in the order.** If it runs behind, its count can look older than one already in `סמים` and not update it. `ספירות` has both, and marks it.
+1. **A phone whose clock is wrong can lose its place in the order.** If it runs behind, its count can look older than one already in `סמים` and not update it. If it runs ahead, an old count sent late can replace a newer one. `ספירות` has both.
 
 **Can delay a report**
 

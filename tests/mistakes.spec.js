@@ -170,3 +170,27 @@ test('a place just chosen in storage mode applies to the detailed count', async 
   await phone.page.click('#one');
   await expect(phone.page.locator('.loc')).toHaveValue('אתר ב');
 });
+
+test('a place just chosen wins over an unfinished count, also after starting again', async ({ phone }) => {
+  await phone.start({ role: 'q', kits: {} });
+  await phone.page.click('.tbtn[data-k="medic"]');
+  await phone.page.click('#ch button[data-i="3"]');
+  await phone.page.click('#one');
+  await phone.row('פריט א').locator('.cnt').fill('4');
+  await phone.page.click('#bk2');
+  await phone.page.selectOption('#bl', 'אתר ב');
+  await phone.page.click('#one');
+  await expect(phone.row('פריט א').locator('.cnt')).toHaveValue('4');
+  await expect(phone.page.locator('.loc')).toHaveValue('אתר ב');
+  await phone.page.click('.draft button');
+  await expect(phone.row('פריט א').locator('.cnt')).toHaveValue('');
+  await expect(phone.page.locator('.loc')).toHaveValue('אתר ב');
+});
+
+test('starting a single kit again keeps the storage place', async ({ phone }) => {
+  await openPacks(phone);
+  await phone.page.click('#bk');
+  await phone.page.click('.tbtn[data-k="box"]');
+  await phone.page.click('.draft button');
+  await expect(phone.page.locator('.loc')).toHaveValue('מחסן');
+});

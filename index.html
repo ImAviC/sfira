@@ -133,7 +133,7 @@ function mergeRecords(text){
  * Side effects: reads phone storage, and changes S.records as mergeRecords() does.
  */
 function takeStored(){ try{ mergeRecords(localStorage.getItem(KEY)); }catch(e){} }
-/* The receiver keeps the last report to arrive as the current state, so reports go out in the order they were counted. */
+/* Reports go out in the order they were counted, so the log in the sheet reads that way too. */
 const byTime=(a,b)=>a.ts<b.ts?-1:a.ts>b.ts?1:0;
 /**
  * Takes back reports whose save failed, so that a retry does not duplicate them.
@@ -388,9 +388,10 @@ function wireLoose(sb){
  * Makes one kit card work, and restores an unfinished count into it.
  * @param {string} k - Kit key.
  * @param {string|number} no - Kit number.
+ * @param {{pick?: string, loc?: string}} [opts] - As the card was made with, see placeFor().
  * Side effects: "התחל מחדש" removes the unfinished count from phone storage.
  */
-function wireKit(k,no){
+function wireKit(k,no,opts={}){
   const card=$(`.kit[data-kit="${k}"][data-no="${no}"]`); if(!card) return;
   const upd=row=>{ const t=+row.dataset.t, c=$('.cnt',row).value, n=c===''?null:+c, ex=$('.exp',row).value, m=monthsTo(ex);
     const msgs=[]; if(n!==null&&n<t) msgs.push('חסר '+(t-n)); if(n!==null&&n>t) msgs.push('עודף '+(n-t)); if(ex&&m<0) msgs.push('פג תוקף'); else if(ex&&m<=3) msgs.push('תוקף קרוב');
@@ -419,11 +420,11 @@ function wireKit(k,no){
   });
   const id=`${k}-${no}`, D=S.draft[id], f=fields(card);
   if(D&&(D.cv||'')===(S.cfgV||'')&&D.v.length===f.length&&Date.now()-D.ts<12*3600e3){
-    const place=$('.loc',card).value; f.forEach((x,i)=>x.value=D.v[i]); if(ownKits()&&D.ts<S.siteAt) $('.loc',card).value=place;
+    const place=$('.loc',card).value; f.forEach((x,i)=>x.value=D.v[i]); if(opts.pick||(ownKits()&&D.ts<S.siteAt)) $('.loc',card).value=place;
     $$('.sealbox',card).forEach((sb,i)=>{ if(D.s[i]) $(D.s[i]==='yes'?'.sy':'.sn',sb).click(); else sb._u(); });
     $$('.row',card).forEach(upd);
     const n=document.createElement('div'); n.className='draft'; n.innerHTML=`<span>שוחזרה ספירה שלא נשלחה (${fmt(D.ts)})</span><button type="button">התחל מחדש</button>`;
-    $('button',n).onclick=e=>{ e.stopPropagation(); delete S.draft[id]; saveLocal(); const w=document.createElement('div'); w.innerHTML=kitCard(k,no); card.replaceWith(w.firstElementChild); wireKit(k,no); };
+    $('button',n).onclick=e=>{ e.stopPropagation(); delete S.draft[id]; saveLocal(); const w=document.createElement('div'); w.innerHTML=kitCard(k,no,opts); card.replaceWith(w.firstElementChild); wireKit(k,no,opts); };
     $('.rtop',card).after(n);
   }
 }
@@ -555,7 +556,7 @@ function vStoreType(){
   const K=KITS[qType], k=qType;
   if(K.n===1){
     main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>`+kitCard(k,1,{loc:'מחסן'})+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
-    wireKit(k,1); $('#bk').onclick=()=>{qType=null;vStore();}; $('#go').onclick=()=>submitKits([[k,1]]); return;
+    wireKit(k,1,{loc:'מחסן'}); $('#bk').onclick=()=>{qType=null;vStore();}; $('#go').onclick=()=>submitKits([[k,1]]); return;
   }
   const chip=i=>{const s=S.kitSeen[`${k}-${i}`]; return `<button type="button" data-i="${i}" class="${qSel.has(i)?'on':''}">${i}<small>${s?esc(s.loc):''}</small></button>`;};
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>
@@ -589,9 +590,10 @@ function vStoreType(){
     trySync(); toast(`נשמרו ${qSel.size} ערכות ✓`); qSel.clear(); vStoreType();
   };
   $('#one').onclick=()=>{
+    const opts={pick,loc:$('#bl').value};
     if(qSel.size!==1) return errAt($('#one'),'סמן/י ערכה אחת בדיוק'); const no=[...qSel][0];
-    main.innerHTML=`<div class="toolbar"><button type="button" id="bk2">→ חזרה</button></div>`+kitCard(k,no,{pick,loc:$('#bl').value})+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
-    wireKit(k,no); $('#bk2').onclick=()=>vStoreType(); $('#go').onclick=()=>submitKits([[k,no]]);
+    main.innerHTML=`<div class="toolbar"><button type="button" id="bk2">→ חזרה</button></div>`+kitCard(k,no,opts)+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
+    wireKit(k,no,opts); $('#bk2').onclick=()=>vStoreType(); $('#go').onclick=()=>submitKits([[k,no]]);
   };
 }
 
