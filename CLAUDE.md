@@ -1,0 +1,63 @@
+# sfira
+
+Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a medical unit's kits. Reports go to a Google Sheet through an Apps Script web app. `docs/SPEC.md` is the source of truth for behaviour: read it before changing anything.
+
+## This repository is public
+
+- Kit data stays in the private `sfira-backend` repo. Never copy it here, including into tests, docs, commit messages or pull requests.
+- Never add real names, personal numbers, unit numbers, places, access codes, catalogue numbers, batch numbers or real counts.
+- Tests use the invented kits in `tests/support/kits.js`.
+- `main` is live on GitHub Pages. Never push to it. Branch from `main` and open one draft pull request.
+
+## Ask the owner first
+
+- Any change to the behaviour of the receiver script (`Code.js`, called `Code.gs` in the Apps Script editor) or to the sheet's layout.
+- Anything soldiers see: text, screens, required fields, the order of steps.
+- If a file, a decision or access is missing, say exactly what and stop. Do not guess or mock it.
+
+## Layout
+
+- `index.html`: the whole app, markup, styles and code. No build step and no dependencies.
+- `config.js`: the address of the receiver. `sw.js`: opens the app with no reception.
+- `tests/`: Playwright tests. `tests/support/` has the invented kits, the stand-in receiver and the `phone` helper.
+- `.claude/agents/reviewer.md`: checks a diff against the spec.
+
+## Rules that are easy to break
+
+- Save on the phone first, then send. Mark a report as sent only when its id comes back in `received`.
+- Never show "נשמר" before a copy is confirmed, or "הגיע לגיליון" before the receiver confirms.
+- Keep the storage key `sfira.v3` and the shape of its data, or migrate them. Phones may hold unsent reports.
+- Raise `VER` in `index.html` and `CACHE` in `sw.js` together whenever an app file changes.
+- Escape anything from the user or the receiver with `esc()` before putting it in HTML.
+- Sending stays `text/plain`. Another content type triggers a preflight that Apps Script cannot answer.
+- If the request or reply changes, update the stand-in in `tests/support/servers.js` and section 7 of the spec.
+
+## Tests
+
+    npm install
+    npm test                # everything
+    npm run test:offline    # saving, reopening and resending with no reception
+
+If the browser is missing, run `npx playwright install chromium` first. Check out `sfira-backend` beside this folder to also run the test that looks for private kit data in these files. Without it, that test is skipped.
+
+## Code
+
+- Comments explain why, not what. Every function gets a short JSDoc comment: what it does, inputs, outputs and side effects (phone storage, network, sheet writes). `index.html` predates this rule, so add the comments to functions you change.
+- Code names are in English. Text soldiers see stays in Hebrew, kept together so it is easy to review.
+- Small, single-purpose functions. No dead code or commented-out blocks.
+- Every bug fix comes with a test that failed before the fix.
+
+## Commits and pull requests
+
+- Commit title: imperative, under 72 characters, with a prefix: `feat:`, `fix:`, `test:`, `docs:`, `refactor:` or `chore:`. Example: `fix: keep offline reports after the app is closed`.
+- Commit body, after a blank line: why the change was needed, what changed (bullets), and how it was tested. Name the new app version when `VER` and `CACHE` change.
+- One logical change per commit. Do not mix refactoring with behaviour changes.
+- Pull request description: Before, After, How it was tested (commands and output), manual iPhone and Android steps, and risks.
+- Update `CHANGELOG.md` for every change soldiers will notice, newest first, with the version number.
+
+## Before calling work done
+
+1. Run `npm test` and paste the summary lines.
+2. For any change to saving or sending, list the manual phone steps from section 11 of the spec.
+3. Have the `reviewer` agent check the diff, and fix what it reports that affects correctness.
+4. When behaviour changes, update `docs/SPEC.md` and this file in the same pull request.
