@@ -26,6 +26,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 
 - Save on the phone first, then send. Mark a report as sent only when its id comes back in `received`.
 - Never show "נשמר" before a copy is confirmed, or "הגיע לגיליון" before the receiver confirms.
+- Never write stored reports without combining them first (`mergeRecords`). The app may be open twice, and each copy rewrites the whole store. Find reports by id, not by position, because combining can reorder them.
 - Keep the storage key `sfira.v3` and the shape of its data, or migrate them. Phones may hold unsent reports.
 - Raise `VER` in `index.html` and `CACHE` in `sw.js` together whenever an app file changes.
 - Escape anything from the user or the receiver with `esc()` before putting it in HTML.

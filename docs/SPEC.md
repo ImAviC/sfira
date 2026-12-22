@@ -105,8 +105,9 @@ This is the part that must never lose a report.
 3. "נשמר ✓" appears only after at least one copy is confirmed. If neither is, the app says it was not saved, keeps the screen filled in, and allows another try without creating a duplicate.
 4. On opening, unsent reports found only in the second copy are restored. If the first copy is gone, everything up to the last full save is restored. An unfinished count has only the first copy.
 5. A report is marked as sent only when the receiver returns its id.
-6. Past 400 stored reports, only the oldest sent ones are removed. Unsent reports are never removed on purpose, but see gap 1 in section 9.
-7. Changing the storage key or the shape of the data needs a migration, because phones may hold unsent reports.
+6. Past 400 stored reports, only the oldest sent ones are removed. Unsent reports are never removed.
+7. The app may be open twice on one phone. Before every save and every send, and when the שליחה screen opens, the reports already stored are combined with those in memory, by id and in order of count time, so neither copy erases the other's. A report sent by either copy stays sent. Only a report whose save failed is taken back. Combining covers reports only, see gap 16 in section 9.
+8. Changing the storage key or the shape of the data needs a migration, because phones may hold unsent reports.
 
 ## 7. Sending
 
@@ -154,28 +155,29 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 **Can lose a report or show a wrong number**
 
-1. **Two open copies of the app overwrite each other.** Each keeps everything in memory and rewrites both stored copies when it saves. A report saved in one can be erased by the next save in the other. Until this is fixed, use the app only from its icon, never also in a browser tab.
-2. **`סמים` shows the last report to arrive, not the last count made.** An older count sent late overwrites a newer one, unless the newer one is an admin correction. `ספירות` keeps both.
-3. **One line the sheet refuses can hold up a whole batch.** The receiver answers with an error for all of it, after some lines in `סמים` may already have changed.
-4. **Negative quantities are accepted.**
-5. **An opened pack in a group of several counts as empty.** There is no place to count what is left in it.
-6. **A report can clear details in `סמים`.** An empty batch erases the one there, and notes typed by hand are replaced. A report with no name leaves the previous name beside the new count.
+1. **`סמים` shows the last report to arrive, not the last count made.** An older count sent late overwrites a newer one, unless the newer one is an admin correction. `ספירות` keeps both.
+2. **One line the sheet refuses can hold up a whole batch.** The receiver answers with an error for all of it, after some lines in `סמים` may already have changed.
+3. **Negative quantities are accepted.**
+4. **An opened pack in a group of several counts as empty.** There is no place to count what is left in it.
+5. **A report can clear details in `סמים`.** An empty batch erases the one there, and notes typed by hand are replaced. A report with no name leaves the previous name beside the new count.
 
 **Can delay a report**
 
-7. **A changed access code locks out installed phones.** There is no screen for a new code, so reports stay on the phone.
-8. **A stalled send blocks the next ones.** The request has no time limit, so on very weak reception the app can answer "כבר שולח" until the browser gives up.
-9. **More than 40 waiting reports take several sends.** The rest go on the next trigger, up to a minute later.
-10. **A download that stalls halfway can keep the app from opening.** The 4-second limit covers only the wait for the answer to start.
+6. **A changed access code locks out installed phones.** There is no screen for a new code, so reports stay on the phone.
+7. **A stalled send blocks the next ones.** The request has no time limit, so on very weak reception the app can answer "כבר שולח" until the browser gives up.
+8. **More than 40 waiting reports take several sends.** The rest go on the next trigger, up to a minute later.
+9. **A download that stalls halfway can keep the app from opening.** The 4-second limit covers only the wait for the answer to start.
 
 **Can mislead**
 
-11. **Kit changes reach a phone only when the app is opened with reception.** Until then it counts against the old standards. The log shows which standard was used.
-12. **Reporting storage kits together skips the reason rule.** An expiry that has passed or is near is accepted with no reason. Past expiry is still marked `פג תוקף`.
-13. **An item with no line in `סמים` is confirmed as arrived.** Only the log shows it.
-14. **A corrected count keeps its old reason.** The field is hidden, but its text is still sent with a line marked `תקין`.
-15. **A new main place does not apply to kits already reported.** They open with their last place, also when another place was just chosen in storage mode.
-16. **The שליחה screen does not refresh after an automatic send.** The number on the tab does.
+10. **Kit changes reach a phone only when the app is opened with reception.** Until then it counts against the old standards. The log shows which standard was used.
+11. **Reporting storage kits together skips the reason rule.** An expiry that has passed or is near is accepted with no reason. Past expiry is still marked `פג תוקף`.
+12. **An item with no line in `סמים` is confirmed as arrived.** Only the log shows it.
+13. **A corrected count keeps its old reason.** The field is hidden, but its text is still sent with a line marked `תקין`.
+14. **A new main place does not apply to kits already reported.** They open with their last place, also when another place was just chosen in storage mode.
+15. **The שליחה screen does not refresh after an automatic send.** The number on the tab does.
+16. **Two open copies still do not share settings, unfinished counts, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one can disappear, or one already reported can be offered again. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
+17. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
 
 ## 10. Planned, not built
 
@@ -204,3 +206,4 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 6. Turn airplane mode off with the app open. Within a minute the number on the שליחה tab should clear. Tap שליחה again and expect the report under "נשלחו לאחרונה".
 7. In the sheet, check that `ספירות` has the report once and that the right line in `סמים` changed.
 8. Repeat steps 2 to 4, but turn reception back on while the app is closed, then open it. Expect the report to be sent.
+9. Open the app twice on the same phone, both on the new version. On Android use the icon and a Chrome tab. On iPhone use two Safari tabs, because the installed app and Safari do not share storage. In airplane mode, save a report in the second copy and close it, then save one in the first. Close the first and open it again. Expect 2 reports waiting under שליחה, and both in the sheet once reception returns.

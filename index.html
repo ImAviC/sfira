@@ -102,13 +102,65 @@ let S = load();
 if(S.cfg){ KITS=S.cfg.kits; LOCS=S.cfg.locs; }
 function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) return Object.assign(blank(),s);}catch(e){} return blank(); }
 function blank(){ return {code:'',cfg:null,cfgV:'',name:'',role:'',site:'',mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{}}; }
-function saveLocal(){ try{ const t=JSON.stringify(S); localStorage.setItem(KEY,t); return localStorage.getItem(KEY)===t; }catch(e){ return false; } }
+/**
+ * Reads the reports in one stored copy.
+ * @param {string|null|undefined} text - The stored JSON.
+ * @returns {object[]} Its reports, or none when the copy is missing or damaged.
+ */
+function recordsIn(text){ try{ return JSON.parse(text)?.records||[]; }catch(e){ return []; } }
+/* Reports taken back after a failed save. A slow write may still have stored one, and the user is told to try again, so it must not return beside the retry. */
+const dropped=new Set();
+/* Reports known to have arrived. Clearing can remove one from here while the second stored copy still has it as waiting. */
+const arrived=new Set();
+/**
+ * Combines the reports in a stored copy with those in memory. The app may be open twice on one phone, and
+ * each copy rewrites the whole store, so whatever another copy saved has to be taken in before writing.
+ * @param {string|null|undefined} text - The stored JSON that is about to be replaced.
+ * Side effects: replaces S.records and refreshes the number on the tab. A report sent by either copy stays sent.
+ * Past 400 reports the oldest sent ones go, here rather than after a send, or the other copy would bring them back.
+ */
+function mergeRecords(text){
+  const byId=new Map();
+  const both=[...recordsIn(text),...S.records].filter(r=>!dropped.has(r.id));
+  both.forEach(r=>{ if(r.sent) arrived.add(r.id); });
+  both.forEach(r=>byId.set(r.id,{...r,sent:arrived.has(r.id)}));
+  let all=[...byId.values()];
+  if(all.length>400) all=all.filter(r=>!r.sent).concat(all.filter(r=>r.sent).sort(byTime).slice(-200));
+  S.records=all.sort(byTime); badge();
+}
+/**
+ * Takes in reports another open copy saved, so that this copy shows and sends them too.
+ * Side effects: reads phone storage, and changes S.records as mergeRecords() does.
+ */
+function takeStored(){ try{ mergeRecords(localStorage.getItem(KEY)); }catch(e){} }
+/* The receiver keeps the last report to arrive as the current state, so reports go out in the order they were counted. */
+const byTime=(a,b)=>a.ts<b.ts?-1:a.ts>b.ts?1:0;
+/**
+ * Takes back reports whose save failed, so that a retry does not duplicate them.
+ * @param {string[]} ids - Reports to remove. Reports from another open copy stay.
+ * Side effects: changes S.records and the number on the tab. Phone storage follows at the next save.
+ */
+function dropRecords(ids){ ids.forEach(i=>dropped.add(i)); S.records=S.records.filter(r=>!dropped.has(r.id)); badge(); }
+/**
+ * Saves everything to localStorage, after taking in reports another open copy stored there.
+ * @returns {boolean} True only when the text read back is the text written.
+ * Side effects: writes phone storage, and changes S.records as mergeRecords() does.
+ */
+function saveLocal(){ try{ mergeRecords(localStorage.getItem(KEY)); const t=JSON.stringify(S); localStorage.setItem(KEY,t); return localStorage.getItem(KEY)===t; }catch(e){ return false; } }
 /* Second copy in IndexedDB: survives cases where the phone closes the app before localStorage reaches the disk. */
 const within=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(undefined),ms))]);
 let dbp=null;
 function idb(){ return dbp ||= new Promise((ok,no)=>{ const q=indexedDB.open('sfira',1); q.onupgradeneeded=()=>q.result.createObjectStore('s'); q.onsuccess=()=>ok(q.result); q.onerror=()=>no(q.error); }); }
 async function idbRead(){ try{ const d=await idb(); return await new Promise((ok,no)=>{ const q=d.transaction('s').objectStore('s').get(KEY); q.onsuccess=()=>ok(q.result||null); q.onerror=()=>no(q.error); }); }catch(e){ return null; } }
-async function idbWrite(){ try{ const d=await idb(), t=JSON.stringify(S); return await new Promise(ok=>{ const x=d.transaction('s','readwrite',{durability:'strict'}); x.objectStore('s').put(t,KEY); x.oncomplete=()=>ok(true); x.onerror=x.onabort=()=>ok(false); }); }catch(e){ return false; } }
+/**
+ * Saves everything to the second copy. It reads and writes in one transaction, so two open copies cannot interleave.
+ * @returns {Promise<boolean>} True once the phone confirms the write.
+ * Side effects: writes phone storage, and changes S.records as mergeRecords() does.
+ */
+async function idbWrite(){ try{ const d=await idb(); return await new Promise(ok=>{
+  const x=d.transaction('s','readwrite',{durability:'strict'}), s=x.objectStore('s'), q=s.get(KEY);
+  q.onsuccess=()=>{ mergeRecords(q.result); s.put(JSON.stringify(S),KEY); };
+  x.oncomplete=()=>ok(true); x.onerror=x.onabort=()=>ok(false); }); }catch(e){ return false; } }
 const merged=(async()=>{ // bring back anything the second copy has and the first one lost
   const t=await within(idbRead(),3000); if(!t) return; let o; try{ o=JSON.parse(t); }catch(e){ return; }
   const have=new Set(S.records.map(r=>r.id)), lost=(o.records||[]).filter(r=>!have.has(r.id)&&!r.sent);
@@ -344,16 +396,21 @@ function readKit(k,no){
   return {k,kit:K.name,mkt:K.mkt,no,loc,rows};
 }
 let busy=false;
+/**
+ * Saves the counts on the screen as reports, shows the result, then tries to send them.
+ * @param {Array<[string, string|number]>} kits - Kit key and number of each card.
+ * @returns {Promise<void>}
+ * Side effects: writes phone storage and may send to the sheet. If the save fails, nothing is kept and the screen stays filled in.
+ */
 async function submitKits(kits){
   if(busy) return; const btn=$('#go'); clearErr(); const out=[];
   if(!kits.length) return go('setup');
   for(const [k,no] of kits){ const r=readKit(k,no); if(r.err) return errAt(btn,r.err,r.el); out.push(r); }
   busy=true; btn.disabled=true; btn.textContent='שומר…';
-  const keep=S.records.length, drafts={...S.draft};
-  out.forEach(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]={batch:x.batch,exp:x.exp}; }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; delete S.draft[`${r.k}-${r.no}`]; addRecord(r); });
+  const drafts={...S.draft};
+  const ids=out.map(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]={batch:x.batch,exp:x.exp}; }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; delete S.draft[`${r.k}-${r.no}`]; return addRecord(r); });
   const ok=await save(); busy=false;
-  if(!ok){ S.records.length=keep; S.draft=drafts; badge(); btn.disabled=false; btn.textContent='נסה/י שוב'; return errAt(btn,'הטלפון לא הצליח לשמור. אל תסגור/י את המסך ונסה/י שוב.'); }
-  const ids=S.records.slice(keep).map(r=>r.id);
+  if(!ok){ dropRecords(ids); S.draft=drafts; btn.disabled=false; btn.textContent='נסה/י שוב'; return errAt(btn,'הטלפון לא הצליח לשמור. אל תסגור/י את המסך ונסה/י שוב.'); }
   const issues=out.flatMap(r=>r.rows.filter(x=>x.status!=='תקין').map(x=>`${KITS[r.k].label} ${r.no} · ${x.drug}: ${x.status}${x.reason?' ('+x.reason+')':''}`));
   main.innerHTML=`<div class="card"><h2>נשמר ✓</h2>${issues.length?`<p class="bad">${issues.length} חריגים:</p>${issues.map(i=>`<div class="rec">${esc(i)}</div>`).join('')}`:'<p class="ok">הכל תקין.</p>'}
     <p class="sub" id="sst">${navigator.onLine?'שולח לגיליון…':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.'}</p>
@@ -361,7 +418,13 @@ async function submitKits(kits){
   $('#back').onclick=()=>go(S.role==='q'||admin?'count':'outbox'); scrollTo(0,0);
   await trySync(); const st=$('#sst'); if(st) st.textContent=ids.every(i=>S.records.find(r=>r.id===i)?.sent)?'הגיע לגיליון ✓':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.';
 }
-function addRecord(r){ S.records.push({id:uid(),ts:new Date().toISOString(),by:S.name,role:S.role,kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,sent:false}); badge(); }
+/**
+ * Adds one report to memory. The caller saves it.
+ * @param {{kit: string, mkt: string, no: string|number, loc: string, rows: object[]}} r - What was counted.
+ * @returns {string} The new report's id.
+ * Side effects: changes S.records and the number on the tab.
+ */
+function addRecord(r){ const id=uid(); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:S.role,kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,sent:false}); badge(); return id; }
 
 /* ============ STORAGE MODE (אחראי צר״פ) ============ */
 let qType=null, qSel=new Set();
@@ -396,15 +459,15 @@ function vStoreType(){
   $('#bk').onclick=()=>{qType=null;vStore();};
   $('#bulk').onclick=async()=>{
     if(busy) return; const btn=$('#bulk'); clearErr();
-    if(!qSel.size) return errAt(btn,'לא סומנו ערכות',$('#ch')); const ex=$('#be').value; if(!ex) return errAt(btn,'חסר תוקף',$('#be')); const keep=S.records.length; busy=true;
+    if(!qSel.size) return errAt(btn,'לא סומנו ערכות',$('#ch')); const ex=$('#be').value; if(!ex) return errAt(btn,'חסר תוקף',$('#be')); busy=true;
     const loc=$('#bl').value, b=$('#bb').value.trim(), st=monthsTo(ex)<0?'פג תוקף':'תקין';
-    [...qSel].sort((a,b)=>a-b).forEach(no=>{
+    const ids=[...qSel].sort((a,b)=>a-b).map(no=>{
       const rows=[]; K.groups.forEach(g=>{ const u=g.units||1;
         if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:u,count:u,batch:b,exp:ex,status:st,reason:'דיווח מרוכז: חתום, לא נפתח',seal:true});
         g.rows.forEach(r=>rows.push({sub:g.sub,drug:r.drug,tak:r.pk*u,count:r.pk*u,batch:b,exp:ex,status:st,reason:'דיווח מרוכז'+(g.sealed?': חתום, לא נפתח':': הכל בתקן')})); });
-      addRecord({kit:K.name,mkt:K.mkt,no,loc,rows}); S.kitSeen[`${k}-${no}`]={loc,ts:Date.now()};
+      S.kitSeen[`${k}-${no}`]={loc,ts:Date.now()}; return addRecord({kit:K.name,mkt:K.mkt,no,loc,rows});
     });
-    const ok=await save(); busy=false; if(!ok){ S.records.length=keep; badge(); return errAt(btn,'הטלפון לא הצליח לשמור. נסה/י שוב.'); }
+    const ok=await save(); busy=false; if(!ok){ dropRecords(ids); return errAt(btn,'הטלפון לא הצליח לשמור. נסה/י שוב.'); }
     trySync(); toast(`נשמרו ${qSel.size} ערכות ✓`); qSel.clear(); vStoreType();
   };
   $('#one').onclick=()=>{
@@ -639,7 +702,12 @@ async function refreshCfg(){
 }
 
 /* ============ OUTBOX + SYNC ============ */
+/**
+ * Shows the reports waiting on the phone and the last ones sent.
+ * Side effects: replaces the screen, and takes in reports saved by another open copy.
+ */
 function vOutbox(){
+  takeStored();
   const pend=S.records.filter(r=>!r.sent), done=S.records.filter(r=>r.sent).slice(-12).reverse();
   const line=r=>`${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
   main.innerHTML=`<div class="card"><h2>שליחה</h2>${!SYNC()?'<div class="note">כתובת השליחה לא הוגדרה. הכל נשמר במכשיר.</div>':''}
@@ -649,14 +717,18 @@ function vOutbox(){
   $('#sn').onclick=async()=>{ $('#sres').textContent='שולח…'; const m=await trySync(); $('#sres').textContent=m; setTimeout(()=>view==='outbox'&&vOutbox(),900); };
 }
 let syncing=false;
+/**
+ * Sends up to 40 waiting reports. Only those the receiver confirms are marked as sent.
+ * @returns {Promise<string>} The result, in words for the user.
+ * Side effects: takes in reports saved by another open copy, sends to the sheet and writes phone storage.
+ */
 async function trySync(){
-  if(syncing) return 'כבר שולח'; const pend=S.records.filter(r=>!r.sent);
+  if(syncing) return 'כבר שולח'; takeStored(); const pend=S.records.filter(r=>!r.sent);
   if(!pend.length) return 'אין מה לשלוח'; if(!SYNC()) return 'אין כתובת שליחה'; if(!navigator.onLine) return 'אין קליטה. יישלח אוטומטית.';
   syncing=true;
   try{
     const j=await post({records:pend.slice(0,40).map(({sent,...r})=>r)}); const ok=new Set(j.received||[]);
     S.records.forEach(r=>{ if(ok.has(r.id)) r.sent=true; });
-    if(S.records.length>400) S.records=S.records.filter(r=>!r.sent).concat(S.records.filter(r=>r.sent).slice(-200));
     save(); badge(); return j.ok? 'נשלחו '+ok.size+' ✓' : 'השרת דחה: '+(j.error||'');
   }catch(e){ return 'השליחה נכשלה. ננסה שוב כשיש קליטה.'; }
   finally{ syncing=false; }
