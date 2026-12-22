@@ -1,5 +1,5 @@
 // Network first, cache as fallback: updates reach phones when online, the app still opens offline.
-const CACHE = 'sfira-v4';
+const CACHE = 'sfira-v5';
 const FILES = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

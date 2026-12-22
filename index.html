@@ -59,6 +59,8 @@ label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 .okmsg{background:var(--okbg);color:#14532d;border-radius:8px;padding:10px;font-size:14px;margin:8px 0}
 .bad{color:var(--bad)} .ok{color:var(--ok)}
 .rec{font-size:14px;padding:8px 0;border-bottom:1px solid var(--line)}
+.grid2>*{min-width:0;max-width:100%}
+input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;width:100%;box-sizing:border-box}
 .errbox{background:#fdecea;border:2px solid #b3261e;color:#8c1d18;border-radius:10px;padding:12px;margin-top:10px;font-weight:700}
 .miss{outline:3px solid #b3261e;outline-offset:3px;border-radius:8px}
 .draft{background:#fff6dd;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -81,7 +83,7 @@ label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='4';
+const VER='5';
 let KITS={}, LOCS=[];
 const ROLES = {mtb:'מטפל/ת בכיר/ה (אמבולנס)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
 const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
@@ -225,7 +227,7 @@ function rowHtml(k,no,g,r,gi,ri,t){
     <div class="rtop"><div class="name">${esc(r.drug)}<div class="sub">תקן: ${t}</div></div>
       <div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" class="cnt" value=""><button type="button" class="pl">+</button></div></div>
     <div class="grid2"><input class="batch" dir="ltr" placeholder="אצווה" inputmode="numeric" value="${esc(L.batch||'')}"><input class="exp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף"></div>
-    <div class="flag"><span class="msg"></span><div class="grid2"><select class="why"><option value="">סיבה</option>${REASONS.map(x=>`<option>${x}</option>`).join('')}</select><input class="whyt" placeholder="פירוט"></div></div>
+    <div class="flag"><span class="msg"></span><div class="grid2"><select class="why"><option value="">בחירת סיבה</option>${REASONS.map(x=>`<option>${x}</option>`).join('')}</select><input class="whyt" placeholder="או לכתוב כאן"></div></div>
   </div>`;
 }
 function openGroup(k,no,g,gi){
@@ -241,7 +243,7 @@ function sealedGroup(k,no,g,gi){
       ${multi? `<div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" class="units" value=""><button type="button" class="pl">+</button></div>`
              : `<div class="seg"><button type="button" class="sy">כן</button><button type="button" class="sn">לא / נפתח</button></div>`}</div>
     <div class="grid2"><input class="sealno" dir="ltr" placeholder="מס׳ חותם / אצווה" value="${esc(L.batch||'')}"><input class="sexp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף הערכה"></div>
-    <div class="flag sflag"><span class="msg"></span><div class="grid2"><select class="why"><option value="">סיבה</option>${REASONS.map(x=>`<option>${x}</option>`).join('')}</select><input class="whyt" placeholder="פירוט"></div></div>
+    <div class="flag sflag"><span class="msg"></span><div class="grid2"><select class="why"><option value="">בחירת סיבה</option>${REASONS.map(x=>`<option>${x}</option>`).join('')}</select><input class="whyt" placeholder="או לכתוב כאן"></div></div>
     <div class="opened hidden"><p class="sub">הערכה נפתחה: ספור/י את התוכן.</p>${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk*g.units)).join('')}</div>
   </div>`;
 }
@@ -301,7 +303,7 @@ function readKit(k,no){
         if(c==='') return F($('.step',row),`${K.label} ${no}: חסרה כמות ב${r.drug} (או "הכל בתקן")`);
         const n=+c, b=$('.batch',row).value.trim(), ex=$('.exp',row).value, fl=$('.flag',row);
         if(!ex) return F($('.exp',row),`${K.label} ${no}: חסר תוקף ב${r.drug}`);
-        const rs=need(fl); if(fl.classList.contains('show')&&!rs.w) return F(fl,`${K.label} ${no}: חסרה סיבה ב${r.drug}`);
+        const rs=need(fl); if(fl.classList.contains('show')&&!rs.txt) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
         rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:b,exp:ex,status:status(n,t,ex),reason:rs.txt});
       }
     } else {
@@ -310,7 +312,7 @@ function readKit(k,no){
       if(g.units>1){ const v=$('.units',sb).value; if(v==='') return F($('.step',sb),`${K.label} ${no}: כמה ${g.unitName} שלמים ב${g.label}?`); units=+v; }
       else { if(!sb.dataset.seal) return F($('.seg',sb),`${K.label} ${no}: סמן/י אם החותם שלם (${g.label||'ערכה'})`); units= sb.dataset.seal==='yes'?1:0; }
       if(!sexp) return F($('.sexp',sb),`${K.label} ${no}: חסר תוקף ל${g.label||'ערכה'}`);
-      const rs=need(fl); if(fl.classList.contains('show')&&!rs.w) return F(fl,`${K.label} ${no}: חסרה סיבה ב${g.label||'ערכה'}`);
+      const rs=need(fl); if(fl.classList.contains('show')&&!rs.txt) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${g.label||'ערכה'}`);
       const opened = g.units===1 && sb.dataset.seal==='no';
       const sealNote = opened? `חותם נפתח${sno?' (#'+sno+')':''}` : `חתום, לא נפתח${sno?' · חותם/אצווה '+sno:''}`;
       if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:g.units,count:units,batch:sno,exp:sexp,status:units<g.units?'חסר':status(units,g.units,sexp),reason:[rs.txt,sealNote].filter(Boolean).join(' · '),seal:true});
@@ -320,7 +322,7 @@ function readKit(k,no){
           const row=$(`.opened .row[data-r="${ri}"]`,sb), c=$('.cnt',row).value;
           if(c==='') return F($('.step',row),`${K.label} ${no}: הערכה נפתחה, ספור/י ${r.drug}`);
           const n=+c, ex=$('.exp',row).value||sexp, rfl=$('.flag',row), rr=need(rfl);
-          if(rfl.classList.contains('show')&&!rr.w) return F(rfl,`${K.label} ${no}: חסרה סיבה ב${r.drug}`);
+          if(rfl.classList.contains('show')&&!rr.txt) return F(rfl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
           rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:$('.batch',row).value.trim()||sno,exp:ex,status:'בבדיקה',reason:[rr.txt,rs.txt,sealNote].filter(Boolean).join(' · ')});
         } else {
           const n=r.pk*units;
