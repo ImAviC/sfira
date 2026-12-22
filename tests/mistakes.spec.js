@@ -83,3 +83,28 @@ test('an unfinished count keeps what was left in opened packs', async ({ phone }
   await expect(phone.page.locator('.left')).toBeVisible();
   await expect(phone.page.locator('.left')).toHaveValue('5');
 });
+
+test('settings are not saved without a name', async ({ phone }) => {
+  await phone.open();
+  await phone.join();
+  await phone.setup({ name: ' ' });
+  await expect(phone.error()).toContainText('מלא/י שם');
+  await expect(phone.page.locator('#nm')).toHaveClass(/miss/);
+  await phone.page.fill('#nm', 'בודק');
+  await phone.page.click('#sv');
+  await expect(phone.page.locator('#go')).toBeVisible();
+});
+
+test('a phone set up without a name asks for it, and still sends what is waiting', async ({ phone, receiver }) => {
+  await phone.start();
+  await phone.readyForOffline();
+  await phone.airplane(true);
+  await phone.countAll();
+  await phone.send();
+  await expect(phone.saved()).toBeVisible();
+  await phone.page.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.name = ''; localStorage.setItem(k, JSON.stringify(s)); }, STORE);
+  await phone.reopen();
+  await expect(phone.page.locator('.note')).toContainText('חסר שם');
+  await phone.airplane(false);
+  await sent(receiver);
+});

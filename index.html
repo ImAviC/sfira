@@ -195,8 +195,12 @@ addEventListener('online',()=>{net();trySync();refreshCfg();}); addEventListener
 /* ============ NAV ============ */
 let view='count';
 $$('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+/**
+ * Opens a screen, or the first step still missing: the access code, then settings.
+ * @param {'count'|'outbox'|'setup'|'admin'} v
+ */
 function go(v){
-  if(!S.cfg) v='join'; else if((!S.role||!S.site)&&v!=='admin') v='setup';
+  if(!S.cfg) v='join'; else if((!S.role||!S.site||!S.name)&&v!=='admin') v='setup';
   view=v;
   $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===v));
   $('#hdr').textContent = S.cfg&&S.role? 'ספירה '+S.cfg.unit+' · '+ROLES[S.role].split(' ')[0] : 'ספירת ציוד';
@@ -225,9 +229,13 @@ function vJoin(){
 }
 
 /* ============ SETUP ============ */
+/**
+ * Settings screen. A name is required, because every count in the sheet needs someone to ask about it.
+ * Side effects: saving writes the choices to phone storage.
+ */
 function vSetup(){
   const sel=(id,n,v)=>`<select id="${id}"><option value="">—</option>${Array.from({length:n},(_,i)=>`<option ${String(v)===String(i+1)?'selected':''}>${i+1}</option>`).join('')}</select>`;
-  main.innerHTML=`<div class="card"><h2>הגדרות</h2>
+  main.innerHTML=`<div class="card"><h2>הגדרות</h2>${S.role&&S.site&&!S.name?'<div class="note">חסר שם. צריך למלא אותו לפני הספירה הבאה.</div>':''}
     <label>שם (יופיע בעמודת האחראי בגיליון)</label><input id="nm" value="${esc(S.name)}" autocomplete="name">
     <label>תפקיד</label><div class="seg" id="rl">${Object.entries(ROLES).map(([k,l])=>`<button type="button" data-r="${k}" class="${S.role===k?'on':''}">${l}</button>`).join('')}</div>
     <label>מיקום עיקרי</label><div class="seg" id="st">${LOCS.filter(l=>l!=='מחסן').map(l=>`<button type="button" data-s="${l}" class="${S.site===l?'on':''}">${l}</button>`).join('')}</div>
@@ -250,13 +258,13 @@ function vSetup(){
   $('#st').onclick=e=>{const k=e.target.closest('button')?.dataset.s; if(!k)return; S._s=k; $$('#st button').forEach(b=>b.classList.toggle('on',b.dataset.s===k));};
   mine();
   $('#sv').onclick=()=>{
-    const b=$('#sv'), r=role(); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl'));
+    const b=$('#sv'), r=role(), name=$('#nm').value.trim(); if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl'));
     const site=S._s??S.site; if(!site) return errAt(b,'בחר/י מיקום',$('#st'));
     if(r==='mtb'&&!$('#mv').value&&!$('#ma').value) return errAt(b,'בחר/י לפחות ווסט או תיק אר״ן',$('#mineBox'));
     if(r==='medic'&&!$('#mm').value) return errAt(b,'בחר/י מספר ערכה',$('#mineBox'));
     if(r==='mtb'){ S.mine.vest=$('#mv').value; S.mine.aran=$('#ma').value; S.mine.tisp=$('#mt').value; }
     if(r==='medic') S.mine.medic=$('#mm').value;
-    S.role=r; S.site=site; S.name=$('#nm').value.trim(); delete S._r; delete S._s;
+    S.role=r; S.site=site; S.name=name; delete S._r; delete S._s;
     save(); go('count');
   };
 }
