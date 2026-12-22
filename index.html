@@ -91,7 +91,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='7';
+const VER='8';
 let KITS={}, LOCS=[];
 const ROLES = {mtb:'מטפל/ת בכיר/ה (אמבולנס)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
 const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
@@ -363,7 +363,20 @@ function keepDraft(e){ if(busy) return; const c=e.target.closest?.('.kit'); if(!
   S.draft[`${c.dataset.kit}-${c.dataset.no}`]={v:fields(c).map(x=>x.value),s:$$('.sealbox',c).map(b=>b.dataset.seal||''),ts:Date.now(),cv:S.cfgV}; saveLocal(); }
 ['input','change','click'].forEach(t=>main.addEventListener(t,e=>{ if(t!=='click'||e.target.closest('button')) keepDraft(e); }));
 
-// Read one kit card into a record, or return an error string
+/**
+ * @param {string} v - A typed quantity.
+ * @returns {boolean} True for a whole number from 0 up. A minus or a fraction is always a slip.
+ */
+const isCount=v=>v!==''&&Number.isInteger(+v)&&+v>=0;
+const WHOLE='רק מספר שלם, בלי מינוס';
+/**
+ * Reads one kit card.
+ * @param {string} k - Kit key.
+ * @param {string|number} no - Kit number.
+ * @returns {{k: string, kit: string, mkt: string, no: string|number, loc: string, rows: object[]}|{err: string, el: HTMLElement}}
+ *   The count, or what is missing and where.
+ * Side effects: remembers the seal number and expiry of sealed groups in memory.
+ */
 function readKit(k,no){
   const K=KITS[k], card=$(`.kit[data-kit="${k}"][data-no="${no}"]`);
   const loc=$('.loc',card).value, rows=[];
@@ -373,6 +386,7 @@ function readKit(k,no){
       for(const row of $$(`.row[data-g="${gi}"]`,card)){
         const r=g.rows[+row.dataset.r], t=+row.dataset.t, c=$('.cnt',row).value;
         if(c==='') return F($('.step',row),`${K.label} ${no}: חסרה כמות ב${r.drug} (או "הכל בתקן")`);
+        if(!isCount(c)) return F($('.step',row),`${K.label} ${no}: כמות לא תקינה ב${r.drug}. ${WHOLE}`);
         const n=+c, b=$('.batch',row).value.trim(), ex=$('.exp',row).value, fl=$('.flag',row);
         if(!ex) return F($('.exp',row),`${K.label} ${no}: חסר תוקף ב${r.drug}`);
         const rs=reasonIn(fl); if(fl.classList.contains('show')&&!rs) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
@@ -381,7 +395,7 @@ function readKit(k,no){
     } else {
       const sb=$(`.sealbox[data-sg="${gi}"]`,card), sno=$('.sealno',sb).value.trim(), sexp=$('.sexp',sb).value, fl=$('.sflag',sb);
       let units;
-      if(g.units>1){ const v=$('.units',sb).value; if(v==='') return F($('.step',sb),`${K.label} ${no}: כמה ${g.unitName} שלמים ב${g.label}?`); units=+v; }
+      if(g.units>1){ const v=$('.units',sb).value; if(v==='') return F($('.step',sb),`${K.label} ${no}: כמה ${g.unitName} שלמים ב${g.label}?`); if(!isCount(v)) return F($('.step',sb),`${K.label} ${no}: מספר לא תקין ב${g.label}. ${WHOLE}`); units=+v; }
       else { if(!sb.dataset.seal) return F($('.seg',sb),`${K.label} ${no}: סמן/י אם החותם שלם (${g.label||'ערכה'})`); units= sb.dataset.seal==='yes'?1:0; }
       if(!sexp) return F($('.sexp',sb),`${K.label} ${no}: חסר תוקף ל${g.label||'ערכה'}`);
       const rs=reasonIn(fl); if(fl.classList.contains('show')&&!rs) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${g.label||'ערכה'}`);
@@ -393,6 +407,7 @@ function readKit(k,no){
         if(opened){
           const row=$(`.opened .row[data-r="${ri}"]`,sb), c=$('.cnt',row).value;
           if(c==='') return F($('.step',row),`${K.label} ${no}: הערכה נפתחה, ספור/י ${r.drug}`);
+          if(!isCount(c)) return F($('.step',row),`${K.label} ${no}: כמות לא תקינה ב${r.drug}. ${WHOLE}`);
           const n=+c, ex=$('.exp',row).value||sexp, rfl=$('.flag',row), rr=reasonIn(rfl);
           if(rfl.classList.contains('show')&&!rr) return F(rfl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
           rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:$('.batch',row).value.trim()||sno,exp:ex,status:'בבדיקה',reason:[rr,rs,sealNote].filter(Boolean).join(' · ')});
