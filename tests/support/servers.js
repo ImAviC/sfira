@@ -1,7 +1,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { config, CODE } = require('./kits');
+const { config, CODE, ADMIN_CODE } = require('./kits');
 
 const ROOT = path.join(__dirname, '..', '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
@@ -58,11 +58,31 @@ function keepOnce(log, records) {
   return records.map(rec => rec.id);
 }
 
+/** @param {object} config @returns {object} The lists with a version that changes whenever they do. */
+const lists = config => ({ ok: true, config, version: JSON.stringify(config) });
+
+/**
+ * Answers one admin action as Code.js does, without its checks, which are tested in sfira-backend.
+ * @param {object} r - The stand-in receiver.
+ * @param {object} body - The request.
+ * @returns {object} The reply.
+ * Side effects: adds the request to `r.admin`, and changes `r.rows` or `r.config`.
+ */
+function adminReply(r, body) {
+  if (body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד מנהל שגוי' };
+  r.admin.push(body);
+  if (body.action === 'adminLogin') return lists(r.config);
+  if (body.action === 'adminConfig') { r.config = body.config; return { ...lists(r.config), summary: true }; }
+  if (body.action === 'adminCorrect') Object.assign(r.rows.find(x => x.drug === body.drug), { count: String(body.count), status: 'תקין' });
+  return { ok: true, rows: r.rows };
+}
+
 /**
  * Stand-in for doPost in sfira-backend (contract: docs/SPEC.md, "Sending"). It checks the code,
  * returns the kits, logs each report id once and answers with the ids it received.
  * mode: 'ok' | 'down' (drops the connection) | 'loseReply' (logs, then drops the connection)
  *     | 'reject' (answers ok:false) | 'partial' (takes only the first report) | 'hold' (waits for release())
+ * `rows` is what the sheet holds for a kit, and `admin` keeps the admin requests that had the right admin code.
  * @returns {Promise<object>} The server plus `mode`, `config`, `log` (reports kept), `posts` (ids in each request)
  *   and `release`.
  * Side effects: opens a local port. Reports are kept in memory only, and no sheet is written.
@@ -76,7 +96,8 @@ async function startReceiver() {
       const body = JSON.parse(raw);
       if (r.mode === 'down') return req.socket.destroy();
       if (body.code !== CODE) return reply({ ok: false, error: 'קוד כניסה שגוי', received: [] });
-      if (body.action === 'config') return reply({ ok: true, config: r.config });
+      if (body.action === 'config') return reply(lists(r.config));
+      if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
       r.posts.push(body.records.map(x => x.id));
       if (r.mode === 'reject') return reply({ ok: false, error: 'שגיאת בדיקה', received: [] });
       if (r.mode === 'hold') await new Promise(go => { r.release = go; });
@@ -85,7 +106,8 @@ async function startReceiver() {
       reply({ ok: true, received });
     });
   });
-  return Object.assign(r, { mode: 'ok', config: structuredClone(config), log: [], posts: [], release: () => {} });
+  return Object.assign(r, { mode: 'ok', config: structuredClone(config), log: [], posts: [], admin: [],
+    rows: [{ sub: '', drug: 'פריט א', tak: 9, count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א', status: 'חסר' }], release: () => {} });
 }
 
 module.exports = { startApp, startReceiver };

@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 6, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in `CONFIG` in `sfira-backend/Code.js`.
+What the app must do, taken from the code of version 7, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -17,11 +17,14 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 | Receiver | `sfira-backend/Code.js`, deployed as an Apps Script web app | Checks the code, hands out the kits, writes to the sheet |
 | Sheet tab `ספירות` | Google Sheet | The full log: one line per item per report, never overwritten |
 | Sheet tab `סמים` | Google Sheet | The current state: one line per item per kit, updated by each report |
+| Sheet tabs `ערכות ותקנים`, `מיקומים` | Google Sheet | The kits, standards and places the phones use |
+| Sheet tab `יומן שינויים` | Google Sheet | Every change to those lists: when, who, why, what |
 
 ## 2. Privacy
 
 - The public files contain no unit identity, quantities, catalogue numbers, places or access code. The kits arrive from the receiver only after the right access code.
 - The access code is created by `setup()` and stored in the script's properties. It is sent to soldiers privately, separately from the link.
+- The admin code is separate, created by `setupAdmin()`, stored only in the script's properties and printed only to its run log. The app keeps it in memory, never on the phone. `resetAdminCode()` replaces it.
 - The address in `config.js` is public by necessity. Without the code the receiver returns nothing and stores nothing.
 - Each report carries the name typed in settings. Personal numbers are never asked for.
 
@@ -40,6 +43,19 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 
 The app looks up the kit keys `vest`, `aran`, `tisp` and `medic` by name, so the receiver must keep them.
 
+### Admin
+
+The admin is above every role and is not in the role list, because anyone can pick a role. "כניסת מנהל" at the bottom of settings asks for the admin code, and the receiver checks it on every admin action. The ניהול tab then appears, and the count tab shows every kit. Closing the app signs out. Admin actions need reception and a name in settings, and are never queued.
+
+- **תיקון ספירה**: shows what `סמים` holds for one numbered kit and corrects one line: count, place, batch and expiry. A reason is required. The status is worked out again by the receiver.
+- **ערכות ותקנים**: short name, number of kits, packs per kit, standards, adding and removing drugs, adding and removing kits. The four kits above cannot be removed. The full name and catalogue number of an existing kit cannot change, because they identify its lines in `סמים`.
+- **מיקומים**: adding and removing places. `מחסן` cannot be removed.
+- List edits are saved together with one reason. `סיכום סמים` has its standards and places typed in by hand, so the app reminds the admin to update it.
+
+### List updates
+
+With reception, the app checks for newer lists when it opens, when it comes back to the screen and when reception returns. It does not switch during an open count, or while kits are marked in storage mode, because fields could then belong to the wrong item. For the same reason the admin cannot save lists while the same phone has an open count, and an unfinished count is restored only with the lists it was made with. A phone whose main place was removed is sent to settings, and a chosen kit number that no longer exists is cleared.
+
 ## 4. Counting a kit
 
 **Open groups** (items counted one by one)
@@ -53,7 +69,7 @@ The app looks up the kit keys `vest`, `aran`, `tisp` and `medic` by name, so the
 - If a single box is marked as opened, a reason is required and the contents are counted item by item. An item with no expiry of its own gets the box's.
 - A group with `kitDrug` is also reported as an item in its own right. That line is separate from its contents, so the drug totals are not counted twice.
 
-**Place**: starts as the last place reported for that kit on this phone, otherwise the main place in settings.
+**Place**: starts as the last place reported for that kit on this phone if it is still in the list, otherwise the main place in settings.
 
 **Status of each line**
 
@@ -98,7 +114,12 @@ The app tries to send after each report, when it opens, when reception returns, 
 
 **Request**: `POST` to `SYNC_URL` as `text/plain`, which avoids a CORS preflight that Apps Script cannot answer.
 
-- Entry: `{code, action: "config"}` returns `{ok: true, config: {unit, locs, kits}}`.
+- Entry and list updates: `{code, action: "config"}` returns `{ok: true, config: {unit, locs, kits}, version}`. The version changes whenever the lists do. A reply without one is ignored for updates.
+- Admin: `{code, adminCode, action, by, ...}` returns `{ok, error?, ...}`.
+  - `adminLogin` returns the same as `config`.
+  - `adminRows` takes `kit`, `no` and returns `rows`: `{sub, drug, tak, count, batch, exp (MM/YYYY), loc, status}`.
+  - `adminCorrect` takes `id`, `kit`, `no`, `sub`, `drug`, `count`, `batch`, `exp` (`YYYY-MM`), `loc`, `reason` and `seen` (the values on the admin's screen), and returns `rows`.
+  - `adminConfig` takes `id`, `version`, `config`, `reason` and returns the new lists, and `summary: true` when `סיכום סמים` needs a hand update.
 - Reports: `{code, records: [...]}`, at most 40, returns `{ok, received: [ids], error?}`.
 
 **Report**: `id`, `ts` (ISO time of the count), `by`, `role`, `kit`, `mkt`, `no`, `loc`, `rows`.
@@ -110,6 +131,14 @@ The app tries to send after each report, when it opens, when reception returns, 
 - It logs each id once. An id it already has is returned as received and not written again, so a lost reply is safe to resend.
 - It finds the line in `סמים` by kit, number, sub-kit and item, ignoring differences in quote marks and spaces.
 - It updates place, name (when given), count, batch, expiry, status and notes on that line. An item with no line is still logged, marked `לא נמצאה`.
+
+**What the receiver does with admin actions**
+- A correction adds a line to `ספירות`, marked `תיקון מנהל`, with the old values in `לפני התיקון`. The original line is never changed. It then updates `סמים`, leaving the name of the person responsible.
+- It refuses a correction if the line changed since the admin loaded it. Repeating one that went through is harmless, but the same id with other values is refused.
+- A report counted before a correction but arriving after it is logged, marked as late, and does not change `סמים`. This relies on the phone's clock.
+- A list change updates standards in `סמים` and adds lines for new kits and drugs, placed inside the existing block so the formulas in `סיכום סמים` include them.
+- It refuses to remove a kit or drug while `סמים` still shows a quantity for it. A removed line stays, with standard 0.
+- A removed place is still accepted in reports, so a phone that was offline is not blocked.
 
 **What the user sees**: "הגיע לגיליון ✓" only after the receiver confirms. Otherwise the report is shown as waiting on the phone, and the tab shows how many are waiting.
 
@@ -126,7 +155,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 **Can lose a report or show a wrong number**
 
 1. **Two open copies of the app overwrite each other.** Each keeps everything in memory and rewrites both stored copies when it saves. A report saved in one can be erased by the next save in the other. Until this is fixed, use the app only from its icon, never also in a browser tab.
-2. **`סמים` shows the last report to arrive, not the last count made.** An older count sent late overwrites a newer one. `ספירות` keeps both.
+2. **`סמים` shows the last report to arrive, not the last count made.** An older count sent late overwrites a newer one, unless the newer one is an admin correction. `ספירות` keeps both.
 3. **One line the sheet refuses can hold up a whole batch.** The receiver answers with an error for all of it, after some lines in `סמים` may already have changed.
 4. **Negative quantities are accepted.**
 5. **An opened pack in a group of several counts as empty.** There is no place to count what is left in it.
@@ -141,7 +170,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 **Can mislead**
 
-11. **Kit changes never reach phones that already entered.** The kits are fetched only with the access code.
+11. **Kit changes reach a phone only when the app is opened with reception.** Until then it counts against the old standards. The log shows which standard was used.
 12. **Reporting storage kits together skips the reason rule.** An expiry that has passed or is near is accepted with no reason. Past expiry is still marked `פג תוקף`.
 13. **An item with no line in `סמים` is confirmed as arrived.** Only the log shows it.
 14. **A corrected count keeps its old reason.** The field is hidden, but its text is still sent with a line marked `תקין`.
@@ -150,7 +179,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 6. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 7. Each needs its own agreed spec before work starts.
 
 - **Daily check**: short and visual, covering kits present and sealed, devices charged, oxygen, and the ambulance.
 - **Weekly check**: thorough, item by item against the standard, with device tests and a list of what is missing.
@@ -159,7 +188,7 @@ Requested or proposed for the system, and absent from version 6. Each needs its 
 
 An early prototype had versions of the first three. It is not in this repository.
 
-**Open question**: early on, role codes were proposed instead of names. Version 6 sends the typed name.
+**Open question**: early on, role codes were proposed instead of names. Version 7 sends the typed name.
 
 ## 11. Checking a change
 

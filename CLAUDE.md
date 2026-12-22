@@ -30,6 +30,8 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Raise `VER` in `index.html` and `CACHE` in `sw.js` together whenever an app file changes.
 - Escape anything from the user or the receiver with `esc()` before putting it in HTML.
 - Sending stays `text/plain`. Another content type triggers a preflight that Apps Script cannot answer.
+- Admin powers are enforced by the receiver, never only hidden in the app. The admin code is never stored on the phone or written in either repository.
+- Never switch to new kit lists during an open count: see "List updates" in the spec.
 - If the request or reply changes, update the stand-in in `tests/support/servers.js` and section 7 of the spec.
 
 ## Tests

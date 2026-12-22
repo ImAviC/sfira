@@ -65,6 +65,13 @@ input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;width:100%
 .miss{outline:3px solid #b3261e;outline-offset:3px;border-radius:8px}
 .draft{background:#fff6dd;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .toast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:12px;right:12px;z-index:9;background:#111;color:#fff;border-radius:10px;padding:12px;text-align:center;font-size:15px}
+.tabs.four{grid-template-columns:repeat(4,1fr)}
+.menu{display:grid;gap:8px;margin-top:10px}
+.line{padding:6px 0}
+.line input[type=number]{width:76px;flex:none;text-align:center}
+.line button{flex:none}
+summary{cursor:pointer;min-height:32px}
+.quiet{border:0;background:none;color:var(--muted);font-size:13px;width:100%}
 .hidden{display:none!important}
 .toolbar{display:flex;gap:8px;margin:8px 0}
 .toolbar button{flex:1}
@@ -78,12 +85,13 @@ input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;width:100%
   <button type="button" data-v="count"><b>℞</b>ספירה</button>
   <button type="button" data-v="outbox"><b>⇪</b>שליחה<span id="obc"></span></button>
   <button type="button" data-v="setup"><b>⚙︎</b>הגדרות</button>
+  <button type="button" data-v="admin" class="hidden"><b>✎</b>ניהול</button>
 </nav>
 <script src="config.js"></script>
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='6';
+const VER='7';
 let KITS={}, LOCS=[];
 const ROLES = {mtb:'מטפל/ת בכיר/ה (אמבולנס)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
 const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
@@ -93,7 +101,7 @@ const KEY='sfira.v3';
 let S = load();
 if(S.cfg){ KITS=S.cfg.kits; LOCS=S.cfg.locs; }
 function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) return Object.assign(blank(),s);}catch(e){} return blank(); }
-function blank(){ return {code:'',cfg:null,name:'',role:'',site:'',mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{}}; }
+function blank(){ return {code:'',cfg:null,cfgV:'',name:'',role:'',site:'',mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{}}; }
 function saveLocal(){ try{ const t=JSON.stringify(S); localStorage.setItem(KEY,t); return localStorage.getItem(KEY)===t; }catch(e){ return false; } }
 /* Second copy in IndexedDB: survives cases where the phone closes the app before localStorage reaches the disk. */
 const within=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(undefined),ms))]);
@@ -130,17 +138,17 @@ function monthsTo(ym){ if(!ym) return 99; const [y,m]=ym.split('-').map(Number);
 const lkey=(k,no,sub,drug)=>[k,no,sub,drug].join('|');
 function badge(){ const n=S.records.filter(r=>!r.sent).length; $('#obc').innerHTML=n?'<span class="badge">'+n+'</span>':''; }
 function net(){ const on=navigator.onLine, el=$('#net'); el.textContent=on?'מחובר':'ללא קליטה, נשמר במכשיר'; el.classList.toggle('off',!on); }
-addEventListener('online',()=>{net();trySync();}); addEventListener('offline',net);
+addEventListener('online',()=>{net();trySync();refreshCfg();}); addEventListener('offline',net);
 
 /* ============ NAV ============ */
 let view='count';
 $$('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 function go(v){
-  if(!S.cfg) v='join'; else if(!S.role) v='setup';
+  if(!S.cfg) v='join'; else if((!S.role||!S.site)&&v!=='admin') v='setup';
   view=v;
   $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===v));
   $('#hdr').textContent = S.cfg&&S.role? 'ספירה '+S.cfg.unit+' · '+ROLES[S.role].split(' ')[0] : 'ספירת ציוד';
-  ({join:vJoin, count:vCount, outbox:vOutbox, setup:vSetup})[v]();
+  ({join:vJoin, count:vCount, outbox:vOutbox, setup:vSetup, admin:vAdmin})[v]();
   scrollTo(0,0);
 }
 
@@ -159,7 +167,7 @@ function vJoin(){
     const c=$('#cd').value.trim().toUpperCase(); if(!c||!SYNC()) return;
     $('#jr').textContent='בודק…';
     try{ const j=await post({code:c,action:'config'}); if(!j.ok){ $('#jr').textContent=j.error||'הכניסה נכשלה'; return; }
-      S.code=c; S.cfg=j.config; KITS=S.cfg.kits; LOCS=S.cfg.locs; save(); go('setup');
+      S.code=c; S.cfg=j.config; S.cfgV=j.version||''; KITS=S.cfg.kits; LOCS=S.cfg.locs; save(); go('setup');
     }catch(e){ $('#jr').textContent='אין חיבור לגיליון. בדוק/י קליטה ונסה/י שוב.'; }
   };
 }
@@ -175,7 +183,8 @@ function vSetup(){
     <div style="margin-top:14px"><button type="button" class="primary" id="sv">שמירה</button></div></div>
     <div class="card"><h3 style="margin-top:0">התקנה על הטלפון</h3>
     <p class="sub">אייפון: לפתוח ב-Safari ← כפתור השיתוף ← "הוספה למסך הבית".<br>אנדרואיד: לפתוח ב-Chrome ← תפריט ⋮ ← "הוספה למסך הבית" / "התקנת אפליקציה".<br>אחרי ההתקנה לפתוח רק מהאייקון ולמלא כאן שוב את ההגדרות.</p>
-    <p class="sub">${SYNC()?'כתובת שליחה מוגדרת ✓':'<span class="bad">כתובת השליחה עוד לא הוגדרה (config.js). הדיווחים נשמרים במכשיר.</span>'}<br>גרסה ${VER}</p></div>`;
+    <p class="sub">${SYNC()?'כתובת שליחה מוגדרת ✓':'<span class="bad">כתובת השליחה עוד לא הוגדרה (config.js). הדיווחים נשמרים במכשיר.</span>'}<br>גרסה ${VER}</p></div>${admin?'':'<button type="button" class="quiet" id="adm">כניסת מנהל</button>'}`;
+  if(!admin) $('#adm').onclick=()=>go('admin');
   const role=()=>S._r??S.role;
   function mine(){
     const r=role(), m=S.mine;
@@ -202,7 +211,7 @@ function vSetup(){
 
 /* ============ COUNT ============ */
 function vCount(){
-  if(S.role==='q') return vStore();
+  if(S.role==='q'||admin) return vStore();
   const list = S.role==='mtb'? [['vest',S.mine.vest],['aran',S.mine.aran],['tisp',S.mine.tisp]] : [['medic',S.mine.medic]];
   const kits=list.filter(([k,no])=>no); if(!kits.length) return go('setup');
   main.innerHTML=`<div class="card"><h2>ספירה</h2><p class="sub">"הכל בתקן" ממלא את הכמויות. שנה/י רק מה שחסר. אצווה ותוקף נשמרים מהספירה הקודמת.</p></div>`+
@@ -214,7 +223,7 @@ function vCount(){
 
 function kitCard(k,no,opts={}){
   const K=KITS[k], id=`${k}-${no}`;
-  const loc = S.kitSeen[id]?.loc || (opts.loc) || S.site;
+  const loc = [S.kitSeen[id]?.loc, opts.loc, S.site].find(l=>LOCS.includes(l)); // a removed place would show as the first one in the list
   return `<div class="card kit" data-kit="${k}" data-no="${no}">
     <div class="rtop"><div class="name"><h2>${esc(K.label)} ${K.n>1?'מס׳ '+no:''}</h2><div class="sub">${esc(K.name)} · ${K.mkt}</div></div></div>
     <label>מיקום</label><select class="loc">${LOCS.map(l=>`<option ${l===loc?'selected':''}>${l}</option>`).join('')}</select>
@@ -275,7 +284,7 @@ function wireKit(k,no){
     $('.sexp',sb).onchange=supd; sb._u=supd;
   });
   const id=`${k}-${no}`, D=S.draft[id], f=fields(card);
-  if(D&&D.v.length===f.length&&Date.now()-D.ts<12*3600e3){
+  if(D&&(D.cv||'')===(S.cfgV||'')&&D.v.length===f.length&&Date.now()-D.ts<12*3600e3){
     f.forEach((x,i)=>x.value=D.v[i]);
     $$('.sealbox',card).forEach((sb,i)=>{ if(D.s[i]) $(D.s[i]==='yes'?'.sy':'.sn',sb).click(); else sb._u(); });
     $$('.row',card).forEach(upd);
@@ -287,7 +296,7 @@ function wireKit(k,no){
 /* Every change in an open count is kept, so leaving the screen or losing the app does not lose it. */
 const fields=c=>$$('input,select',c);
 function keepDraft(e){ if(busy) return; const c=e.target.closest?.('.kit'); if(!c||!c.isConnected) return;
-  S.draft[`${c.dataset.kit}-${c.dataset.no}`]={v:fields(c).map(x=>x.value),s:$$('.sealbox',c).map(b=>b.dataset.seal||''),ts:Date.now()}; saveLocal(); }
+  S.draft[`${c.dataset.kit}-${c.dataset.no}`]={v:fields(c).map(x=>x.value),s:$$('.sealbox',c).map(b=>b.dataset.seal||''),ts:Date.now(),cv:S.cfgV}; saveLocal(); }
 ['input','change','click'].forEach(t=>main.addEventListener(t,e=>{ if(t!=='click'||e.target.closest('button')) keepDraft(e); }));
 
 // Read one kit card into a record, or return an error string
@@ -349,7 +358,7 @@ async function submitKits(kits){
   main.innerHTML=`<div class="card"><h2>נשמר ✓</h2>${issues.length?`<p class="bad">${issues.length} חריגים:</p>${issues.map(i=>`<div class="rec">${esc(i)}</div>`).join('')}`:'<p class="ok">הכל תקין.</p>'}
     <p class="sub" id="sst">${navigator.onLine?'שולח לגיליון…':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.'}</p>
     <button type="button" class="primary" id="back">חזרה</button></div>`;
-  $('#back').onclick=()=>go(S.role==='q'?'count':'outbox'); scrollTo(0,0);
+  $('#back').onclick=()=>go(S.role==='q'||admin?'count':'outbox'); scrollTo(0,0);
   await trySync(); const st=$('#sst'); if(st) st.textContent=ids.every(i=>S.records.find(r=>r.id===i)?.sent)?'הגיע לגיליון ✓':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.';
 }
 function addRecord(r){ S.records.push({id:uid(),ts:new Date().toISOString(),by:S.name,role:S.role,kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,sent:false}); badge(); }
@@ -405,6 +414,230 @@ function vStoreType(){
   };
 }
 
+/* ============ ADMIN ============ */
+/* The admin code is kept only in memory, so a lost phone does not carry it. Code.gs checks it on every action. */
+let admin=null, edit=null;
+const NOTE_SUMMARY='נשמר ✓ שים/י לב: בלשונית "סיכום סמים" התקנים והמיקומים מוקלדים ביד. צריך לעדכן אותם שם.';
+const CORE_KITS=['vest','aran','medic','tisp'], CORE_LOC='מחסן';
+
+/** Show or hide the admin tab. */
+function adminTab(){ $('#tabs [data-v=admin]').classList.toggle('hidden',!admin); $('#tabs').classList.toggle('four',!!admin); }
+
+/**
+ * Send one admin action. Network only, nothing is queued: a correction must not land hours later.
+ * @param {string} action
+ * @param {Object} o the action's fields
+ * @returns {Promise<Object>} the reply, or {ok:false,error} when there is no answer
+ */
+async function adminPost(action,o={}){
+  try{ return await post({action,adminCode:admin,by:S.name,...o}); }
+  catch(e){ return {ok:false,error:'אין חיבור לגיליון. פעולות מנהל דורשות קליטה.'}; }
+}
+
+/**
+ * Run an admin save from a button, blocking double taps and showing an error beside it.
+ * @param {HTMLButtonElement} btn
+ * @param {Function} send returns the reply
+ * @returns {Promise<Object|null>} the reply when it succeeded
+ */
+async function adminSave(btn,send){
+  clearErr(); const label=btn.textContent; btn.disabled=true; btn.textContent='שומר…';
+  const j=await send(); btn.disabled=false; btn.textContent=label;
+  if(j.ok) return j; errAt(btn,j.error||'הפעולה נכשלה'); return null;
+}
+
+/**
+ * Give a save an id that stays the same only while its content does, so a plain retry is logged once
+ * and a changed one is never mistaken for it.
+ * @param {Object} last the form's {id, text} from the previous try; updated here
+ * @param {Object} o the fields being sent
+ * @returns {string}
+ */
+function tryId(last,o){ const text=JSON.stringify(o); if(last.text!==text){ last.id=uid(); last.text=text; } return last.id; }
+
+/** Admin sign-in screen. Needs reception. */
+function vAdminLogin(){
+  main.innerHTML=`<div class="card"><h2>כניסת מנהל</h2><p class="sub">צריך קליטה. הקוד לא נשמר בטלפון, ויש להזין אותו שוב אחרי סגירת האפליקציה.</p>
+    <label for="ac">קוד מנהל</label><input id="ac" type="password" dir="ltr" autocapitalize="characters" autocomplete="off">
+    <div style="margin-top:14px"><button type="button" class="primary" id="al">כניסה</button></div></div>`;
+  $('#al').onclick=async()=>{
+    const b=$('#al'), c=$('#ac').value.trim().toUpperCase(); if(!c) return;
+    if(!S.name) return errAt(b,'קודם למלא שם בהגדרות. הוא נרשם ליד כל שינוי.');
+    admin=c; const j=await adminSave(b,()=>adminPost('adminLogin'));
+    if(!j){ admin=null; return; }
+    adminTab(); go('admin');
+  };
+}
+
+/** Admin menu. */
+function vAdmin(){
+  if(!admin) return vAdminLogin();
+  main.innerHTML=`<div class="card"><h2>ניהול</h2><p class="sub">כל שינוי נרשם בגיליון עם השם, השעה והסיבה.</p>
+    <div class="menu"><button type="button" id="mf">תיקון ספירה</button><button type="button" id="mk">ערכות ותקנים</button><button type="button" id="ml">מיקומים</button><button type="button" id="mx">יציאה ממצב מנהל</button></div></div>`;
+  $('#mf').onclick=()=>vFix(); $('#mk').onclick=()=>openLists(vKits); $('#ml').onclick=()=>openLists(vLocs);
+  $('#mx').onclick=()=>{ admin=edit=null; adminTab(); go('setup'); };
+}
+const backBar='<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>';
+
+/* ---- count corrections ---- */
+/**
+ * Pick a numbered kit and list what the Sheet holds for it.
+ * @param {string} [k] kit key
+ * @param {number} [no] kit number
+ */
+function vFix(k=Object.keys(KITS)[0],no=1){
+  main.innerHTML=backBar+`<div class="card"><h2>תיקון ספירה</h2><div class="grid2">
+    <div><label for="fk">ערכה</label><select id="fk">${Object.entries(KITS).map(([x,K])=>`<option value="${esc(x)}" ${x===k?'selected':''}>${esc(K.label)}</option>`).join('')}</select></div>
+    <div><label for="fn">מספר</label><select id="fn"></select></div></div>
+    <div style="margin-top:12px"><button type="button" class="primary" id="fl">הצגת הנתונים</button></div></div><div id="fr"></div>`;
+  const nums=()=>{ $('#fn').innerHTML=Array.from({length:KITS[$('#fk').value].n},(_,i)=>`<option ${i+1===no?'selected':''}>${i+1}</option>`).join(''); $('#fr').innerHTML=''; };
+  nums(); $('#fk').onchange=()=>{no=1;nums();}; $('#fn').onchange=()=>{$('#fr').innerHTML='';}; $('#bk').onclick=vAdmin;
+  $('#fl').onclick=async()=>{ const key=$('#fk').value, num=+$('#fn').value, j=await adminSave($('#fl'),()=>adminPost('adminRows',{kit:KITS[key].name,no:num})); if(j&&$('#fr')) fixRows(key,num,j.rows); };
+}
+
+/**
+ * List a kit's drug lines, each with a button that opens the correction form.
+ * @param {string} k
+ * @param {number} no
+ * @param {Object[]} rows from Code.gs
+ */
+function fixRows(k,no,rows){
+  $('#fr').innerHTML=rows.length?rows.map((r,i)=>`<div class="card fix" data-i="${i}"><div class="rtop"><div class="name"><b>${esc(r.drug)}</b><div class="sub">${r.sub?esc(r.sub)+' · ':''}תקן ${r.tak} · ${r.count===''?'עוד לא נספר':'בפועל '+esc(r.count)}${r.status?' · '+esc(r.status):''}</div>
+    <div class="sub">אצווה ${esc(r.batch||'-')} · תוקף ${esc(r.exp||'-')} · ${esc(r.loc||'-')}</div></div><button type="button" class="fx">תיקון</button></div></div>`).join(''):'<div class="card">אין שורות לערכה הזאת בגיליון.</div>';
+  $$('#fr .fix').forEach(card=>$('.fx',card).onclick=()=>fixForm(card,k,no,rows[+card.dataset.i]));
+}
+
+/**
+ * Open the correction form inside one line's card.
+ * @param {HTMLElement} card
+ * @param {string} k
+ * @param {number} no
+ * @param {Object} r the line as the Sheet holds it
+ */
+function fixForm(card,k,no,r){
+  $('.fx',card).remove(); const [,m,y]=r.exp.match(/^(\d{1,2})\/(\d{4})$/)||[], last={};
+  const box=document.createElement('div');
+  box.innerHTML=`<div class="grid2"><div><label>כמות נכונה</label><input type="number" inputmode="numeric" min="0" class="fc" value="${esc(r.count)}"></div>
+    <div><label>מיקום</label><select class="floc">${LOCS.includes(r.loc)?'':'<option value="">—</option>'}${LOCS.map(l=>`<option ${l===r.loc?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
+    <div><label>אצווה</label><input class="fb" dir="ltr" value="${esc(r.batch)}"></div><div><label>תוקף</label><input type="month" class="fe" value="${y?esc(y+'-'+m.padStart(2,'0')):''}"></div></div>
+    <label>סיבת התיקון (חובה)</label><input class="fw"><div style="margin-top:12px"><button type="button" class="primary fs">שמירת התיקון</button></div>`;
+  card.append(box);
+  $('.fs',card).onclick=async()=>{
+    const b=$('.fs',card), count=$('.fc',card).value, reason=$('.fw',card).value.trim(), loc=$('.floc',card).value; clearErr();
+    if(count===''||!Number.isInteger(+count)||+count<0) return errAt(b,'למלא כמות במספר שלם',$('.fc',card));
+    if(!loc) return errAt(b,'לבחור מיקום',$('.floc',card));
+    if(!reason) return errAt(b,'למלא סיבה',$('.fw',card));
+    if(r.exp&&!y&&!$('.fe',card).value) return errAt(b,'התוקף בגיליון לא נקרא. למלא אותו כאן.',$('.fe',card));
+    const o={kit:KITS[k].name,no,sub:r.sub,drug:r.drug,count:+count,batch:$('.fb',card).value.trim(),exp:$('.fe',card).value,loc,reason,seen:{count:r.count,batch:r.batch,exp:r.exp,loc:r.loc}};
+    let reply; const j=await adminSave(b,async()=>reply=await adminPost('adminCorrect',{id:tryId(last,o),...o}));
+    if(!j&&reply.rows&&$('#fr')){ fixRows(k,no,reply.rows); return errAt($('#fl'),reply.error); }
+    if(j&&$('#fr')){ fixRows(k,no,j.rows); toast('התיקון נשמר ✓'); }
+  };
+}
+
+/* ---- kits, standards and locations ---- */
+/**
+ * Load the current lists from the Sheet for editing, unless there are unsaved edits.
+ * @param {Function} view vKits or vLocs
+ */
+async function openLists(view){
+  if(!edit){ main.innerHTML='<div class="card">טוען…</div>'; const j=await adminPost('adminLogin');
+    if(!j.ok){ vAdmin(); return errAt($('#mx'),j.error); }
+    edit={cfg:j.config,version:j.version,last:{}}; }
+  view();
+}
+
+/** @returns {string} the reason, save and cancel controls shared by both list screens */
+const saveBar=()=>`<div class="card"><label for="ew">סיבת השינוי (חובה)</label><input id="ew">
+  <div style="margin-top:12px"><button type="button" class="primary" id="es">שמירה לכולם</button></div><div style="margin-top:8px"><button type="button" id="ec" style="width:100%">ביטול השינויים</button></div></div>`;
+
+/**
+ * Wire the shared controls. Saving writes the lists to the Sheet and to this phone.
+ * Other phones pick them up when they next open the app with reception.
+ */
+function wireSave(){
+  $('#bk').onclick=vAdmin; $('#ec').onclick=()=>{edit=null;vAdmin();};
+  $('#es').onclick=async()=>{
+    const b=$('#es'), reason=$('#ew').value.trim(); clearErr(); if(!reason) return errAt(b,'למלא סיבה',$('#ew'));
+    if(hasDraft()) return errAt(b,'יש בטלפון הזה ספירה פתוחה. קודם לשלוח אותה או ללחוץ בה "התחל מחדש".');
+    const o={version:edit.version,config:edit.cfg,reason}, j=await adminSave(b,()=>adminPost('adminConfig',{id:tryId(edit.last,o),...o})); if(!j) return;
+    edit=null; useCfg(j.config,j.version); vAdmin();
+    if(j.summary){ const n=document.createElement('div'); n.className='note'; n.textContent=NOTE_SUMMARY; main.prepend(n); } else toast('נשמר ✓');
+  };
+}
+
+/** Edit kits and standards. Changes stay in memory until saved. */
+function vKits(){
+  const kits=edit.cfg.kits, num=(cls,v,at)=>`<input type="number" inputmode="numeric" min="1" class="${cls}" ${at} value="${v}">`;
+  const drug=(k,gi,d,ri)=>`<div class="rtop line"><div class="name">${esc(d.drug)}</div>${num('pk',d.pk,`data-g="${gi}" data-r="${ri}" aria-label="תקן ${esc(d.drug)}"`)}<button type="button" class="dx" data-g="${gi}" data-r="${ri}" aria-label="הסרת ${esc(d.drug)}">✕</button></div>`;
+  const group=(k,g,gi)=>`<h3>${esc(g.label||g.sub||'תרופות')}</h3>${g.sealed?`<div class="rtop line"><div class="name sub">כמה ${esc(g.unitName)} בכל ערכה (התקן למטה הוא ליחידה)</div>${num('un',g.units,`data-g="${gi}"`)}</div>`:''}
+    ${g.rows.map((d,ri)=>drug(k,gi,d,ri)).join('')}<div class="rtop line"><input class="nd" data-g="${gi}" placeholder="תרופה חדשה"><button type="button" class="da" data-g="${gi}">הוספה</button></div>`;
+  main.innerHTML=backBar+`<div class="card"><h2>ערכות ותקנים</h2><p class="sub">השינויים נשמרים רק בלחיצה על "שמירה לכולם" בתחתית המסך.</p></div>`+
+    Object.entries(kits).map(([k,K])=>`<details class="card ek" data-k="${esc(k)}" ${edit.open===k?'open':''}><summary><b>${esc(K.label)}</b> <span class="sub">${esc(K.name)}</span></summary>
+      <div class="grid2"><div><label>שם קצר</label><input class="lb" value="${esc(K.label)}"></div><div><label>מספר ערכות</label>${num('kn',K.n,'')}</div></div>
+      ${K.groups.map((g,gi)=>group(k,g,gi)).join('')}${CORE_KITS.includes(k)?'':'<div style="margin-top:12px"><button type="button" class="kx" style="width:100%">הסרת הערכה</button></div>'}</details>`).join('')+
+    `<details class="card" id="nk"><summary><b>ערכה חדשה</b></summary><label>שם מלא, כמו בגיליון</label><input id="kname"><label>שם קצר</label><input id="klabel">
+      <div class="grid2"><div><label>מק״ט</label><input id="kmkt" dir="ltr" inputmode="numeric"></div><div><label>תרופה ראשונה</label><input id="kdrug"></div></div>
+      <div style="margin-top:12px"><button type="button" class="soft" id="ka" style="width:100%">הוספה לרשימה</button></div></details>`+saveBar();
+  wireSave(); $$('.ek').forEach(wireKitEdit);
+  $('#ka').onclick=()=>{
+    const v=i=>$('#'+i).value.trim(), miss=['kname','klabel','kdrug'].find(i=>!v(i)); clearErr(); if(miss) return errAt($('#ka'),'למלא את כל השדות',$('#'+miss));
+    const key='k'+uid().replace(/[^a-z0-9]/g,'').slice(0,10);
+    kits[key]={name:v('kname'),label:v('klabel'),mkt:v('kmkt'),n:1,groups:[{sub:'',rows:[{drug:v('kdrug'),pk:1}]}]}; edit.open=key; vKits();
+  };
+}
+
+/**
+ * Wire one kit's edit card to the unsaved lists.
+ * @param {HTMLElement} card
+ */
+function wireKitEdit(card){
+  const k=card.dataset.k, K=edit.cfg.kits[k], at=e=>K.groups[+e.dataset.g], redraw=()=>{const y=scrollY; edit.open=k; vKits(); scrollTo(0,y);};
+  $('.lb',card).oninput=e=>{K.label=e.target.value.trim();}; $('.kn',card).oninput=e=>{K.n=+e.target.value;};
+  $$('.un',card).forEach(e=>e.oninput=()=>{at(e).units=+e.value;}); $$('.pk',card).forEach(e=>e.oninput=()=>{at(e).rows[+e.dataset.r].pk=+e.value;});
+  $$('.dx',card).forEach(e=>e.onclick=()=>{ if(at(e).rows.length===1) return errAt(e.parentElement,'חייבת להישאר לפחות תרופה אחת'); at(e).rows.splice(+e.dataset.r,1); redraw(); });
+  $$('.da',card).forEach(e=>e.onclick=()=>{ const d=$(`.nd[data-g="${e.dataset.g}"]`,card).value.trim(); if(!d) return; at(e).rows.push({drug:d,pk:1}); redraw(); });
+  const x=$('.kx',card); if(x) x.onclick=()=>{ delete edit.cfg.kits[k]; vKits(); };
+}
+
+/** Edit locations. Changes stay in memory until saved. */
+function vLocs(){
+  const locs=edit.cfg.locs;
+  main.innerHTML=backBar+`<div class="card"><h2>מיקומים</h2>${locs.map((l,i)=>`<div class="rtop line"><div class="name">${esc(l)}</div>${l===CORE_LOC?'':`<button type="button" class="lx" data-i="${i}" aria-label="הסרת ${esc(l)}">✕</button>`}</div>`).join('')}
+    <div class="rtop line"><input id="nl" placeholder="מיקום חדש"><button type="button" id="la">הוספה</button></div></div>`+saveBar();
+  wireSave(); $$('.lx').forEach(b=>b.onclick=()=>{locs.splice(+b.dataset.i,1);vLocs();});
+  $('#la').onclick=()=>{ const l=$('#nl').value.trim(); if(!l||locs.includes(l)) return; locs.push(l); vLocs(); };
+}
+
+/* ============ LIST UPDATES ============ */
+/**
+ * Switch this phone to new lists and drop choices that no longer exist. Saves to the phone.
+ * @param {Object} cfg
+ * @param {string} version
+ */
+function useCfg(cfg,version){
+  S.cfg=cfg; S.cfgV=version; KITS=cfg.kits; LOCS=cfg.locs;
+  Object.keys(S.mine).forEach(k=>{ if(+S.mine[k]>KITS[k].n) S.mine[k]=''; });
+  if(!LOCS.includes(S.site)) S.site='';
+  delete S._s; qType=null; qSel=new Set();
+  save();
+}
+
+/** @returns {boolean} true when this phone holds an unfinished count that would still be restored */
+const hasDraft=()=>Object.values(S.draft).some(d=>Date.now()-d.ts<12*3600e3);
+/** @returns {boolean} true when no count is under way that new lists could mix up */
+const canSwap=()=>!busy&&!qSel.size&&!hasDraft();
+
+/** Ask the Sheet for newer lists. Without reception, or during a count, the phone keeps what it has. */
+async function refreshCfg(){
+  if(!S.cfg||!SYNC()||!navigator.onLine) return;
+  let j; try{ j=await post({action:'config'}); }catch(e){ return; }
+  if(!j.ok||!j.version||j.version===S.cfgV||!canSwap()) return;
+  useCfg(j.config,j.version);
+  if(S.role&&!S.site){ go('setup'); toast('רשימת המיקומים השתנתה. בחר/י מיקום ושמור/י.',6000); }
+  else if(view==='count'&&!$('#sst')) go('count'); // leave the "saved" screen up
+}
+
 /* ============ OUTBOX + SYNC ============ */
 function vOutbox(){
   const pend=S.records.filter(r=>!r.sent), done=S.records.filter(r=>r.sent).slice(-12).reverse();
@@ -429,9 +662,9 @@ async function trySync(){
   finally{ syncing=false; }
 }
 setInterval(trySync,60000);
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden) trySync(); });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync(); refreshCfg(); } });
 
-net(); badge(); go(S.role?'count':'setup'); trySync();
+net(); badge(); go(S.role?'count':'setup'); trySync(); refreshCfg();
 }
 </script>
 </body>

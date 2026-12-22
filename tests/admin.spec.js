@@ -1,0 +1,203 @@
+const { test, expect, month } = require('./support/app');
+const { ADMIN_CODE } = require('./support/kits');
+
+/** Signs in as admin from settings. @param {object} phone @param {string} [code] Side effects: one network request. */
+async function signIn(phone, code = ADMIN_CODE) {
+  await phone.tab('setup');
+  await phone.page.click('#adm');
+  await phone.page.fill('#ac', code);
+  await phone.page.click('#al');
+}
+/** Changes the lists on the receiver, as an admin on another phone would. @param {object} receiver @param {Function} change */
+function changeLists(receiver, change) { const c = structuredClone(receiver.config); change(c); receiver.config = c; }
+/** Tells the app it is back on the screen. @param {object} phone */
+const comeBack = phone => phone.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+const adminTab = phone => phone.page.locator('#tabs [data-v="admin"]');
+
+test('admin is not a role, and its tab is hidden until the right code', async ({ phone, receiver }) => {
+  await phone.start();
+  await expect(adminTab(phone)).toBeHidden();
+  await phone.tab('setup');
+  await expect(phone.page.locator('#rl button')).toHaveCount(3);
+  await signIn(phone, 'WRONG');
+  await expect(phone.error()).toContainText('קוד מנהל שגוי');
+  await expect(adminTab(phone)).toBeHidden();
+  expect(receiver.admin).toEqual([]);
+  await phone.page.fill('#ac', ADMIN_CODE);
+  await phone.page.click('#al');
+  await expect(adminTab(phone)).toBeVisible();
+});
+
+test('the admin code is never stored, so reopening the app signs out', async ({ phone }) => {
+  await phone.start();
+  await signIn(phone);
+  await expect(phone.page.locator('#mf')).toBeVisible();
+  await phone.tab('count');
+  await expect(phone.page.locator('.tbtn')).toHaveCount(5);
+  expect(JSON.stringify(await phone.stored())).not.toContain(ADMIN_CODE);
+  await phone.reopen();
+  await expect(adminTab(phone)).toBeHidden();
+});
+
+test('a correction needs a reason and sends what the admin was looking at', async ({ phone, receiver }) => {
+  await phone.start();
+  await signIn(phone);
+  await phone.page.click('#mf');
+  await phone.page.selectOption('#fk', 'medic');
+  await phone.page.selectOption('#fn', '4');
+  await phone.page.click('#fl');
+  await phone.page.click('.fx');
+  await phone.page.fill('.fc', '9');
+  await phone.page.click('.fs');
+  await expect(phone.error()).toContainText('למלא סיבה');
+  await phone.page.fill('.fw', 'טעות הקלדה');
+  await phone.page.click('.fs');
+  await expect(phone.page.locator('.fix')).toContainText('בפועל 9');
+  expect(receiver.admin.at(-1)).toMatchObject({ action: 'adminCorrect', by: 'בודק', no: 4, drug: 'פריט א', count: 9, batch: 'T1', exp: '2090-01', loc: 'אתר א', reason: 'טעות הקלדה',
+    seen: { count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א' } });
+});
+
+test('a correction retried after a lost connection keeps its id and is not queued', async ({ phone, receiver }) => {
+  await phone.start();
+  await signIn(phone);
+  await phone.page.click('#mf');
+  await phone.page.click('#fl');
+  await phone.page.click('.fx');
+  await phone.page.fill('.fw', 'בדיקה');
+  receiver.mode = 'down';
+  await phone.page.click('.fs');
+  await expect(phone.error()).toContainText('דורשות קליטה');
+  expect(await phone.pending()).toEqual([]);
+  receiver.mode = 'ok';
+  await phone.page.click('.fs');
+  await expect(phone.page.locator('.fx')).toBeVisible();
+  expect(receiver.admin.filter(x => x.action === 'adminCorrect')).toHaveLength(1);
+});
+
+test('standards, drugs and new kits are saved together with a reason', async ({ phone, receiver }) => {
+  await phone.start();
+  await signIn(phone);
+  await phone.page.click('#mk');
+  const medic = phone.page.locator('.ek[data-k="medic"]');
+  await medic.locator('summary').click();
+  await medic.locator('.pk').fill('12');
+  await medic.locator('.nd').fill('פריט ד');
+  await medic.locator('.da').click();
+  await phone.page.click('#nk summary');
+  await phone.page.fill('#kname', 'ערכת דמה 6');
+  await phone.page.fill('#klabel', 'דמה 6');
+  await phone.page.fill('#kdrug', 'פריט א');
+  await phone.page.click('#ka');
+  await phone.page.click('#es');
+  await expect(phone.error()).toContainText('למלא סיבה');
+  await phone.page.fill('#ew', 'תקן חדש');
+  await phone.page.click('#es');
+  await expect(phone.page.locator('.note')).toContainText('סיכום סמים');
+  expect(receiver.config.kits.medic.groups[0].rows).toEqual([{ drug: 'פריט א', pk: 12 }, { drug: 'פריט ד', pk: 1 }]);
+  expect(Object.values(receiver.config.kits).at(-1)).toMatchObject({ name: 'ערכת דמה 6', n: 1 });
+});
+
+test('lists cannot be saved over an open count on the same phone', async ({ phone, receiver }) => {
+  await phone.start();
+  await phone.page.fill('.cnt', '4');
+  await signIn(phone);
+  await phone.page.click('#ml');
+  await phone.page.fill('#nl', 'אתר ג');
+  await phone.page.click('#la');
+  await phone.page.fill('#ew', 'בדיקה');
+  await phone.page.click('#es');
+  await expect(phone.error()).toContainText('ספירה פתוחה');
+  expect(receiver.admin.some(x => x.action === 'adminConfig')).toBe(false);
+});
+
+test('a correction changed after a failed try gets a new id', async ({ phone, receiver }) => {
+  const ids = [];
+  await phone.start();
+  await signIn(phone);
+  await phone.page.click('#mf');
+  await phone.page.click('#fl');
+  await phone.page.click('.fx');
+  await phone.page.fill('.fw', 'בדיקה');
+  phone.page.on('request', q => { if (q.postData()?.includes('adminCorrect')) ids.push(q.postDataJSON().id); });
+  receiver.mode = 'down';
+  await phone.page.click('.fs');
+  await expect(phone.error()).toBeVisible();
+  await phone.page.click('.fs');
+  await expect.poll(() => ids.length).toBe(2);
+  await expect(phone.error()).toBeVisible();
+  await phone.page.fill('.fc', '3');
+  await phone.page.click('.fs');
+  await expect.poll(() => ids.length).toBe(3);
+  expect(ids[1]).toBe(ids[0]);
+  expect(ids[2]).not.toBe(ids[0]);
+});
+
+test('a kit last reported at a removed place opens at the main place, not the first in the list', async ({ phone, receiver }) => {
+  await phone.start({ site: 'אתר ב' });
+  await phone.countAll();
+  await phone.page.selectOption('.loc', 'אתר א');
+  await phone.send();
+  await expect(phone.page.locator('#sst')).toContainText('הגיע לגיליון');
+  changeLists(receiver, c => { c.locs = ['אתר ג', 'אתר ב', 'מחסן']; });
+  await phone.reopen();
+  await expect(phone.page.locator('.loc option')).toHaveCount(3);
+  await expect(phone.page.locator('.loc option').first()).toHaveText('אתר ג');
+  await expect(phone.page.locator('.loc')).toHaveValue('אתר ב');
+});
+
+test('cancelled list edits are not sent', async ({ phone, receiver }) => {
+  await phone.start();
+  await signIn(phone);
+  await phone.page.click('#ml');
+  await phone.page.fill('#nl', 'אתר ג');
+  await phone.page.click('#la');
+  await phone.page.click('#ec');
+  await phone.page.click('#ml');
+  await expect(phone.page.locator('#nl')).toBeVisible();
+  await expect(phone.page.locator('main')).not.toContainText('אתר ג');
+  expect(receiver.admin.some(x => x.action === 'adminConfig')).toBe(false);
+});
+
+test('other phones get new lists when they next open with reception', async ({ phone, receiver }) => {
+  await phone.start();
+  changeLists(receiver, c => { c.kits.medic.groups[0].rows[0].pk = 12; });
+  await phone.reopen();
+  await expect(phone.row('פריט א')).toContainText('תקן: 12');
+});
+
+test('new lists wait until an open count is sent, and leave the saved screen up', async ({ phone, receiver }) => {
+  await phone.start();
+  await phone.page.fill('.cnt', '9');
+  changeLists(receiver, c => { c.kits.medic.groups[0].rows.unshift({ drug: 'פריט ד', pk: 1 }); });
+  await phone.reopen();
+  await comeBack(phone);
+  await expect(phone.page.locator('.draft')).toBeVisible();
+  await expect(phone.page.locator('.kit .row')).toHaveCount(1);
+  await phone.page.fill('.exp', month(24));
+  await phone.send();
+  await expect(phone.page.locator('#sst')).toContainText('הגיע לגיליון');
+  await comeBack(phone);
+  await expect.poll(async () => (await phone.stored()).cfg.kits.medic.groups[0].rows.length).toBe(2);
+  await expect(phone.saved()).toBeVisible();
+});
+
+test('a phone whose place was removed is asked to choose again', async ({ phone, receiver }) => {
+  await phone.start();
+  changeLists(receiver, c => { c.locs = ['אתר ב', 'מחסן']; });
+  await phone.reopen();
+  await expect(phone.page.locator('#st button')).toHaveText(['אתר ב']);
+  await phone.page.click('#sv');
+  await expect(phone.error()).toContainText('בחר/י מיקום');
+});
+
+test('a phone with no reception keeps its lists and still counts', async ({ phone, receiver }) => {
+  await phone.start();
+  await phone.readyForOffline();
+  changeLists(receiver, c => { c.kits.medic.n = 1; });
+  await phone.airplane(true);
+  await phone.reopen();
+  await phone.countAll();
+  await phone.send();
+  await expect(phone.saved()).toBeVisible();
+  expect(await phone.pending()).toHaveLength(1);
+});
