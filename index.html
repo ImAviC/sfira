@@ -59,6 +59,9 @@ label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 .okmsg{background:var(--okbg);color:#14532d;border-radius:8px;padding:10px;font-size:14px;margin:8px 0}
 .bad{color:var(--bad)} .ok{color:var(--ok)}
 .rec{font-size:14px;padding:8px 0;border-bottom:1px solid var(--line)}
+.errbox{background:#fdecea;border:2px solid #b3261e;color:#8c1d18;border-radius:10px;padding:12px;margin-top:10px;font-weight:700}
+.miss{outline:3px solid #b3261e;outline-offset:3px;border-radius:8px}
+.draft{background:#fff6dd;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .toast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:12px;right:12px;z-index:9;background:#111;color:#fff;border-radius:10px;padding:12px;text-align:center;font-size:15px}
 .hidden{display:none!important}
 .toolbar{display:flex;gap:8px;margin:8px 0}
@@ -78,6 +81,7 @@ label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
+const VER='4';
 let KITS={}, LOCS=[];
 const ROLES = {mtb:'מטפל/ת בכיר/ה (אמבולנס)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
 const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
@@ -87,8 +91,27 @@ const KEY='sfira.v3';
 let S = load();
 if(S.cfg){ KITS=S.cfg.kits; LOCS=S.cfg.locs; }
 function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) return Object.assign(blank(),s);}catch(e){} return blank(); }
-function blank(){ return {code:'',cfg:null,name:'',role:'',site:'',mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{}}; }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('שגיאת שמירה במכשיר'); } }
+function blank(){ return {code:'',cfg:null,name:'',role:'',site:'',mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{}}; }
+function saveLocal(){ try{ const t=JSON.stringify(S); localStorage.setItem(KEY,t); return localStorage.getItem(KEY)===t; }catch(e){ return false; } }
+/* Second copy in IndexedDB: survives cases where the phone closes the app before localStorage reaches the disk. */
+const within=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(undefined),ms))]);
+let dbp=null;
+function idb(){ return dbp ||= new Promise((ok,no)=>{ const q=indexedDB.open('sfira',1); q.onupgradeneeded=()=>q.result.createObjectStore('s'); q.onsuccess=()=>ok(q.result); q.onerror=()=>no(q.error); }); }
+async function idbRead(){ try{ const d=await idb(); return await new Promise((ok,no)=>{ const q=d.transaction('s').objectStore('s').get(KEY); q.onsuccess=()=>ok(q.result||null); q.onerror=()=>no(q.error); }); }catch(e){ return null; } }
+async function idbWrite(){ try{ const d=await idb(), t=JSON.stringify(S); return await new Promise(ok=>{ const x=d.transaction('s','readwrite',{durability:'strict'}); x.objectStore('s').put(t,KEY); x.oncomplete=()=>ok(true); x.onerror=x.onabort=()=>ok(false); }); }catch(e){ return false; } }
+const merged=(async()=>{ // bring back anything the second copy has and the first one lost
+  const t=await within(idbRead(),3000); if(!t) return; let o; try{ o=JSON.parse(t); }catch(e){ return; }
+  const have=new Set(S.records.map(r=>r.id)), lost=(o.records||[]).filter(r=>!have.has(r.id)&&!r.sent);
+  if(!S.cfg&&o.cfg){ S=Object.assign(blank(),o); KITS=S.cfg.kits; LOCS=S.cfg.locs; saveLocal(); badge(); go(S.role?'count':'setup'); trySync(); }
+  else if(lost.length){ S.records.push(...lost); saveLocal(); badge(); if(view==='outbox') vOutbox(); trySync(); }
+})().catch(()=>{});
+// true only when at least one copy is confirmed on the phone
+async function save(){ const a=saveLocal(); const b=await within(merged.then(idbWrite),2500); const ok=a||b===true; if(!ok) toast('שגיאת שמירה במכשיר'); return ok; }
+/* An error stays beside the button until the next try, and the missing field is marked. */
+function errAt(btn,msg,el){ clearErr(); const d=document.createElement('div'); d.className='errbox'; d.setAttribute('role','alert'); d.textContent='לא נשמר. '+msg; btn.after(d);
+  if(el){ el.classList.add('miss'); el.scrollIntoView({block:'center'}); toast('לא נשמר. '+msg,6000); } else d.scrollIntoView({block:'nearest'}); }
+function clearErr(){ $$('.errbox').forEach(x=>x.remove()); $$('.miss').forEach(x=>x.classList.remove('miss')); }
+const F=(el,err)=>({err,el});
 try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 const SYNC = ()=> (window.SYNC_URL||'').trim();
@@ -100,7 +123,7 @@ const main=$('#main');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=> (crypto.randomUUID? crypto.randomUUID() : 'x'+Date.now().toString(36)+Math.random().toString(36).slice(2));
 const fmt=ts=>{const d=new Date(ts);return d.toLocaleDateString('he-IL')+' '+d.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});};
-function toast(m){ const d=document.createElement('div'); d.className='toast'; d.textContent=m; document.body.appendChild(d); setTimeout(()=>d.remove(),2600); }
+function toast(m,ms=2600){ $$('.toast').forEach(x=>x.remove()); const d=document.createElement('div'); d.className='toast'; d.textContent=m; document.body.appendChild(d); setTimeout(()=>d.remove(),ms); }
 function monthsTo(ym){ if(!ym) return 99; const [y,m]=ym.split('-').map(Number); const n=new Date(); return (y-n.getFullYear())*12+(m-1-n.getMonth()); }
 const lkey=(k,no,sub,drug)=>[k,no,sub,drug].join('|');
 function badge(){ const n=S.records.filter(r=>!r.sent).length; $('#obc').innerHTML=n?'<span class="badge">'+n+'</span>':''; }
@@ -150,7 +173,7 @@ function vSetup(){
     <div style="margin-top:14px"><button type="button" class="primary" id="sv">שמירה</button></div></div>
     <div class="card"><h3 style="margin-top:0">התקנה על הטלפון</h3>
     <p class="sub">אייפון: לפתוח ב-Safari ← כפתור השיתוף ← "הוספה למסך הבית".<br>אנדרואיד: לפתוח ב-Chrome ← תפריט ⋮ ← "הוספה למסך הבית" / "התקנת אפליקציה".<br>אחרי ההתקנה לפתוח רק מהאייקון ולמלא כאן שוב את ההגדרות.</p>
-    <p class="sub">${SYNC()?'כתובת שליחה מוגדרת ✓':'<span class="bad">כתובת השליחה עוד לא הוגדרה (config.js). הדיווחים נשמרים במכשיר.</span>'}</p></div>`;
+    <p class="sub">${SYNC()?'כתובת שליחה מוגדרת ✓':'<span class="bad">כתובת השליחה עוד לא הוגדרה (config.js). הדיווחים נשמרים במכשיר.</span>'}<br>גרסה ${VER}</p></div>`;
   const role=()=>S._r??S.role;
   function mine(){
     const r=role(), m=S.mine;
@@ -164,10 +187,13 @@ function vSetup(){
   $('#st').onclick=e=>{const k=e.target.closest('button')?.dataset.s; if(!k)return; S._s=k; $$('#st button').forEach(b=>b.classList.toggle('on',b.dataset.s===k));};
   mine();
   $('#sv').onclick=()=>{
-    const r=role(); if(!r) return toast('בחר/י תפקיד');
-    if(!(S._s??S.site)) return toast('בחר/י מיקום'); S.role=r; S.site=S._s??S.site; S.name=$('#nm').value.trim(); delete S._r; delete S._s;
-    if(r==='mtb'){ S.mine.vest=$('#mv').value; S.mine.aran=$('#ma').value; S.mine.tisp=$('#mt').value; if(!S.mine.vest&&!S.mine.aran) return toast('בחר/י לפחות ווסט או תיק אר״ן'); }
-    if(r==='medic'){ S.mine.medic=$('#mm').value; if(!S.mine.medic) return toast('בחר/י מספר ערכה'); }
+    const b=$('#sv'), r=role(); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl'));
+    const site=S._s??S.site; if(!site) return errAt(b,'בחר/י מיקום',$('#st'));
+    if(r==='mtb'&&!$('#mv').value&&!$('#ma').value) return errAt(b,'בחר/י לפחות ווסט או תיק אר״ן',$('#mineBox'));
+    if(r==='medic'&&!$('#mm').value) return errAt(b,'בחר/י מספר ערכה',$('#mineBox'));
+    if(r==='mtb'){ S.mine.vest=$('#mv').value; S.mine.aran=$('#ma').value; S.mine.tisp=$('#mt').value; }
+    if(r==='medic') S.mine.medic=$('#mm').value;
+    S.role=r; S.site=site; S.name=$('#nm').value.trim(); delete S._r; delete S._s;
     save(); go('count');
   };
 }
@@ -176,7 +202,7 @@ function vSetup(){
 function vCount(){
   if(S.role==='q') return vStore();
   const list = S.role==='mtb'? [['vest',S.mine.vest],['aran',S.mine.aran],['tisp',S.mine.tisp]] : [['medic',S.mine.medic]];
-  const kits=list.filter(([k,no])=>no);
+  const kits=list.filter(([k,no])=>no); if(!kits.length) return go('setup');
   main.innerHTML=`<div class="card"><h2>ספירה</h2><p class="sub">"הכל בתקן" ממלא את הכמויות. שנה/י רק מה שחסר. אצווה ותוקף נשמרים מהספירה הקודמת.</p></div>`+
     kits.map(([k,no])=>kitCard(k,no)).join('')+
     `<div class="card"><button type="button" class="primary" id="go">שליחת ספירה</button></div>`;
@@ -244,9 +270,23 @@ function wireKit(k,no){
     if(g.units>1){ const u=$('.units',sb); $('.mn',sb).onclick=()=>{u.value=Math.max(0,(u.value===''?g.units:+u.value)-1);supd();}; $('.pl',sb).onclick=()=>{u.value=(u.value===''?g.units:+u.value+1);supd();}; u.oninput=supd; }
     else { $('.sy',sb).onclick=()=>{sb.dataset.seal='yes';$('.sy',sb).classList.add('on');$('.sn',sb).classList.remove('on');supd();};
            $('.sn',sb).onclick=()=>{sb.dataset.seal='no';$('.sn',sb).classList.add('on');$('.sy',sb).classList.remove('on');supd();}; }
-    $('.sexp',sb).onchange=supd;
+    $('.sexp',sb).onchange=supd; sb._u=supd;
   });
+  const id=`${k}-${no}`, D=S.draft[id], f=fields(card);
+  if(D&&D.v.length===f.length&&Date.now()-D.ts<12*3600e3){
+    f.forEach((x,i)=>x.value=D.v[i]);
+    $$('.sealbox',card).forEach((sb,i)=>{ if(D.s[i]) $(D.s[i]==='yes'?'.sy':'.sn',sb).click(); else sb._u(); });
+    $$('.row',card).forEach(upd);
+    const n=document.createElement('div'); n.className='draft'; n.innerHTML=`<span>שוחזרה ספירה שלא נשלחה (${fmt(D.ts)})</span><button type="button">התחל מחדש</button>`;
+    $('button',n).onclick=e=>{ e.stopPropagation(); delete S.draft[id]; saveLocal(); const w=document.createElement('div'); w.innerHTML=kitCard(k,no); card.replaceWith(w.firstElementChild); wireKit(k,no); };
+    $('.rtop',card).after(n);
+  }
 }
+/* Every change in an open count is kept, so leaving the screen or losing the app does not lose it. */
+const fields=c=>$$('input,select',c);
+function keepDraft(e){ if(busy) return; const c=e.target.closest?.('.kit'); if(!c||!c.isConnected) return;
+  S.draft[`${c.dataset.kit}-${c.dataset.no}`]={v:fields(c).map(x=>x.value),s:$$('.sealbox',c).map(b=>b.dataset.seal||''),ts:Date.now()}; saveLocal(); }
+['input','change','click'].forEach(t=>main.addEventListener(t,e=>{ if(t!=='click'||e.target.closest('button')) keepDraft(e); }));
 
 // Read one kit card into a record, or return an error string
 function readKit(k,no){
@@ -258,19 +298,19 @@ function readKit(k,no){
     if(!g.sealed){
       for(const row of $$(`.row[data-g="${gi}"]`,card)){
         const r=g.rows[+row.dataset.r], t=+row.dataset.t, c=$('.cnt',row).value;
-        if(c==='') return `${K.label} ${no}: חסרה כמות ב${r.drug} (או "הכל בתקן")`;
+        if(c==='') return F($('.step',row),`${K.label} ${no}: חסרה כמות ב${r.drug} (או "הכל בתקן")`);
         const n=+c, b=$('.batch',row).value.trim(), ex=$('.exp',row).value, fl=$('.flag',row);
-        if(!ex) return `${K.label} ${no}: חסר תוקף ב${r.drug}`;
-        const rs=need(fl); if(fl.classList.contains('show')&&!rs.w) return `${K.label} ${no}: חסרה סיבה ב${r.drug}`;
+        if(!ex) return F($('.exp',row),`${K.label} ${no}: חסר תוקף ב${r.drug}`);
+        const rs=need(fl); if(fl.classList.contains('show')&&!rs.w) return F(fl,`${K.label} ${no}: חסרה סיבה ב${r.drug}`);
         rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:b,exp:ex,status:status(n,t,ex),reason:rs.txt});
       }
     } else {
       const sb=$(`.sealbox[data-sg="${gi}"]`,card), sno=$('.sealno',sb).value.trim(), sexp=$('.sexp',sb).value, fl=$('.sflag',sb);
       let units;
-      if(g.units>1){ const v=$('.units',sb).value; if(v==='') return `${K.label} ${no}: כמה ${g.unitName} שלמים ב${g.label}?`; units=+v; }
-      else { if(!sb.dataset.seal) return `${K.label} ${no}: סמן/י אם החותם שלם (${g.label||'ערכה'})`; units= sb.dataset.seal==='yes'?1:0; }
-      if(!sexp) return `${K.label} ${no}: חסר תוקף ל${g.label||'ערכה'}`;
-      const rs=need(fl); if(fl.classList.contains('show')&&!rs.w) return `${K.label} ${no}: חסרה סיבה ב${g.label||'ערכה'}`;
+      if(g.units>1){ const v=$('.units',sb).value; if(v==='') return F($('.step',sb),`${K.label} ${no}: כמה ${g.unitName} שלמים ב${g.label}?`); units=+v; }
+      else { if(!sb.dataset.seal) return F($('.seg',sb),`${K.label} ${no}: סמן/י אם החותם שלם (${g.label||'ערכה'})`); units= sb.dataset.seal==='yes'?1:0; }
+      if(!sexp) return F($('.sexp',sb),`${K.label} ${no}: חסר תוקף ל${g.label||'ערכה'}`);
+      const rs=need(fl); if(fl.classList.contains('show')&&!rs.w) return F(fl,`${K.label} ${no}: חסרה סיבה ב${g.label||'ערכה'}`);
       const opened = g.units===1 && sb.dataset.seal==='no';
       const sealNote = opened? `חותם נפתח${sno?' (#'+sno+')':''}` : `חתום, לא נפתח${sno?' · חותם/אצווה '+sno:''}`;
       if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:g.units,count:units,batch:sno,exp:sexp,status:units<g.units?'חסר':status(units,g.units,sexp),reason:[rs.txt,sealNote].filter(Boolean).join(' · '),seal:true});
@@ -278,9 +318,9 @@ function readKit(k,no){
         const t=r.pk*g.units;
         if(opened){
           const row=$(`.opened .row[data-r="${ri}"]`,sb), c=$('.cnt',row).value;
-          if(c==='') return `${K.label} ${no}: הערכה נפתחה, ספור/י ${r.drug}`;
+          if(c==='') return F($('.step',row),`${K.label} ${no}: הערכה נפתחה, ספור/י ${r.drug}`);
           const n=+c, ex=$('.exp',row).value||sexp, rfl=$('.flag',row), rr=need(rfl);
-          if(rfl.classList.contains('show')&&!rr.w) return `${K.label} ${no}: חסרה סיבה ב${r.drug}`;
+          if(rfl.classList.contains('show')&&!rr.w) return F(rfl,`${K.label} ${no}: חסרה סיבה ב${r.drug}`);
           rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:$('.batch',row).value.trim()||sno,exp:ex,status:'בבדיקה',reason:[rr.txt,rs.txt,sealNote].filter(Boolean).join(' · ')});
         } else {
           const n=r.pk*units;
@@ -292,16 +332,23 @@ function readKit(k,no){
   }
   return {k,kit:K.name,mkt:K.mkt,no,loc,rows};
 }
-function submitKits(kits){
-  const out=[];
-  for(const [k,no] of kits){ const r=readKit(k,no); if(typeof r==='string') return toast(r); out.push(r); }
-  out.forEach(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]={batch:x.batch,exp:x.exp}; }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; addRecord(r); });
-  save(); trySync();
+let busy=false;
+async function submitKits(kits){
+  if(busy) return; const btn=$('#go'); clearErr(); const out=[];
+  if(!kits.length) return go('setup');
+  for(const [k,no] of kits){ const r=readKit(k,no); if(r.err) return errAt(btn,r.err,r.el); out.push(r); }
+  busy=true; btn.disabled=true; btn.textContent='שומר…';
+  const keep=S.records.length, drafts={...S.draft};
+  out.forEach(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]={batch:x.batch,exp:x.exp}; }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; delete S.draft[`${r.k}-${r.no}`]; addRecord(r); });
+  const ok=await save(); busy=false;
+  if(!ok){ S.records.length=keep; S.draft=drafts; badge(); btn.disabled=false; btn.textContent='נסה/י שוב'; return errAt(btn,'הטלפון לא הצליח לשמור. אל תסגור/י את המסך ונסה/י שוב.'); }
+  const ids=S.records.slice(keep).map(r=>r.id);
   const issues=out.flatMap(r=>r.rows.filter(x=>x.status!=='תקין').map(x=>`${KITS[r.k].label} ${r.no} · ${x.drug}: ${x.status}${x.reason?' ('+x.reason+')':''}`));
   main.innerHTML=`<div class="card"><h2>נשמר ✓</h2>${issues.length?`<p class="bad">${issues.length} חריגים:</p>${issues.map(i=>`<div class="rec">${esc(i)}</div>`).join('')}`:'<p class="ok">הכל תקין.</p>'}
-    <p class="sub">${navigator.onLine&&SYNC()?'נשלח לגיליון.':'יישלח אוטומטית כשתהיה קליטה.'}</p>
+    <p class="sub" id="sst">${navigator.onLine?'שולח לגיליון…':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.'}</p>
     <button type="button" class="primary" id="back">חזרה</button></div>`;
-  $('#back').onclick=()=>go(S.role==='q'?'count':'outbox');
+  $('#back').onclick=()=>go(S.role==='q'?'count':'outbox'); scrollTo(0,0);
+  await trySync(); const st=$('#sst'); if(st) st.textContent=ids.every(i=>S.records.find(r=>r.id===i)?.sent)?'הגיע לגיליון ✓':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.';
 }
 function addRecord(r){ S.records.push({id:uid(),ts:new Date().toISOString(),by:S.name,role:S.role,kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,sent:false}); badge(); }
 
@@ -336,8 +383,9 @@ function vStoreType(){
   $('#ch').onclick=e=>{const b=e.target.closest('button'); if(!b)return; const i=+b.dataset.i; qSel.has(i)?qSel.delete(i):qSel.add(i); refresh();};
   $('#sa').onclick=()=>{for(let i=1;i<=K.n;i++)qSel.add(i);refresh();}; $('#sc').onclick=()=>{qSel.clear();refresh();};
   $('#bk').onclick=()=>{qType=null;vStore();};
-  $('#bulk').onclick=()=>{
-    if(!qSel.size) return toast('לא סומנו ערכות'); const ex=$('#be').value; if(!ex) return toast('חסר תוקף');
+  $('#bulk').onclick=async()=>{
+    if(busy) return; const btn=$('#bulk'); clearErr();
+    if(!qSel.size) return errAt(btn,'לא סומנו ערכות',$('#ch')); const ex=$('#be').value; if(!ex) return errAt(btn,'חסר תוקף',$('#be')); const keep=S.records.length; busy=true;
     const loc=$('#bl').value, b=$('#bb').value.trim(), st=monthsTo(ex)<0?'פג תוקף':'תקין';
     [...qSel].sort((a,b)=>a-b).forEach(no=>{
       const rows=[]; K.groups.forEach(g=>{ const u=g.units||1;
@@ -345,10 +393,11 @@ function vStoreType(){
         g.rows.forEach(r=>rows.push({sub:g.sub,drug:r.drug,tak:r.pk*u,count:r.pk*u,batch:b,exp:ex,status:st,reason:'דיווח מרוכז'+(g.sealed?': חתום, לא נפתח':': הכל בתקן')})); });
       addRecord({kit:K.name,mkt:K.mkt,no,loc,rows}); S.kitSeen[`${k}-${no}`]={loc,ts:Date.now()};
     });
-    save(); trySync(); toast(`נשמרו ${qSel.size} ערכות ✓`); qSel.clear(); vStoreType();
+    const ok=await save(); busy=false; if(!ok){ S.records.length=keep; badge(); return errAt(btn,'הטלפון לא הצליח לשמור. נסה/י שוב.'); }
+    trySync(); toast(`נשמרו ${qSel.size} ערכות ✓`); qSel.clear(); vStoreType();
   };
   $('#one').onclick=()=>{
-    if(qSel.size!==1) return toast('סמן/י ערכה אחת בדיוק'); const no=[...qSel][0];
+    if(qSel.size!==1) return errAt($('#one'),'סמן/י ערכה אחת בדיוק'); const no=[...qSel][0];
     main.innerHTML=`<div class="toolbar"><button type="button" id="bk2">→ חזרה</button></div>`+kitCard(k,no,{loc:$('#bl')?.value})+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
     wireKit(k,no); $('#bk2').onclick=()=>vStoreType(); $('#go').onclick=()=>submitKits([[k,no]]);
   };
@@ -359,7 +408,7 @@ function vOutbox(){
   const pend=S.records.filter(r=>!r.sent), done=S.records.filter(r=>r.sent).slice(-12).reverse();
   const line=r=>`${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
   main.innerHTML=`<div class="card"><h2>שליחה</h2>${!SYNC()?'<div class="note">כתובת השליחה לא הוגדרה. הכל נשמר במכשיר.</div>':''}
-    <p>${pend.length?pend.length+' דיווחים ממתינים':'הכל נשלח ✓'}</p>${pend.map(r=>`<div class="rec">⏳ ${line(r)}</div>`).join('')}
+    <p>${pend.length?pend.length+' דיווחים ממתינים':'הכל נשלח ✓'}</p>${Object.keys(S.draft).filter(i=>Date.now()-S.draft[i].ts<12*3600e3).map(i=>{const [k,no]=i.split('-');return `<div class="note">ספירה שהתחילה ולא נשמרה: ${esc(KITS[k]?.label||k)} ${no}. חזור/י ל"ספירה" ולחצ/י שליחה.</div>`;}).join('')}${pend.map(r=>`<div class="rec">⏳ ${line(r)}</div>`).join('')}
     <div style="margin-top:12px"><button type="button" class="primary" id="sn">שלח עכשיו</button></div><p class="sub" id="sres"></p></div>
     ${done.length?`<div class="card"><h2>נשלחו לאחרונה</h2>${done.map(r=>`<div class="rec">✓ ${line(r)}</div>`).join('')}</div>`:''}`;
   $('#sn').onclick=async()=>{ $('#sres').textContent='שולח…'; const m=await trySync(); $('#sres').textContent=m; setTimeout(()=>view==='outbox'&&vOutbox(),900); };

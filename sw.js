@@ -1,5 +1,5 @@
 // Network first, cache as fallback: updates reach phones when online, the app still opens offline.
-const CACHE = 'sfira-v3';
+const CACHE = 'sfira-v4';
 const FILES = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -12,8 +12,12 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return; // never touch the sync POST
+  // Weak reception: do not wait more than 4 s when a saved copy exists.
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 4000);
   e.respondWith(
-    fetch(req).then(res => {
+    fetch(req.url, {signal: ctl.signal, cache: 'no-cache'}).then(res => {
+      clearTimeout(timer);
+      if (!res.ok) throw new Error('bad response');
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(req, copy));
       return res;
