@@ -61,7 +61,7 @@ test('a bag is received with a photo, a count and both signatures', async ({ pho
   await expect.poll(() => waitingPhotos(phone)).toBe(0);
   const kept = await phone.stored();
   expect(kept.mine.aran).toBe('2');
-  expect(kept.records[0].ho).toEqual({ id: report.ho.id }); // signatures would fill the phone
+  expect(kept.records[0].ho).toEqual({ id: report.ho.id, from: 'מוסר' }); // signatures would fill the phone
 });
 
 test('two bags received together share one handover', async ({ phone, receiver }) => {
@@ -335,4 +335,27 @@ test('the medic who gave a bag gets no "counted after you" notice about it', asy
   receiver.log.push({ ...later, id: 'count' });
   await ask();
   await expect(phone.page.locator('#alerts .note')).toHaveCount(1);
+});
+
+test('a count that arrives while signing is still told after the handover', async ({ phone, receiver }) => {
+  await offDuty(phone);
+  await fillBag(phone);
+  const count = { kit: 'ערכת דמה 2', no: '2', ts: new Date().toISOString(), rows: [] };
+  receiver.log.push({ ...count, id: 'third', by: 'שלישי' }, { ...count, id: 'giver', by: 'מוסר' });
+  const n = receiver.asks.length;
+  await phone.page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect.poll(() => receiver.asks.length).toBeGreaterThan(n);
+  await signBoth(phone);
+  await phone.send();
+  await expect(phone.page.locator('#alerts .note')).toHaveCount(1); // not the giver, who signed
+  await expect(phone.page.locator('#alerts .note')).toContainText('שלישי');
+});
+
+test('the same-day check takes a received bag off the phone of the medic who gave it', async ({ phone, receiver }) => {
+  await phone.start(ON_DUTY);
+  await expect.poll(() => receiver.asks.length).toBeGreaterThan(0);
+  receiver.moved = MOVED;
+  receiver.log.push({ id: 'hand', kit: 'ערכת דמה 1', no: '1', by: 'אחר', ts: new Date().toISOString(), rows: [], ho: { id: 'h' } });
+  await phone.page.locator('.kit .all').first().click(); // the first change asks at once
+  await expect(phone.page.getByRole('heading', { name: 'לא בכוננות' })).toBeVisible();
 });

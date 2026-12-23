@@ -108,7 +108,7 @@ At a duty change a bag passes, with its drugs, from the medic going off duty to 
 
 There is no way to save without both signatures. If the giver is absent or refuses, the receiver can only make an ordinary count.
 
-The giver's phone asks the sheet about its bags when it opens, comes back to the screen or regains reception. A bag that someone received after this medic took it is removed, with a message. A medic left with no bag is shown as "לא בכוננות", and the exchange box is cleared too. An unfinished count of it is dropped, because sending it would make the giver responsible again.
+The giver's phone asks the sheet about its bags when it opens, comes back to the screen or regains reception, and when the same-day check shows that one was received. A bag that someone received after this medic took it is removed, with a message. A medic left with no bag is shown as "לא בכוננות", and the exchange box is cleared too. An unfinished count of it is dropped, because sending it would make the giver responsible again.
 
 The phone shows one bag of each type. Receiving a second one replaces the first on the phone, with a warning that `סמים` still names this medic for the first.
 
@@ -127,13 +127,13 @@ A notice only. It never blocks a count, and every count is still kept as in sect
 | A person who already reported the kit | Someone else's count of it from today is found, made before or after theirs | Above every screen, until "הבנתי" is pressed |
 
 - "Today" is the day in Israel by the time of the count, not of its arrival. An admin correction is not a count.
-- "Counting now" starts with the first change in a kit's card. It ends when the count is reported or started over, or after 30 minutes with no change. Marking kits in storage mode does not start it.
+- "Counting now" starts with the first change in a kit's card. It ends when the count is reported, started over or cancelled, when the bag moves to someone else, or after 30 minutes with no change. Marking kits in storage mode does not start it.
 - A notice that was on the card when the kit was reported does not come back above the screen. This is kept on the phone under its own key, `sfira.told`.
 - The app asks when a kit is opened or marked, at the first change, after a report is sent, when it opens or returns to the screen, when reception returns, and every 60 seconds while open.
 - **With no reception nothing can be known**, and others cannot see an unsent count. Once the report is sent and the app is open, both people get the notice, if it is still the same day.
 - "Now" is shown only when the last answer is under 3 minutes old, and not for a name that is already shown as having counted.
 - When the page is scrolled, the notice also appears at the top for 6 seconds.
-- A received bag is a count too, but the medic who gave it gets no notice about it, because both signed.
+- A received bag is a count too. Among senior medics, the one who gave it gets no notice about that count, and the one who received it gets none about the giver's earlier counts, because both signed.
 - Nothing appears while the app is closed. There are no push notifications.
 - With a receiver from before version 9 there are no notices, and everything else works. The app then asks only once each time it is opened, because such a receiver makes reports wait while it answers.
 

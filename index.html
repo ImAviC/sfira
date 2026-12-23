@@ -148,7 +148,7 @@ function mergeRecords(text){
  * @param {object} r - A report.
  * @returns {object} A copy.
  */
-const asSent=r=>({...r,sent:true,...(r.ho&&{ho:{id:r.ho.id}})});
+const asSent=r=>({...r,sent:true,...(r.ho&&{ho:{id:r.ho.id,from:r.ho.from}})});
 /**
  * Takes in reports another open copy saved, so that this copy shows and sends them too.
  * Side effects: reads phone storage, and changes S.records as mergeRecords() does.
@@ -318,7 +318,7 @@ function vCount(){
   const take=senior?`<div class="toolbar"><button type="button" class="soft" id="rc">${started?'המשך קבלת תיק':'קבלת תיק ממט״ב אחר'}</button></div>`:'';
   if(!kits.length){
     main.innerHTML=`<div class="card"><h2>לא בכוננות</h2><p class="sub">אין עליך תיק כרגע. כשמקבלים תיק, מצלמים, סופרים וחותמים כאן יחד עם המט״ב שמוסר.</p>${take}</div>`;
-    $('#rc').onclick=()=>go('receive'); return;
+    $('#rc').onclick=()=>go('receive'); askOthers(); return;
   }
   main.innerHTML=`<div class="card"><h2>ספירה</h2><p class="sub">"הכל בתקן" ממלא את הכמויות. שנה/י רק מה שחסר. אצווה ותוקף נשמרים מהספירה הקודמת.</p>${take}</div>`+
     kits.map(([k,no])=>kitCard(k,no)).join('')+
@@ -563,7 +563,7 @@ async function submitKits(kits){
   if(!kits.length) return go('setup');
   for(const [k,no] of kits){ const r=readKit(k,no); if(r.err) return errAt(btn,r.err,r.el); out.push(r); }
   busy=true; btn.disabled=true; btn.textContent='שומר…';
-  const kept=keepCounts(out);
+  out.forEach(r=>markTold(r.kit,r.no)); const kept=keepCounts(out);
   const ok=await save(); busy=false;
   if(!ok){ kept.undo(); return notSaved(btn); }
   await showSaved(out,kept.ids);
@@ -573,11 +573,10 @@ async function submitKits(kits){
  * @param {object[]} out - Results of readKit().
  * @param {object} [ho] - The handover they belong to, see submitHandover().
  * @returns {{ids: string[], undo: Function}} The reports' ids, and a way to take everything back when saving fails.
- * Side effects: changes S.records, S.draft and what is remembered from the last count, and remembers in phone storage
- * which notices were on the screen.
+ * Side effects: changes S.records, S.draft and what is remembered from the last count.
  */
 function keepCounts(out,ho){
-  const drafts={...S.draft}; out.forEach(r=>markTold(r.kit,r.no));
+  const drafts={...S.draft};
   const ids=out.map(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]={batch:x.batch,exp:x.exp}; }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; delete S.draft[`${r.k}-${r.no}`]; return addRecord({...r,ho}); });
   return {ids, undo:()=>{ dropRecords(ids); S.draft=drafts; }};
 }
@@ -713,7 +712,7 @@ function showPhotos(){
 /**
  * Checks the first screen, compares it with the last count and opens the signatures.
  * @returns {Promise<void>}
- * Side effects: asks the sheet for the last counts, for up to 5 seconds.
+ * Side effects: asks the sheet for the last counts, for up to 5 seconds, and remembers which notices were on the screen.
  */
 async function reviewHandover(){
   if(busy) return; const btn=$('#go'), bags=recvBags(), out=[]; clearErr();
@@ -723,7 +722,9 @@ async function reviewHandover(){
   busy=true; btn.disabled=true; btn.textContent='משווה לספירה האחרונה…';
   $$('.card',main).forEach(c=>{ c.inert=true; }); // a number changed now would not be the one that is signed
   const last=await lastCounts(out); busy=false;
-  if(view==='receive'&&btn.isConnected) vSign(out,last);
+  if(view!=='receive'||!btn.isConnected) return;
+  out.forEach(r=>markTold(r.kit,r.no)); // here, because the next screen shows no notices
+  vSign(out,last);
 }
 /**
  * Asks the sheet what each bag held at its last count.
@@ -1228,7 +1229,7 @@ function kitsToAsk(){
 /**
  * Asks the receiver who else counted these kits today, and tells it what is being counted here.
  * @returns {Promise<void>}
- * Side effects: network, and updates the notices. A failure is silent, because the count does not depend on it.
+ * Side effects: network, updates the notices, and may take a bag someone else received off this phone. A failure is silent, because the count does not depend on it.
  */
 async function askOthers(){
   if(asking){ askAgain=true; return; }
@@ -1241,7 +1242,9 @@ async function askOthers(){
     if(j.ok&&!j.counted) canAsk=false;
     else if(j.ok){
       kits.forEach(x=>x.ago===undefined?announced.delete(nameKey(x)):announced.set(nameKey(x),x));
-      others={counted:j.counted,counting:j.counting,got:Date.now()}; showOthers();
+      others={counted:j.counted,counting:j.counting,got:Date.now()};
+      if(BAGS.some(k=>KITS[k]&&S.mine[k]&&countedByOthers(nameKey({kit:KITS[k].name,no:S.mine[k]})).some(r=>r.hand))) await refreshBags(); // before a notice invites counting a bag that is gone
+      showOthers();
     }
   }catch(e){}
   finally{ clearTimeout(timer); asking=false; if(askAgain){ askAgain=false; askOthers(); } }
@@ -1297,13 +1300,20 @@ function addTold(list){
 function markTold(kit,no){ addTold(countedByOthers(nameKey({kit,no}))); }
 
 /**
- * Today's reports by others on kits this phone reported too, which its user was not told about yet. A received bag is
- * left out, because the medic who gave it signed for it.
+ * True when two counts are the two sides of one handover, so both people already know.
+ * @param {object} mine - This phone's report.
+ * @param {{by: string, at: string, hand?: boolean}} other - Someone else's report of the same kit.
+ * @returns {boolean} For the medic who gave the bag, the count it was received with. For the one who received it,
+ *   the giver's earlier counts.
+ */
+const signedFor=(mine,other)=>S.role==='mtb'&&(other.at>mine.ts?!!other.hand:!!mine.ho&&other.by===mine.ho.from);
+/**
+ * Today's reports by others on kits this phone reported too, which its user was not told about yet.
  * @returns {{id: string, at: string, text: string}[]}
  */
 function untold(){
   const mine=new Map(mineToday().map(r=>[nameKey(r),r])), known=told();
-  return [...mine].flatMap(([key,m])=>countedByOthers(key).filter(r=>!known[r.id]&&!r.hand)
+  return [...mine].flatMap(([key,m])=>countedByOthers(key).filter(r=>!known[r.id]&&!signedFor(m,r))
     .map(r=>({id:r.id,at:r.at,text:(r.at>m.ts?TXT.after:TXT.before)(r.by||TXT.someone,kitTitle(r))})));
 }
 
