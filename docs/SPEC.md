@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 11, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 12, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -157,13 +157,13 @@ A notice only. It never blocks a count, and every count is still kept as in sect
 
 This is the part that must never lose a report.
 
-1. A report is saved on the phone before anything is sent.
+1. A report is saved on the phone before it is sent, also when a send of others is under way.
 2. It is stored twice: in `localStorage` under `sfira.v3`, and in IndexedDB (database `sfira`, store `s`).
 3. "נשמר ✓" appears only after at least one copy is confirmed. If neither is, the app says it was not saved, keeps the screen filled in, and allows another try without creating a duplicate.
 4. On opening, unsent reports found only in the second copy are restored. If the first copy is gone, everything up to the last full save is restored. An unfinished count has only the first copy.
 5. A report is marked as sent only when the receiver returns its id.
 6. Past 400 stored reports, only the oldest sent ones are removed. Unsent reports are never removed.
-7. The app may be open twice on one phone. Before every save and every send, and when the שליחה screen opens, the reports already stored are combined with those in memory, by id and in order of count time, so neither copy erases the other's. A report sent by either copy stays sent. Only a report whose save failed is taken back. Combining covers reports only, see gap 9 in section 9.
+7. The app may be open twice on one phone. Before every save and every send, and when the שליחה screen opens, the reports already stored are combined with those in memory, by id and in order of count time, so neither copy erases the other's. A report sent by either copy stays sent. Only a report whose save failed is taken back. Combining covers reports only, see gap 6 in section 9.
 8. Handover photos are too big for the first copy. They are kept only in IndexedDB, each under `photo:` and its id, and stored before the handover's report. If they cannot be stored, the handover is not saved. A photo is removed when the receiver returns its id, or after a day if the sheet does not have its handover.
 9. Signatures are part of the report until it is marked as sent, and are then removed from the phone. A handover is marked as sent only when the receiver returns its id in `hands` too.
 10. Changing the storage key or the shape of the data needs a migration, because phones may hold unsent reports.
@@ -171,6 +171,10 @@ This is the part that must never lose a report.
 ## 7. Sending
 
 The app tries to send after each report, when it opens, when reception returns, when it comes back to the screen, every 60 seconds while open, and on "שלח עכשיו". On iPhone nothing is sent while the app is closed.
+
+- One send empties the queue: reports go in batches of up to 40, one after another, including any saved meanwhile. Each report is tried once per send, so one the receiver does not confirm holds up nothing.
+- Every request has a time limit, so one that hangs cannot block the next: 60 seconds, 3 minutes for a photo, 20 seconds for the same-day question. The receiver may still have handled a request that ran out of time, and the resend is harmless because ids are logged once.
+- After a send that ran out of time, the next batch is a quarter of that size, down to one report. It doubles with each answer.
 
 **Request**: `POST` to `SYNC_URL` as `text/plain`, which avoids a CORS preflight that Apps Script cannot answer.
 
@@ -247,25 +251,22 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 **Can delay a report**
 
 2. **A changed access code locks out installed phones.** There is no screen for a new code, so reports stay on the phone.
-3. **A stalled send blocks the next ones.** The request has no time limit, so on very weak reception the app can answer "כבר שולח" until the browser gives up.
-4. **More than 40 waiting reports take several sends.** The rest go on the next trigger, up to a minute later.
-5. **A download that stalls halfway can keep the app from opening.** The 4-second limit covers only the wait for the answer to start.
 
 **Can mislead**
 
-6. **Kit changes reach a phone only when the app is opened with reception.** Until then it counts against the old standards. The log shows which standard was used.
-7. **An item with no line in `סמים` is confirmed as arrived.** Only the log shows it.
-8. **The שליחה screen does not refresh after an automatic send.** The number on the tab does.
-9. **Two open copies still do not share settings, unfinished counts, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one or a bag just received can disappear, or one already reported can be offered again. A kit being counted in one can also stop showing to others as "counting now" for up to a minute. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
-10. **The same person can look like someone else.** An iPhone's Safari and the installed app do not share storage, so someone who counts in both sees a notice with their own name. The same happens after the app is deleted and installed again.
-11. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
-12. **A handover identifies people only by typed names.** The signatures are not checked against anything.
-13. **Until a handover made with no reception is sent, `סמים` and the giver's phone still show the giver.**
-14. **A handover that arrives after a newer count of the same bag** is recorded in `העברות` without a comparison, and does not change `סמים`.
+3. **Kit changes reach a phone only when the app is opened with reception.** Until then it counts against the old standards. The log shows which standard was used.
+4. **An item with no line in `סמים` is confirmed as arrived.** Only the log shows it.
+5. **The שליחה screen does not refresh after an automatic send.** The number on the tab does.
+6. **Two open copies still do not share settings, unfinished counts, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one or a bag just received can disappear, or one already reported can be offered again. A kit being counted in one can also stop showing to others as "counting now" for up to a minute. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
+7. **The same person can look like someone else.** An iPhone's Safari and the installed app do not share storage, so someone who counts in both sees a notice with their own name. The same happens after the app is deleted and installed again.
+8. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
+9. **A handover identifies people only by typed names.** The signatures are not checked against anything.
+10. **Until a handover made with no reception is sent, `סמים` and the giver's phone still show the giver.**
+11. **A handover that arrives after a newer count of the same bag** is recorded in `העברות` without a comparison, and does not change `סמים`.
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 11. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 12. Each needs its own agreed spec before work starts.
 
 - **Daily check**: short and visual, covering kits present and sealed, devices charged, oxygen, and the ambulance.
 - **Weekly check**: thorough, item by item against the standard, with device tests and a list of what is missing.
@@ -274,7 +275,7 @@ Requested or proposed for the system, and absent from version 11. Each needs its
 
 An early prototype had versions of the first three. It is not in this repository.
 
-**Open question**: early on, role codes were proposed instead of names. Version 11 sends the typed name.
+**Open question**: early on, role codes were proposed instead of names. Version 12 sends the typed name.
 
 ## 11. Checking a change
 
@@ -300,3 +301,5 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 16. With reception on two phones with different names, change one field of the same kit on the first. Open the kit on the second and expect "סופר/ת את הערכה הזאת עכשיו". Report it from the first, and within a minute expect "כבר ספר/ה" on the second. Report it from the second too, and within a minute expect "אחריך" at the top of the first.
 17. In airplane mode, press "+ אצווה נוספת" on one drug and enter two batches with different expiries. Close the app and open it, and expect both batches. Send, and turn reception back on. In `סמים` expect a line for each batch, the standard and the gap only on the first, the gap equal to the standard minus both, and the right total in `סיכום סמים`. Do this also for the first and the last drug in the tab.
 18. Count the same drug again with one batch. Expect the second line in `סמים` to be gone, and the gap and `סיכום סמים` still right.
+19. On a real phone with weak reception, or with a hotspot whose internet is cut while Wi-Fi stays connected, save a report. Expect "שמור בטלפון" within about a minute, not an endless "שולח לגיליון…". Restore the internet and press "שלח עכשיו". Expect the report to arrive once.
+20. As the equipment lead, in airplane mode, report more than 40 kits together. Turn reception back on, and expect the number on the שליחה tab to reach zero without pressing anything, and each kit once in `ספירות`.

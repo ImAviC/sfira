@@ -30,6 +30,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Keep the storage key `sfira.v3` and the shape of its data, or migrate them. Phones may hold unsent reports.
 - Raise `VER` in `index.html` and `CACHE` in `sw.js` together whenever an app file changes.
 - Escape anything from the user or the receiver with `esc()` before putting it in HTML.
+- Every request goes through `post()`, which ends it after a time limit. A request that hangs would block the next ones. The receiver may have handled it anyway, so a resend must be harmless.
 - Sending stays `text/plain`. Another content type triggers a preflight that Apps Script cannot answer.
 - Admin powers are enforced by the receiver, never only hidden in the app. The admin code is never stored on the phone or written in either repository.
 - The receiver decides which count is newest, by the time it was made. Never let arrival order decide.

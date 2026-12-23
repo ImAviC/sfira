@@ -147,9 +147,6 @@ test('a long queue is sent in batches of 40 with nothing lost', async ({ phone, 
   await expect(phone.page.locator('#obc')).toHaveText('45');
 
   await phone.airplane(false);
-  await expect(phone.page.locator('#obc')).toHaveText('5');
-  await phone.tab('outbox');
-  await phone.page.click('#sn');
   await expect(phone.page.locator('#obc')).toBeEmpty();
   expect(receiver.posts.map(p => p.length)).toEqual([40, 5]);
   expect(new Set(receiver.log.map(r => r.no)).size).toBe(45);
@@ -241,7 +238,9 @@ test('clearing old reports never removes one that was not sent', async ({ phone,
   await phone.airplane(false);
   await expect.poll(async () => (await phone.stored()).records.length).toBeLessThan(400);
   const waiting = (await phone.pending()).map(r => r.id);
-  for (let i = 1; i < 45; i++) expect(waiting).toContain('r' + i);
+  const confirmed = receiver.log.map(r => r.id);
+  expect(confirmed.length).toBeLessThan(5);
+  for (let i = 0; i < 45; i++) if (!confirmed.includes('r' + i)) expect(waiting).toContain('r' + i);
 });
 
 for (const [copy, block] of [

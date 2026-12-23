@@ -109,7 +109,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='11';
+const VER='12';
 let KITS={}, LOCS=[];
 const ROLES = {mtb:'מטפל/ת בכיר/ה (אמבולנס)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
 const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
@@ -237,16 +237,24 @@ function go(v){
 }
 
 /* ============ ACCESS CODE ============ */
+/* The receiver may wait 25 seconds for its turn before it starts, so a shorter limit would give up on answers that are on their way. */
+const REPLY_MS=60e3;
+/* A photo is far bigger than a report and cannot be split, so on weak reception it gets longer. */
+const PHOTO_MS=180e3;
 /**
- * Sends one request to the receiver, with the access code.
+ * Sends one request to the receiver, with the access code. It always ends, because a request that hangs would block the next ones.
  * @param {object} o - The request.
- * @param {AbortSignal} [signal] - Ends the request early.
- * @returns {Promise<object>} The reply. Throws with no connection.
+ * @param {number} [ms] - Longest wait for the whole reply.
+ * @returns {Promise<object>} The reply. Throws with no connection, and an AbortError when the time ran out.
+ *   The receiver may still have handled the request, so sending it again must be safe.
  * Side effects: network.
  */
-async function post(o,signal){
-  const res=await fetch(SYNC(),{method:'POST',signal,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({code:S.code,...o})});
-  return res.json();
+async function post(o,ms=REPLY_MS){
+  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),ms);
+  try{
+    const res=await fetch(SYNC(),{method:'POST',signal:ctl.signal,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({code:S.code,...o})});
+    return await res.json();
+  }finally{ clearTimeout(timer); }
 }
 function vJoin(){
   main.innerHTML=`<div class="card"><h2>כניסה ראשונה</h2><p class="sub">צריך קליטה פעם אחת. אחר כך האפליקציה עובדת גם בלי קליטה.</p>
@@ -713,6 +721,8 @@ function readKit(k,no){
   return {k,kit:K.name,mkt:K.mkt,no,loc,rows};
 }
 let busy=false;
+/* Reports whose save is not confirmed yet. If one were sent and its save then failed, the retry would be logged as a second count. */
+const saving=new Set();
 /**
  * Saves the counts on the screen as reports, shows the result, then tries to send them.
  * @param {Array<[string, string|number]>} kits - Kit key and number of each card.
@@ -734,11 +744,12 @@ async function submitKits(kits){
  * @param {object[]} out - Results of readKit().
  * @param {object} [ho] - The handover they belong to, see submitHandover().
  * @returns {{ids: string[], undo: Function}} The reports' ids, and a way to take everything back when saving fails.
- * Side effects: changes S.records, S.draft and what is remembered from the last count.
+ * Side effects: changes S.records, S.draft and what is remembered from the last count. The reports are not sent before showSaved().
  */
 function keepCounts(out,ho){
   const drafts={...S.draft};
   const ids=out.map(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]=remember(x); }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; delete S.draft[`${r.k}-${r.no}`]; return addRecord({...r,ho}); });
+  ids.forEach(i=>saving.add(i));
   return {ids, undo:()=>{ dropRecords(ids); S.draft=drafts; }};
 }
 /**
@@ -754,6 +765,7 @@ function notSaved(btn){ btn.disabled=false; btn.textContent='נסה/י שוב'; 
  * Side effects: may send to the sheet.
  */
 async function showSaved(out,ids){
+  ids.forEach(i=>saving.delete(i));
   const issues=out.flatMap(r=>r.rows.filter(x=>x.status!=='תקין').map(x=>`${KITS[r.k].label} ${r.no} · ${x.drug}: ${x.status}${x.reason?' ('+x.reason+')':''}`));
   main.innerHTML=`<div class="card"><h2>נשמר ✓</h2>${issues.length?`<p class="bad">${issues.length} חריגים:</p>${issues.map(i=>`<div class="rec">${esc(i)}</div>`).join('')}`:'<p class="ok">הכל תקין.</p>'}
     <p class="sub" id="sst">${navigator.onLine?'שולח לגיליון…':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.'}</p>
@@ -1024,7 +1036,7 @@ async function sendPhotos(){
     for(const key of await photoKeys()){
       if(!SYNC()||!navigator.onLine) break;
       const p=await inDb('readonly',s=>s.get(key)); if(!p||S.records.some(r=>!r.sent&&r.ho?.id===p.ho)) continue;
-      const j=await post({action:'photo',id:p.id,ho:p.ho,data:p.data});
+      const j=await post({action:'photo',id:p.id,ho:p.ho,data:p.data},PHOTO_MS);
       const orphan=j.unknown&&Date.now()-p.ts>24*3600e3;
       if((j.received||[]).includes(p.id)||orphan) await dropPhoto(p.id);
     }
@@ -1397,9 +1409,9 @@ async function askOthers(){
   showOthers(); // time alone can end a notice
   if(!canAsk||!S.cfg||!SYNC()||!navigator.onLine||document.hidden) return;
   const kits=kitsToAsk(); if(!kits.length) return;
-  asking=true; const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),20000);
+  asking=true;
   try{
-    const j=await post({action:'today',phone:phoneId(),by:S.name,kits},ctl.signal);
+    const j=await post({action:'today',phone:phoneId(),by:S.name,kits},20000);
     if(j.ok&&!j.counted) canAsk=false;
     else if(j.ok){
       kits.forEach(x=>x.ago===undefined?announced.delete(nameKey(x)):announced.set(nameKey(x),x));
@@ -1408,7 +1420,7 @@ async function askOthers(){
       showOthers();
     }
   }catch(e){}
-  finally{ clearTimeout(timer); asking=false; if(askAgain){ askAgain=false; askOthers(); } }
+  finally{ asking=false; if(askAgain){ askAgain=false; askOthers(); } }
 }
 
 /**
@@ -1538,23 +1550,48 @@ let syncing=false;
  * Side effects: as sendReports() and sendPhotos().
  */
 async function trySync(){ const m=await sendReports(); sendPhotos(); return m; }
+const MAX_BATCH=40;
+/* Reports in the next request. It drops when time runs out, because a full batch may never get through on weak reception. */
+let batch=MAX_BATCH;
 /**
- * Sends up to 40 waiting reports. Only those the receiver confirms are marked as sent.
+ * Sends all waiting reports, one batch after another. Each is tried once, so one that the receiver does not confirm
+ * neither holds up the rest nor is sent again and again.
  * @returns {Promise<string>} The result, in words for the user.
  * Side effects: takes in reports saved by another open copy, sends to the sheet and writes phone storage.
  */
 async function sendReports(){
-  if(syncing) return 'כבר שולח'; takeStored(); const pend=S.records.filter(r=>!r.sent);
-  if(!pend.length) return 'אין מה לשלוח'; if(!SYNC()) return 'אין כתובת שליחה'; if(!navigator.onLine) return 'אין קליטה. יישלח אוטומטית.';
-  syncing=true;
+  if(syncing) return 'כבר שולח'; takeStored();
+  const waiting=()=>S.records.filter(r=>!r.sent&&!saving.has(r.id));
+  if(!waiting().length) return 'אין מה לשלוח'; if(!SYNC()) return 'אין כתובת שליחה'; if(!navigator.onLine) return 'אין קליטה. יישלח אוטומטית.';
+  syncing=true; const tried=new Set(); let sent=0;
   try{
-    const j=await post({records:pend.slice(0,40).map(({sent,...r})=>r)}); const hands=new Set(j.hands||[]);
-    // A script from before handovers confirms the count but drops the signatures, so the phone keeps them until they are recorded.
-    const ok=new Set((j.received||[]).filter(i=>hands.has(i)||!pend.find(r=>r.id===i)?.ho));
-    S.records.forEach(r=>{ if(ok.has(r.id)) r.sent=true; });
-    save(); badge(); return j.ok? 'נשלחו '+ok.size+' ✓' : 'השרת דחה: '+(j.error||'');
+    for(;;){
+      const next=waiting().filter(r=>!tried.has(r.id)).slice(0,batch);
+      if(!next.length) return 'נשלחו '+sent+' ✓';
+      next.forEach(r=>tried.add(r.id));
+      const j=await sendBatch(next); sent+=j.sent;
+      if(!j.ok) return 'השרת דחה: '+(j.error||'');
+      takeStored();
+    }
   }catch(e){ return 'השליחה נכשלה. ננסה שוב כשיש קליטה.'; }
   finally{ syncing=false; }
+}
+/**
+ * Sends one batch and marks as sent only what the receiver confirms.
+ * @param {object[]} list - Waiting reports.
+ * @returns {Promise<{ok: boolean, error?: string, sent: number}>} Throws when there is no answer.
+ * Side effects: sends to the sheet, writes phone storage and changes the size of the next batch.
+ */
+async function sendBatch(list){
+  let j;
+  try{ j=await post({records:list.map(({sent,...r})=>r)}); }
+  catch(e){ if(e.name==='AbortError') batch=Math.max(1,Math.floor(list.length/4)); throw e; }
+  batch=Math.min(MAX_BATCH,batch*2);
+  const hands=new Set(j.hands||[]);
+  // A script from before handovers confirms the count but drops the signatures, so the phone keeps them until they are recorded.
+  const ok=new Set((j.received||[]).filter(i=>hands.has(i)||!list.find(r=>r.id===i)?.ho));
+  S.records.forEach(r=>{ if(ok.has(r.id)) r.sent=true; });
+  save(); badge(); return {ok:j.ok,error:j.error,sent:ok.size};
 }
 setInterval(()=>trySync().then(askOthers),60000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync().then(askOthers); refreshCfg(); refreshBags(); } });

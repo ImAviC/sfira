@@ -2,6 +2,11 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 12
+
+- A report no longer waits behind a send that got stuck on weak reception. The app gives up after a minute and tries again.
+- More than 40 waiting reports go out together, without pressing "שלח עכשיו" again.
+
 ## Version 11
 
 - A drug can have several batches: "+ אצווה נוספת" adds one, each with its own quantity and expiry. The total is compared with the standard. The same button is there for sealed packs.
