@@ -73,6 +73,15 @@ input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;width:100%
 summary{cursor:pointer;min-height:32px}
 .quiet{border:0;background:none;color:var(--muted);font-size:13px;width:100%}
 .hidden{display:none!important}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;color:var(--ink)}
+.chk input{width:22px;height:22px;flex:none}
+.snap{display:block;text-align:center;border:1px dashed #a7b3ad;border-radius:10px;padding:14px;color:var(--pri);font-weight:600;font-size:16px;cursor:pointer}
+.snap input{position:absolute;width:1px;height:1px;opacity:0}
+.shots{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.shots div{position:relative}
+.shots img{width:92px;height:92px;object-fit:cover;border-radius:8px;display:block}
+.shots button{position:absolute;top:0;inset-inline-end:0;width:44px;padding:0;background:rgba(255,255,255,.85)}
+.sign{display:block;width:100%;aspect-ratio:3/1;border:2px solid #a7b3ad;border-radius:8px;background:#fff;touch-action:none}
 .toolbar{display:flex;gap:8px;margin:8px 0}
 .toolbar button{flex:1}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -91,7 +100,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='8';
+const VER='10';
 let KITS={}, LOCS=[];
 const ROLES = {mtb:'מטפל/ת בכיר/ה (אמבולנס)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
 const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
@@ -101,7 +110,7 @@ const KEY='sfira.v3';
 let S = load();
 if(S.cfg){ KITS=S.cfg.kits; LOCS=S.cfg.locs; }
 function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) return Object.assign(blank(),s);}catch(e){} return blank(); }
-function blank(){ return {code:'',cfg:null,cfgV:'',name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{}}; }
+function blank(){ return {code:'',cfg:null,cfgV:'',name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
@@ -123,11 +132,17 @@ function mergeRecords(text){
   const byId=new Map();
   const both=[...recordsIn(text),...S.records].filter(r=>!dropped.has(r.id));
   both.forEach(r=>{ if(r.sent) arrived.add(r.id); });
-  both.forEach(r=>byId.set(r.id,{...r,sent:arrived.has(r.id)}));
+  both.forEach(r=>byId.set(r.id,arrived.has(r.id)?asSent(r):{...r,sent:false}));
   let all=[...byId.values()];
   if(all.length>400) all=all.filter(r=>!r.sent).concat(all.filter(r=>r.sent).sort(byTime).slice(-200));
   S.records=all.sort(byTime); badge();
 }
+/**
+ * Marks a report as sent. Signatures are dropped then, because the sheet has them and they would fill the phone's storage.
+ * @param {object} r - A report.
+ * @returns {object} A copy.
+ */
+const asSent=r=>({...r,sent:true,...(r.ho&&{ho:{id:r.ho.id}})});
 /**
  * Takes in reports another open copy saved, so that this copy shows and sends them too.
  * Side effects: reads phone storage, and changes S.records as mergeRecords() does.
@@ -150,7 +165,11 @@ function saveLocal(){ try{ mergeRecords(localStorage.getItem(KEY)); const t=JSON
 /* Second copy in IndexedDB: survives cases where the phone closes the app before localStorage reaches the disk. */
 const within=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(undefined),ms))]);
 let dbp=null;
-function idb(){ return dbp ||= new Promise((ok,no)=>{ const q=indexedDB.open('sfira',1); q.onupgradeneeded=()=>q.result.createObjectStore('s'); q.onsuccess=()=>ok(q.result); q.onerror=()=>no(q.error); }); }
+/**
+ * Opens the phone's database once. A connection that failed or that the phone closed is forgotten, so the next call opens a new one.
+ * @returns {Promise<IDBDatabase>}
+ */
+function idb(){ return dbp ||= new Promise((ok,no)=>{ const q=indexedDB.open('sfira',1); q.onupgradeneeded=()=>q.result.createObjectStore('s'); q.onsuccess=()=>{ q.result.onclose=()=>{ dbp=null; }; ok(q.result); }; q.onerror=()=>{ dbp=null; no(q.error); }; }); }
 async function idbRead(){ try{ const d=await idb(); return await new Promise((ok,no)=>{ const q=d.transaction('s').objectStore('s').get(KEY); q.onsuccess=()=>ok(q.result||null); q.onerror=()=>no(q.error); }); }catch(e){ return null; } }
 /**
  * Saves everything to the second copy. It reads and writes in one transaction, so two open copies cannot interleave.
@@ -190,21 +209,21 @@ function monthsTo(ym){ if(!ym) return 99; const [y,m]=ym.split('-').map(Number);
 const lkey=(k,no,sub,drug)=>[k,no,sub,drug].join('|');
 function badge(){ const n=S.records.filter(r=>!r.sent).length; $('#obc').innerHTML=n?'<span class="badge">'+n+'</span>':''; }
 function net(){ const on=navigator.onLine, el=$('#net'); el.textContent=on?'מחובר':'ללא קליטה, נשמר במכשיר'; el.classList.toggle('off',!on); }
-addEventListener('online',()=>{net();trySync();refreshCfg();}); addEventListener('offline',net);
+addEventListener('online',()=>{net();trySync();refreshCfg();refreshBags();}); addEventListener('offline',net);
 
 /* ============ NAV ============ */
 let view='count';
 $$('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 /**
  * Opens a screen, or the first step still missing: the access code, then settings.
- * @param {'count'|'outbox'|'setup'|'admin'} v
+ * @param {'count'|'receive'|'outbox'|'setup'|'admin'} v
  */
 function go(v){
   if(!S.cfg) v='join'; else if((!S.role||!S.site||!S.name)&&v!=='admin') v='setup';
   view=v;
-  $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===v));
+  $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===(v==='receive'?'count':v)));
   $('#hdr').textContent = S.cfg&&S.role? 'ספירה '+S.cfg.unit+' · '+ROLES[S.role].split(' ')[0] : 'ספירת ציוד';
-  ({join:vJoin, count:vCount, outbox:vOutbox, setup:vSetup, admin:vAdmin})[v]();
+  ({join:vJoin, count:vCount, receive:vReceive, outbox:vOutbox, setup:vSetup, admin:vAdmin})[v]();
   scrollTo(0,0);
 }
 
@@ -231,6 +250,7 @@ function vJoin(){
 /* ============ SETUP ============ */
 /**
  * Settings screen. A name is required, because every count in the sheet needs someone to ask about it.
+ * A senior medic has at least one bag or says there is none, so that a forgotten choice is not taken for being off duty.
  * Side effects: saving writes the choices to phone storage.
  */
 function vSetup(){
@@ -250,9 +270,13 @@ function vSetup(){
     const r=role(), m=S.mine;
     $('#mineBox').innerHTML = r==='mtb'? `<h3>הערכות שעליי</h3><div class="grid2">
       <div><label>ווסט מט״ב מס׳</label>${sel('mv',KITS.vest.n,m.vest)}</div><div><label>תיק אר״ן מס׳</label>${sel('ma',KITS.aran.n,m.aran)}</div>
-      <div><label>ארגז שחלוף/תספוקת מס׳ (אם באמבולנס)</label>${sel('mt',KITS.tisp.n,m.tisp)}</div></div>`
+      <div><label>ארגז שחלוף/תספוקת מס׳ (אם באמבולנס)</label>${sel('mt',KITS.tisp.n,m.tisp)}</div></div>
+      <label class="chk"><input type="checkbox" id="off" ${S.role==='mtb'&&!m.vest&&!m.aran?'checked':''}>לא בכוננות כרגע, אין עליי תיק</label>`
       : r==='medic'? `<h3>הערכה שעליי</h3><label>ערכת חובש מס׳</label>${sel('mm',KITS.medic.n,m.medic)}`
       : r==='q'? `<p class="sub">במסך הספירה תראה/י את כל הערכות, כולל מצב מחסן לסימון מהיר.</p>` : '';
+    const off=$('#off'); if(!off) return;
+    const lock=()=>['#mv','#ma','#mt'].forEach(i=>{ $(i).disabled=off.checked; if(off.checked) $(i).value=''; });
+    off.onchange=lock; lock();
   }
   $('#rl').onclick=e=>{const k=e.target.closest('button')?.dataset.r; if(!k)return; S._r=k; $$('#rl button').forEach(b=>b.classList.toggle('on',b.dataset.r===k)); mine();};
   $('#st').onclick=e=>{const k=e.target.closest('button')?.dataset.s; if(!k)return; S._s=k; $$('#st button').forEach(b=>b.classList.toggle('on',b.dataset.s===k));};
@@ -260,9 +284,9 @@ function vSetup(){
   $('#sv').onclick=()=>{
     const b=$('#sv'), r=role(), name=$('#nm').value.trim(); if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl'));
     const site=S._s??S.site; if(!site) return errAt(b,'בחר/י מיקום',$('#st'));
-    if(r==='mtb'&&!$('#mv').value&&!$('#ma').value) return errAt(b,'בחר/י לפחות ווסט או תיק אר״ן',$('#mineBox'));
+    if(r==='mtb'&&!$('#off').checked&&!$('#mv').value&&!$('#ma').value) return errAt(b,'בחר/י לפחות ווסט או תיק אר״ן, או סמן/י "לא בכוננות"',$('#mineBox'));
     if(r==='medic'&&!$('#mm').value) return errAt(b,'בחר/י מספר ערכה',$('#mineBox'));
-    if(r==='mtb'){ S.mine.vest=$('#mv').value; S.mine.aran=$('#ma').value; S.mine.tisp=$('#mt').value; }
+    if(r==='mtb'){ takeBag('vest',$('#mv').value); takeBag('aran',$('#ma').value); S.mine.tisp=$('#mt').value; }
     if(r==='medic') S.mine.medic=$('#mm').value;
     S.role=r; if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.name=name; delete S._r; delete S._s;
     save(); go('count');
@@ -270,15 +294,24 @@ function vSetup(){
 }
 
 /* ============ COUNT ============ */
+/**
+ * The count screen of whoever carries kits, or the storage screen. A senior medic also starts receiving a bag here.
+ */
 function vCount(){
   if(S.role==='q'||admin) return vStore();
   const list = S.role==='mtb'? [['vest',S.mine.vest],['aran',S.mine.aran],['tisp',S.mine.tisp]] : [['medic',S.mine.medic]];
-  const kits=list.filter(([k,no])=>no); if(!kits.length) return go('setup');
-  main.innerHTML=`<div class="card"><h2>ספירה</h2><p class="sub">"הכל בתקן" ממלא את הכמויות. שנה/י רק מה שחסר. אצווה ותוקף נשמרים מהספירה הקודמת.</p></div>`+
+  const kits=list.filter(([k,no])=>no), senior=S.role==='mtb', started=recv||freshRecv();
+  if(!kits.length&&!senior) return go('setup');
+  const take=senior?`<div class="toolbar"><button type="button" class="soft" id="rc">${started?'המשך קבלת תיק':'קבלת תיק ממט״ב אחר'}</button></div>`:'';
+  if(!kits.length){
+    main.innerHTML=`<div class="card"><h2>לא בכוננות</h2><p class="sub">אין עליך תיק כרגע. כשמקבלים תיק, מצלמים, סופרים וחותמים כאן יחד עם המט״ב שמוסר.</p>${take}</div>`;
+    $('#rc').onclick=()=>go('receive'); return;
+  }
+  main.innerHTML=`<div class="card"><h2>ספירה</h2><p class="sub">"הכל בתקן" ממלא את הכמויות. שנה/י רק מה שחסר. אצווה ותוקף נשמרים מהספירה הקודמת.</p>${take}</div>`+
     kits.map(([k,no])=>kitCard(k,no)).join('')+
     `<div class="card"><button type="button" class="primary" id="go">שליחת ספירה</button></div>`;
   kits.forEach(([k,no])=>wireKit(k,no));
-  $('#go').onclick=()=>submitKits(kits);
+  $('#go').onclick=()=>submitKits(kits); if(senior) $('#rc').onclick=()=>go('receive');
 }
 
 /* The main place belongs to whoever carries the kits. Storage mode covers kits in many places, so it keeps each one's own. */
@@ -518,12 +551,13 @@ async function submitKits(kits){
 /**
  * Turns counts into waiting reports, in memory only. The caller saves them.
  * @param {object[]} out - Results of readKit().
+ * @param {object} [ho] - The handover they belong to, see submitHandover().
  * @returns {{ids: string[], undo: Function}} The reports' ids, and a way to take everything back when saving fails.
  * Side effects: changes S.records, S.draft and what is remembered from the last count.
  */
-function keepCounts(out){
+function keepCounts(out,ho){
   const drafts={...S.draft};
-  const ids=out.map(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]={batch:x.batch,exp:x.exp}; }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; delete S.draft[`${r.k}-${r.no}`]; return addRecord(r); });
+  const ids=out.map(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]={batch:x.batch,exp:x.exp}; }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; delete S.draft[`${r.k}-${r.no}`]; return addRecord({...r,ho}); });
   return {ids, undo:()=>{ dropRecords(ids); S.draft=drafts; }};
 }
 /**
@@ -548,11 +582,271 @@ async function showSaved(out,ids){
 }
 /**
  * Adds one report to memory. The caller saves it.
- * @param {{kit: string, mkt: string, no: string|number, loc: string, rows: object[]}} r - What was counted.
+ * @param {{kit: string, mkt: string, no: string|number, loc: string, rows: object[], ho?: object}} r - What was counted.
  * @returns {string} The new report's id.
  * Side effects: changes S.records and the number on the tab.
  */
-function addRecord(r){ const id=uid(); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:S.role,kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,sent:false}); badge(); return id; }
+function addRecord(r){ const id=uid(); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:S.role,kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,...(r.ho&&{ho:r.ho}),sent:false}); badge(); return id; }
+
+/* ============ RECEIVING A BAG FROM ANOTHER SENIOR MEDIC ============ */
+const BAGS=['vest','aran'], MAX_PHOTOS=6;
+/* The handover being filled in: chosen bags, their places and the photos. Photos stay in memory until everything is saved. */
+let recv=null;
+/** @returns {object|null} The bags chosen for a handover that the phone interrupted, for example when the camera closed the app. */
+const freshRecv=()=>S.recv&&Date.now()-S.recv.ts<12*3600e3?S.recv:null;
+/**
+ * Puts a bag on this medic, or takes it off.
+ * @param {string} k - Kit key.
+ * @param {string} no - Kit number, or '' for none.
+ * Side effects: changes S.mine. The time is kept so that an older handover of the same bag does not take it off again.
+ */
+function takeBag(k,no){ if(S.mine[k]!==no) S.mineAt[k]=Date.now(); S.mine[k]=no; }
+/**
+ * Asks the sheet whether this phone's bags were received by someone else, and stops showing those that were.
+ * @returns {Promise<void>}
+ * Side effects: may change S.mine, save to the phone and redraw the screen. An unfinished count of such a bag is dropped,
+ * because sending it would put the bag back on this medic in the sheet.
+ */
+async function refreshBags(){
+  const held=BAGS.filter(k=>S.mine[k]&&KITS[k]);
+  if(S.role!=='mtb'||!held.length||!SYNC()||!navigator.onLine) return;
+  const kits=held.map(k=>({kit:KITS[k].name,no:S.mine[k],since:S.mineAt[k]||0}));
+  let j; try{ j=await post({action:'bags',kits}); }catch(e){ return; }
+  const gone=(j.moved||[]).flatMap(m=>{
+    const i=kits.findIndex(x=>x.kit===m.kit&&String(x.no)===String(m.no)), k=held[i];
+    const same=i>=0&&S.mine[k]===kits[i].no&&(S.mineAt[k]||0)===kits[i].since;
+    if(!same||busy) return [];
+    delete S.draft[`${k}-${m.no}`]; takeBag(k,''); return [`${KITS[k].label} מס׳ ${m.no} עבר אל ${m.to}`];
+  });
+  if(!gone.length) return;
+  if(!BAGS.some(k=>S.mine[k])) S.mine.tisp='';
+  if(view==='setup') Object.entries({mv:'vest',ma:'aran',mt:'tisp'}).forEach(([i,k])=>{ if(!S.mine[k]&&$('#'+i)) $('#'+i).value=''; });
+  save(); if(view==='count'&&!$('#sst')) go('count'); toast(gone.join('\n'),6000);
+}
+
+/**
+ * First screen of a handover: which bags, photos, and the count of what was received.
+ * Side effects: remembers the chosen bags on the phone.
+ */
+function vReceive(){
+  recv ||= {vest:'',aran:'',loc:{},...freshRecv(),from:'',photos:[]};
+  const pick=k=>`<div><label for="r-${k}">${esc(KITS[k].label)} מס׳</label><select id="r-${k}"><option value="">—</option>${Array.from({length:KITS[k].n},(_,i)=>`<option ${recv[k]===String(i+1)?'selected':''}>${i+1}</option>`).join('')}</select></div>`;
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ ביטול</button></div>
+    <div class="card"><h2>קבלת תיק</h2><p class="sub">עושים את זה יחד עם המט״ב שמוסר. בסוף שניכם חותמים על הטלפון הזה.</p>
+      <h3>1. איזה תיק קיבלת?</h3><div class="grid2" id="rb">${BAGS.map(pick).join('')}</div>
+      <h3>2. צילום הסמים</h3><label class="snap" id="snap">📷 צילום<input type="file" accept="image/*" capture="environment" id="cam"></label><div class="shots" id="shots"></div>
+      <h3>3. כמה קיבלת בפועל?</h3><p class="sub">לספור ולרשום מה שיש, גם אם זה שונה ממה שהמוסר אמר.</p></div>
+    <div id="rk"></div><div class="card"><button type="button" class="primary" id="go">המשך לחתימות</button></div>`;
+  BAGS.forEach(k=>{ $('#r-'+k).onchange=e=>{ forgetCount(k); recv[k]=e.target.value; delete recv.loc[k]; keepRecv(); recvKits(); }; });
+  $('#bk').onclick=()=>{ BAGS.forEach(forgetCount); recv=null; S.recv=null; saveLocal(); go('count'); };
+  $('#cam').onchange=addPhoto; $('#go').onclick=reviewHandover;
+  showPhotos(); recvKits();
+}
+/**
+ * Drops the unfinished count of a bag that is no longer being received, or the app would keep asking to finish it.
+ * @param {string} k - Kit key.
+ * Side effects: changes S.draft. A bag this medic already carries keeps its count.
+ */
+function forgetCount(k){ if(recv[k]&&recv[k]!==S.mine[k]) delete S.draft[`${k}-${recv[k]}`]; }
+/** @returns {Array<[string, string]>} Kit key and number of each bag chosen for the handover. */
+const recvBags=()=>BAGS.filter(k=>recv[k]).map(k=>[k,recv[k]]);
+/** Remembers the chosen bags and their places on the phone, in case the camera closes the app. */
+function keepRecv(){ S.recv={vest:recv.vest,aran:recv.aran,loc:recv.loc,ts:Date.now()}; saveLocal(); }
+/**
+ * Draws the count cards of the chosen bags. It also says what happens to another bag of the same type that this medic
+ * already has, because the phone shows only one of each.
+ * Side effects: an unfinished count of the same bag is restored into its card.
+ */
+function recvKits(){
+  const bags=recvBags(), opts=([k])=>({pick:recv.loc[k]||S.site});
+  const other=([k,no])=>S.mine[k]&&S.mine[k]!==no?`<div class="note">רשום עליך כבר ${esc(KITS[k].label)} מס׳ ${S.mine[k]}. אחרי השמירה הוא יירד מהטלפון הזה, אבל בגיליון הוא יישאר על שמך עד שמט״ב אחר יקבל אותו.</div>`:'';
+  $('#rk').innerHTML=bags.map(b=>other(b)+kitCard(...b,opts(b))).join('');
+  bags.forEach(b=>{ wireKit(...b,opts(b)); $(`#rk .kit[data-kit="${b[0]}"] .loc`).onchange=e=>{ recv.loc[b[0]]=e.target.value; keepRecv(); }; });
+}
+/**
+ * Makes a photo small enough to send on weak reception. Redrawing it also drops the location a phone stores in photos.
+ * @param {File} file
+ * @returns {Promise<string>} JPEG data URL, at most 1600 pixels on the long side. Rejects when the file is not a picture.
+ */
+async function shrink(file){
+  const url=URL.createObjectURL(file), img=new Image();
+  try{ img.src=url; await img.decode();
+    const f=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)), c=document.createElement('canvas');
+    c.width=Math.round(img.naturalWidth*f); c.height=Math.round(img.naturalHeight*f); c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    return c.toDataURL('image/jpeg',.7);
+  } finally{ URL.revokeObjectURL(url); }
+}
+/** Adds the photo just taken to the handover. @param {Event} e - From the camera field. */
+async function addPhoto(e){
+  const file=e.target.files[0], to=recv; e.target.value=''; if(!file) return;
+  try{ const data=await shrink(file); to.photos.push({id:uid(),data}); }catch(err){ return toast('התמונה לא נקלטה. צלמ/י שוב.',5000); }
+  clearErr(); if(recv===to&&$('#shots')) showPhotos();
+}
+/** Shows the photos taken so far, each with a button that removes it. */
+function showPhotos(){
+  $('#shots').innerHTML=recv.photos.map((p,i)=>`<div><img src="${p.data}" alt="תמונה ${i+1}"><button type="button" data-i="${i}" aria-label="מחיקת תמונה ${i+1}">✕</button></div>`).join('');
+  $$('#shots button').forEach(b=>b.onclick=()=>{ recv.photos.splice(+b.dataset.i,1); showPhotos(); });
+  $('#snap').classList.toggle('hidden',recv.photos.length>=MAX_PHOTOS);
+}
+/**
+ * Checks the first screen, compares it with the last count and opens the signatures.
+ * @returns {Promise<void>}
+ * Side effects: asks the sheet for the last counts, for up to 5 seconds.
+ */
+async function reviewHandover(){
+  if(busy) return; const btn=$('#go'), bags=recvBags(), out=[]; clearErr();
+  if(!bags.length) return errAt(btn,'בחר/י איזה תיק קיבלת',$('#rb'));
+  if(!recv.photos.length) return errAt(btn,'צריך לצלם את הסמים',$('#snap'));
+  for(const [k,no] of bags){ const r=readKit(k,no); if(r.err) return errAt(btn,r.err,r.el); out.push(r); }
+  busy=true; btn.disabled=true; btn.textContent='משווה לספירה האחרונה…';
+  $$('.card',main).forEach(c=>{ c.inert=true; }); // a number changed now would not be the one that is signed
+  const last=await lastCounts(out); busy=false;
+  if(view==='receive'&&btn.isConnected) vSign(out,last);
+}
+/**
+ * Asks the sheet what each bag held at its last count.
+ * @param {object[]} out - Results of readKit().
+ * @returns {Promise<object[]|null>} The replies, or null when there is no answer in time.
+ */
+async function lastCounts(out){
+  if(!navigator.onLine) return null;
+  const j=await within(post({action:'lastCounts',kits:out.map(r=>({kit:r.kit,no:r.no}))}).catch(()=>null),5000);
+  return j?.ok&&Array.isArray(j.kits)?j.kits:null;
+}
+/** The sheet's names may use other quote marks or spaces than the lists. @param {string} s @returns {string} */
+const plainName=s=>String(s??'').replace(/[\u05F4\u201C\u201D"]/g,'"').replace(/[\u05F3\u2018\u2019']/g,"'").replace(/\s+/g,' ').trim();
+/**
+ * The count that a line had before, when it differs from what was received.
+ * @param {object[]|null} last - Result of lastCounts().
+ * @param {object} r - Result of readKit().
+ * @param {object} x - One of its lines.
+ * @returns {number|undefined}
+ */
+function gapIn(last,r,x){
+  const was=last?.find(l=>l.kit===r.kit&&String(l.no)===String(r.no))?.rows.find(l=>plainName(l.sub)===plainName(x.sub)&&plainName(l.drug)===plainName(x.drug))?.count;
+  return was===x.count?undefined:was;
+}
+/**
+ * Second screen: what is being signed, and a signature of each medic. The numbers cannot change here, and going
+ * back clears the signatures, so a signature always belongs to the numbers above it.
+ * @param {object[]} out - Results of readKit().
+ * @param {object[]|null} last - Result of lastCounts().
+ */
+function vSign(out,last){
+  const gaps=out.some(r=>r.rows.some(x=>gapIn(last,r,x)!==undefined));
+  const line=(r,x)=>{ const was=gapIn(last,r,x); return `<div class="rec">${x.sub?esc(x.sub)+' · ':''}${esc(x.drug)}: <b>${x.count}</b> מתוך ${x.tak} · תוקף ${esc(x.exp.split('-').reverse().join('/'))}${x.batch?' · אצווה '+esc(x.batch):''}${was===undefined?'':`<div class="bad">בספירה האחרונה היה ${was}</div>`}</div>`; };
+  const pad=(id,title,text)=>`<h3>${title}</h3><p class="sub">${text}</p><canvas class="sign" id="${id}" width="600" height="200" aria-label="${title}"></canvas><button type="button" class="quiet" data-c="${id}">ניקוי החתימה</button>`;
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ תיקון הכמויות</button></div>
+    ${out.map(r=>`<div class="card kitsum"><h2>${esc(KITS[r.k].label)} מס׳ ${esc(r.no)}</h2><div class="sub">${esc(r.loc)}</div>${r.rows.map(x=>line(r,x)).join('')}</div>`).join('')}
+    <div class="card">${gaps?`<div class="flag show" id="gapBox"><span class="msg">יש הבדל מהספירה האחרונה. מה הסיבה?</span><input id="gw" placeholder="לכתוב כאן"></div>`:''}
+      ${last?'':'<div class="note">לא התקבלה השוואה לספירה האחרונה. הגיליון ישווה כשהדיווח יגיע אליו.</div>'}
+      <label for="gf">שם המט״ב שמוסר</label><input id="gf" value="${esc(recv.from)}" autocomplete="off">
+      ${pad('sf','חתימת המוסר/ת','מסרתי את הסמים שמופיעים למעלה.')}${pad('st2','חתימת המקבל/ת: '+esc(S.name),'קיבלתי את הסמים שמופיעים למעלה.')}
+      <button type="button" class="primary" id="go">שמירה ושליחה</button></div>`;
+  const pads={sf:signPad($('#sf')),st2:signPad($('#st2'))};
+  $$('[data-c]').forEach(b=>b.onclick=()=>pads[b.dataset.c].clear());
+  $('#gf').oninput=e=>{ recv.from=e.target.value; };
+  $('#bk').onclick=()=>go('receive'); $('#go').onclick=()=>submitHandover(out,pads,gaps); scrollTo(0,0);
+}
+/**
+ * Lets a finger draw on a canvas.
+ * @param {HTMLCanvasElement} c
+ * @returns {{clear: Function, signed: Function, data: Function}} `signed` is false for an empty box or a single dot,
+ *   and `data` gives a PNG data URL.
+ */
+function signPad(c){
+  const g=c.getContext('2d'); let length=0, at=null;
+  const clear=()=>{ g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); length=0; };
+  const point=e=>{ const b=c.getBoundingClientRect(); return [(e.clientX-b.left)*c.width/b.width,(e.clientY-b.top)*c.height/b.height]; };
+  g.lineWidth=4; g.lineCap=g.lineJoin='round'; g.strokeStyle='#111'; clear();
+  c.onpointerdown=e=>{ at=point(e); c.setPointerCapture(e.pointerId); };
+  c.onpointermove=e=>{ if(!at) return; const p=point(e); g.beginPath(); g.moveTo(...at); g.lineTo(...p); g.stroke(); length+=Math.hypot(p[0]-at[0],p[1]-at[1]); at=p; };
+  c.onpointerup=c.onpointercancel=()=>{ at=null; };
+  return {clear, signed:()=>length>80, data:()=>signatureData(c)};
+}
+/**
+ * Reads a signature at a size that fits a cell as text (50,000 characters), which is how the sheet keeps it when it
+ * cannot show the picture.
+ * @param {HTMLCanvasElement} c
+ * @returns {string} PNG data URL.
+ */
+function signatureData(c){
+  for(let width=c.width;;width=Math.round(width*.7)){
+    const small=document.createElement('canvas'); small.width=width; small.height=Math.round(width*c.height/c.width);
+    small.getContext('2d').drawImage(c,0,0,small.width,small.height);
+    const data=small.toDataURL('image/png'); if(data.length<45000) return data;
+  }
+}
+/**
+ * Saves the signed handover on the phone, then sends it. Each bag is a report of its own with the same handover.
+ * @param {object[]} out - Results of readKit().
+ * @param {{sf: object, st2: object}} pads - The giver's and the receiver's signatures.
+ * @param {boolean} gaps - True when something differs from the last count, which needs a reason.
+ * @returns {Promise<void>}
+ * Side effects: writes phone storage, puts the bags on this medic, and may send to the sheet. If saving fails, nothing is kept.
+ */
+async function submitHandover(out,pads,gaps){
+  if(busy) return; const btn=$('#go'), from=$('#gf').value.trim(), gapReason=gaps?$('#gw').value.trim():''; clearErr();
+  if(gaps&&!gapReason) return errAt(btn,'לכתוב סיבה להבדל מהספירה האחרונה',$('#gapBox'));
+  if(!from) return errAt(btn,'חסר שם המט״ב שמוסר',$('#gf'));
+  if(from===S.name) return errAt(btn,'שם המוסר זהה לשם שלך. אם זה לא אותו אדם, להוסיף שם משפחה.',$('#gf'));
+  if(!pads.sf.signed()) return errAt(btn,'חסרה חתימה של המוסר/ת',$('#sf'));
+  if(!pads.st2.signed()) return errAt(btn,'חסרה חתימה של המקבל/ת',$('#st2'));
+  busy=true; btn.disabled=true; btn.textContent='שומר…';
+  const ho={id:uid(),from,signFrom:pads.sf.data(),signTo:pads.st2.data(),gapReason,photos:recv.photos.map(p=>p.id)};
+  const photos=recv.photos.map(p=>({...p,ho:ho.id,ts:Date.now()})), mine={...S.mine}, mineAt={...S.mineAt}, started=S.recv;
+  let ok=await putPhotos(photos), kept=null;
+  if(ok){ kept=keepCounts(out,ho); out.forEach(r=>{ if(S.mine[r.k]!==String(r.no)) delete S.draft[`${r.k}-${S.mine[r.k]}`]; }); out.forEach(r=>{ S.mine[r.k]=String(r.no); S.mineAt[r.k]=Date.now()+1000; }); S.recv=null; ok=await save(); }
+  busy=false;
+  if(!ok){ if(kept){ kept.undo(); Object.assign(S,{mine,mineAt,recv:started}); } photos.forEach(p=>dropPhoto(p.id)); return notSaved(btn); }
+  recv=null; await showSaved(out,kept.ids);
+}
+
+/* ---- photos waiting on the phone ---- */
+/* Photos are far bigger than reports, so they wait only in IndexedDB, each under its own key, and leave once the sheet confirms them. */
+const PHOTO='photo:';
+let photosLeft=0, sendingPhotos=false;
+/**
+ * Runs one change or read in the phone's database.
+ * @param {'readonly'|'readwrite'} mode
+ * @param {(store: IDBObjectStore) => IDBRequest|void} act
+ * @returns {Promise<*>} The request's result, once the whole transaction is complete. Rejects when it fails.
+ */
+async function inDb(mode,act){
+  const begin=async()=>(await idb()).transaction('s',mode,{durability:'strict'});
+  // The camera sends the app to the background, where a phone may close the database without a word.
+  const x=await begin().catch(()=>{ dbp=null; return begin(); });
+  return new Promise((ok,no)=>{ const q=act(x.objectStore('s')); x.oncomplete=()=>ok(q?.result); x.onerror=x.onabort=()=>no(x.error); });
+}
+/**
+ * Stores photos on the phone, all or none.
+ * @param {{id: string, ho: string, ts: number, data: string}[]} photos
+ * @returns {Promise<boolean>} True once the phone confirms.
+ */
+async function putPhotos(photos){ return await within(inDb('readwrite',s=>{ photos.forEach(p=>s.put(p,PHOTO+p.id)); }).then(()=>true,()=>false),8000)===true; }
+/** Removes one photo from the phone. @param {string} id @returns {Promise<void>} */
+const dropPhoto=id=>inDb('readwrite',s=>s.delete(PHOTO+id)).catch(()=>{});
+/** @returns {Promise<string[]>} Storage keys of the photos waiting on the phone. */
+const photoKeys=async()=>{ try{ return (await inDb('readonly',s=>s.getAllKeys())).filter(k=>String(k).startsWith(PHOTO)); }catch(e){ return []; } };
+/**
+ * Sends the waiting photos one by one, after their handover has arrived.
+ * @returns {Promise<void>}
+ * Side effects: sends to the sheet, removes confirmed photos from the phone and refreshes the שליחה screen. A photo whose handover the
+ * sheet does not have, because it was never saved or its line was deleted, is removed after a day.
+ */
+async function sendPhotos(){
+  if(sendingPhotos||busy) return; sendingPhotos=true;
+  try{
+    for(const key of await photoKeys()){
+      if(!SYNC()||!navigator.onLine) break;
+      const p=await inDb('readonly',s=>s.get(key)); if(!p||S.records.some(r=>!r.sent&&r.ho?.id===p.ho)) continue;
+      const j=await post({action:'photo',id:p.id,ho:p.ho,data:p.data});
+      const orphan=j.unknown&&Date.now()-p.ts>24*3600e3;
+      if((j.received||[]).includes(p.id)||orphan) await dropPhoto(p.id);
+    }
+  }catch(e){ /* no reception: the photos wait for the next try */ }
+  finally{ const before=photosLeft; photosLeft=(await photoKeys()).length; sendingPhotos=false; if(before!==photosLeft&&view==='outbox') vOutbox(); }
+}
 
 /* ============ STORAGE MODE (אחראי צר״פ) ============ */
 let qType=null, qSel=new Set();
@@ -834,7 +1128,7 @@ function useCfg(cfg,version){
 /** @returns {boolean} true when this phone holds an unfinished count that would still be restored */
 const hasDraft=()=>Object.values(S.draft).some(d=>Date.now()-d.ts<12*3600e3);
 /** @returns {boolean} true when no count is under way that new lists could mix up */
-const canSwap=()=>!busy&&!qSel.size&&!hasDraft();
+const canSwap=()=>!busy&&!qSel.size&&!hasDraft()&&view!=='receive';
 
 /** Ask the Sheet for newer lists. Without reception, or during a count, the phone keeps what it has. */
 async function refreshCfg(){
@@ -854,34 +1148,43 @@ async function refreshCfg(){
 function vOutbox(){
   takeStored();
   const pend=S.records.filter(r=>!r.sent), done=S.records.filter(r=>r.sent).slice(-12).reverse();
-  const line=r=>`${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
+  const line=r=>`${r.ho?'קבלת ':''}${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
   main.innerHTML=`<div class="card"><h2>שליחה</h2>${!SYNC()?'<div class="note">כתובת השליחה לא הוגדרה. הכל נשמר במכשיר.</div>':''}
-    <p>${pend.length?pend.length+' דיווחים ממתינים':'הכל נשלח ✓'}</p>${Object.keys(S.draft).filter(i=>Date.now()-S.draft[i].ts<12*3600e3).map(i=>{const [k,no]=i.split('-');return `<div class="note">ספירה שהתחילה ולא נשמרה: ${esc(KITS[k]?.label||k)} ${no}. חזור/י ל"ספירה" ולחצ/י שליחה.</div>`;}).join('')}${pend.map(r=>`<div class="rec">⏳ ${line(r)}</div>`).join('')}
+    <p>${pend.length?pend.length+' דיווחים ממתינים':photosLeft?'כל הדיווחים נשלחו ✓':'הכל נשלח ✓'}</p>${photosLeft?`<p>${photosLeft} תמונות ממתינות</p>`:''}${Object.keys(S.draft).filter(i=>Date.now()-S.draft[i].ts<12*3600e3).map(i=>{const [k,no]=i.split('-');return `<div class="note">ספירה שהתחילה ולא נשמרה: ${esc(KITS[k]?.label||k)} ${no}. חזור/י ל"ספירה" ולחצ/י שליחה.</div>`;}).join('')}${pend.map(r=>`<div class="rec">⏳ ${line(r)}</div>`).join('')}
     <div style="margin-top:12px"><button type="button" class="primary" id="sn">שלח עכשיו</button></div><p class="sub" id="sres"></p></div>
     ${done.length?`<div class="card"><h2>נשלחו לאחרונה</h2>${done.map(r=>`<div class="rec">✓ ${line(r)}</div>`).join('')}</div>`:''}`;
   $('#sn').onclick=async()=>{ $('#sres').textContent='שולח…'; const m=await trySync(); $('#sres').textContent=m; setTimeout(()=>view==='outbox'&&vOutbox(),900); };
 }
 let syncing=false;
 /**
+ * Sends waiting reports, then the photos of handovers. Photos go last, because the sheet needs the handover first,
+ * and nobody waits for them on the screen.
+ * @returns {Promise<string>} The result for the reports, in words for the user.
+ * Side effects: as sendReports() and sendPhotos().
+ */
+async function trySync(){ const m=await sendReports(); sendPhotos(); return m; }
+/**
  * Sends up to 40 waiting reports. Only those the receiver confirms are marked as sent.
  * @returns {Promise<string>} The result, in words for the user.
  * Side effects: takes in reports saved by another open copy, sends to the sheet and writes phone storage.
  */
-async function trySync(){
+async function sendReports(){
   if(syncing) return 'כבר שולח'; takeStored(); const pend=S.records.filter(r=>!r.sent);
   if(!pend.length) return 'אין מה לשלוח'; if(!SYNC()) return 'אין כתובת שליחה'; if(!navigator.onLine) return 'אין קליטה. יישלח אוטומטית.';
   syncing=true;
   try{
-    const j=await post({records:pend.slice(0,40).map(({sent,...r})=>r)}); const ok=new Set(j.received||[]);
+    const j=await post({records:pend.slice(0,40).map(({sent,...r})=>r)}); const hands=new Set(j.hands||[]);
+    // A script from before handovers confirms the count but drops the signatures, so the phone keeps them until they are recorded.
+    const ok=new Set((j.received||[]).filter(i=>hands.has(i)||!pend.find(r=>r.id===i)?.ho));
     S.records.forEach(r=>{ if(ok.has(r.id)) r.sent=true; });
     save(); badge(); return j.ok? 'נשלחו '+ok.size+' ✓' : 'השרת דחה: '+(j.error||'');
   }catch(e){ return 'השליחה נכשלה. ננסה שוב כשיש קליטה.'; }
   finally{ syncing=false; }
 }
 setInterval(trySync,60000);
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync(); refreshCfg(); } });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync(); refreshCfg(); refreshBags(); } });
 
-net(); badge(); go(S.role?'count':'setup'); trySync(); refreshCfg();
+net(); badge(); go(S.role?'count':'setup'); trySync(); refreshCfg(); refreshBags();
 }
 </script>
 </body>

@@ -2,6 +2,13 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 10
+
+- A senior medic can receive a bag from another one: "קבלת תיק ממט״ב אחר" on the count screen. It needs photos of the drugs, a count, and both medics' signatures on the receiver's phone.
+- A difference from the last count is shown before signing and needs a reason.
+- After a handover the bag disappears from the phone of the medic who gave it.
+- Settings let a senior medic choose "לא בכוננות" and carry no bag.
+
 ## Version 8
 
 - A name is required in settings.
