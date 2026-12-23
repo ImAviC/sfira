@@ -175,7 +175,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 
 - One send empties the queue: reports go in batches of up to 40, one after another, including any saved meanwhile. Each report is tried once per send, so one the receiver does not confirm holds up nothing.
 - Every request has a time limit, so one that hangs cannot block the next: 60 seconds, 3 minutes for a photo or a report with signatures, 20 seconds for the same-day question. The receiver may still have handled a request that ran out of time, and the resend is harmless because ids are logged once.
-- After a request with no answer, the next batch is a quarter of that size, down to one report. It doubles with each answer. What got no answer goes after everything else, so one report or photo that never gets through does not block the rest.
+- After a request with no answer, the next batch is a quarter of that size, down to one report. It doubles with each answer. What got no answer goes after everything else, so one report or photo that never gets through does not block the rest. Reports of the same numbered kit always keep their order, because the sheet compares a received bag with the count before it. One that never gets through therefore holds back later reports of that kit only.
 
 **Request**: `POST` to `SYNC_URL` as `text/plain`, which avoids a CORS preflight that Apps Script cannot answer.
 

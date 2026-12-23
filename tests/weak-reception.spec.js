@@ -191,3 +191,21 @@ test('one report that never gets an answer does not block the others', async ({ 
   await expect(phone.page.locator('#obc')).toHaveText('1');
   expect(receiver.log.map(r => String(r.no)).sort()).toEqual(['2', '3', '4', '5']);
 });
+
+test('counts of one kit arrive in order, also after a send with no answer', async ({ phone, receiver }) => {
+  await phone.start();
+  receiver.mode = 'down';
+  await phone.countAll();
+  await phone.send();
+  await expect(phone.page.locator('#sst')).toContainText('שמור בטלפון');
+  await countAgain(phone);
+  await expect(phone.page.locator('#sst')).toContainText('שמור בטלפון');
+  const order = (await phone.pending()).map(r => r.id);
+  await phone.tab('outbox');
+  await phone.page.click('#sn');
+  await expect(phone.page.locator('#sres')).toContainText('השליחה נכשלה');
+  receiver.mode = 'ok';
+  await phone.page.click('#sn');
+  await expect(phone.page.locator('#obc')).toBeEmpty();
+  expect(receiver.log.map(r => r.id)).toEqual(order);
+});

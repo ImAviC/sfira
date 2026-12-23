@@ -158,7 +158,7 @@ const asSent=r=>({...r,sent:true,...(r.ho&&{ho:{id:r.ho.id,from:r.ho.from}})});
  * Side effects: reads phone storage, and changes S.records as mergeRecords() does.
  */
 function takeStored(){ try{ mergeRecords(localStorage.getItem(KEY)); }catch(e){} }
-/* Reports go out in the order they were counted, so the log in the sheet reads that way too. */
+/* Reports go out in the order they were counted, unless one got no answer, see inTurn(). */
 const byTime=(a,b)=>a.ts<b.ts?-1:a.ts>b.ts?1:0;
 /**
  * Takes back reports whose save failed, so that a retry does not duplicate them.
@@ -1609,11 +1609,16 @@ const late=new Set();
 const goLast=ids=>ids.forEach(i=>{ late.delete(i); late.add(i); });
 /**
  * Orders what is waiting: first what was not tried, then what got no answer, by the time of the last try.
- * @param {Array} list
+ * @param {Array} list - Oldest first.
  * @param {(x: *) => string} id - The id of one item.
+ * @param {(x: *) => string} [chain] - Items with the same answer never pass each other.
  * @returns {Array} A new list.
  */
-function inTurn(list,id){ const at=new Map([...late].map((x,i)=>[x,i])), turn=x=>at.get(id(x))??-1; return [...list].sort((a,b)=>turn(a)-turn(b)); }
+function inTurn(list,id,chain=id){
+  const at=new Map([...late].map((x,i)=>[x,i])), last=new Map();
+  const turns=list.map(x=>{ const c=chain(x), turn=Math.max(at.get(id(x))??-1,last.get(c)??-1); last.set(c,turn); return {x,turn}; });
+  return turns.sort((a,b)=>a.turn-b.turn).map(t=>t.x);
+}
 /* Reports in the next request. It drops when there is no answer, because a full batch may never get through on weak reception. */
 let batch=MAX_BATCH;
 /**
@@ -1624,7 +1629,8 @@ let batch=MAX_BATCH;
  */
 async function sendReports(){
   if(syncing) return 'כבר שולח'; takeStored();
-  const waiting=()=>inTurn(S.records.filter(r=>!r.sent&&!saving.has(r.id)),r=>r.id);
+  // Counts of one kit keep their order, or the sheet would have nothing to compare a received bag with.
+  const waiting=()=>inTurn(S.records.filter(r=>!r.sent&&!saving.has(r.id)),r=>r.id,nameKey);
   if(!waiting().length) return 'אין מה לשלוח'; if(!SYNC()) return 'אין כתובת שליחה'; if(!navigator.onLine) return 'אין קליטה. יישלח אוטומטית.';
   syncing=true; const tried=new Set(); let sent=0;
   try{
