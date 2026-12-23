@@ -9,6 +9,12 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 - After a handover the bag disappears from the phone of the medic who gave it.
 - Settings let a senior medic choose "לא בכוננות" and carry no bag.
 
+## Version 9
+
+- When someone else already counted a kit today, or is counting it now, its card shows their name. The count can go on.
+- Whoever already reported a kit sees a notice when someone else counted it the same day. "הבנתי" closes it.
+- These notices need reception and an open app.
+
 ## Version 8
 
 - A name is required in settings.

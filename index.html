@@ -14,6 +14,7 @@
 <style>
 :root{--bg:#f4f6f3;--card:#fff;--ink:#111;--muted:#5b6560;--line:#dfe4e0;--ok:#15803d;--okbg:#dcfce7;--bad:#b91c1c;--badbg:#fee2e2;--warn:#92400e;--warnbg:#fef3c7;--pri:#14532d}
 *{box-sizing:border-box;min-width:0}
+html{overflow-anchor:none} /* keepPlace() does this, also where the browser cannot */
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 header{background:var(--pri);color:#fff;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px}
 header h1{font-size:17px;margin:0}
@@ -58,6 +59,10 @@ label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 .note{background:var(--warnbg);color:#713f12;border-radius:8px;padding:10px;font-size:14px;margin:8px 0}
 .okmsg{background:var(--okbg);color:#14532d;border-radius:8px;padding:10px;font-size:14px;margin:8px 0}
 .bad{color:var(--bad)} .ok{color:var(--ok)}
+.others:empty{display:none}
+#alerts{max-width:640px;margin:0 auto;padding:0 12px}
+#alerts .note{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 0}
+#alerts button{flex:none}
 .rec{font-size:14px;padding:8px 0;border-bottom:1px solid var(--line)}
 .grid2>*{min-width:0;max-width:100%}
 input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;width:100%;box-sizing:border-box}
@@ -89,6 +94,7 @@ summary{cursor:pointer;min-height:32px}
 </head>
 <body>
 <header><h1 id="hdr">ספירת ציוד</h1><span id="net" class="pill">מחובר</span></header>
+<div id="alerts"></div>
 <main id="main"></main>
 <nav class="tabs" id="tabs">
   <button type="button" data-v="count"><b>℞</b>ספירה</button>
@@ -209,7 +215,7 @@ function monthsTo(ym){ if(!ym) return 99; const [y,m]=ym.split('-').map(Number);
 const lkey=(k,no,sub,drug)=>[k,no,sub,drug].join('|');
 function badge(){ const n=S.records.filter(r=>!r.sent).length; $('#obc').innerHTML=n?'<span class="badge">'+n+'</span>':''; }
 function net(){ const on=navigator.onLine, el=$('#net'); el.textContent=on?'מחובר':'ללא קליטה, נשמר במכשיר'; el.classList.toggle('off',!on); }
-addEventListener('online',()=>{net();trySync();refreshCfg();refreshBags();}); addEventListener('offline',net);
+addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refreshBags();}); addEventListener('offline',net);
 
 /* ============ NAV ============ */
 let view='count';
@@ -228,8 +234,15 @@ function go(v){
 }
 
 /* ============ ACCESS CODE ============ */
-async function post(o){
-  const res=await fetch(SYNC(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({code:S.code,...o})});
+/**
+ * Sends one request to the receiver, with the access code.
+ * @param {object} o - The request.
+ * @param {AbortSignal} [signal] - Ends the request early.
+ * @returns {Promise<object>} The reply. Throws with no connection.
+ * Side effects: network.
+ */
+async function post(o,signal){
+  const res=await fetch(SYNC(),{method:'POST',signal,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({code:S.code,...o})});
   return res.json();
 }
 function vJoin(){
@@ -311,7 +324,7 @@ function vCount(){
     kits.map(([k,no])=>kitCard(k,no)).join('')+
     `<div class="card"><button type="button" class="primary" id="go">שליחת ספירה</button></div>`;
   kits.forEach(([k,no])=>wireKit(k,no));
-  $('#go').onclick=()=>submitKits(kits); if(senior) $('#rc').onclick=()=>go('receive');
+  $('#go').onclick=()=>submitKits(kits); if(senior) $('#rc').onclick=()=>go('receive'); askOthers();
 }
 
 /* The main place belongs to whoever carries the kits. Storage mode covers kits in many places, so it keeps each one's own. */
@@ -338,6 +351,7 @@ function kitCard(k,no,opts={}){
   const loc = placeFor(id,opts);
   return `<div class="card kit" data-kit="${k}" data-no="${no}">
     <div class="rtop"><div class="name"><h2>${esc(K.label)} ${K.n>1?'מס׳ '+no:''}</h2><div class="sub">${esc(K.name)} · ${K.mkt}</div></div></div>
+    <div class="note others" role="status"></div>
     <label>מיקום</label><select class="loc">${LOCS.map(l=>`<option ${l===loc?'selected':''}>${l}</option>`).join('')}</select>
     ${K.groups.map((g,gi)=> g.sealed? sealedGroup(k,no,g,gi) : openGroup(k,no,g,gi)).join('')}
   </div>`;
@@ -422,7 +436,7 @@ function wireLoose(sb){
  * @param {string} k - Kit key.
  * @param {string|number} no - Kit number.
  * @param {{pick?: string, loc?: string}} [opts] - As the card was made with, see placeFor().
- * Side effects: "התחל מחדש" removes the unfinished count from phone storage.
+ * Side effects: "התחל מחדש" removes the unfinished count from phone storage, and tells the receiver it is over.
  */
 function wireKit(k,no,opts={}){
   const card=$(`.kit[data-kit="${k}"][data-no="${no}"]`); if(!card) return;
@@ -457,15 +471,21 @@ function wireKit(k,no,opts={}){
     $$('.sealbox',card).forEach((sb,i)=>{ if(D.s[i]) $(D.s[i]==='yes'?'.sy':'.sn',sb).click(); else sb._u(); });
     $$('.row',card).forEach(upd);
     const n=document.createElement('div'); n.className='draft'; n.innerHTML=`<span>שוחזרה ספירה שלא נשלחה (${fmt(D.ts)})</span><button type="button">התחל מחדש</button>`;
-    $('button',n).onclick=e=>{ e.stopPropagation(); delete S.draft[id]; saveLocal(); const w=document.createElement('div'); w.innerHTML=kitCard(k,no,opts); card.replaceWith(w.firstElementChild); wireKit(k,no,opts); };
+    $('button',n).onclick=e=>{ e.stopPropagation(); delete S.draft[id]; saveLocal(); const w=document.createElement('div'); w.innerHTML=kitCard(k,no,opts); card.replaceWith(w.firstElementChild); wireKit(k,no,opts); askOthers(); };
     $('.rtop',card).after(n);
   }
+  showOthers();
 }
-/* Every change in an open count is kept, so leaving the screen or losing the app does not lose it. */
 const fields=c=>$$('input,select',c);
+/**
+ * Keeps every change in an open count, so leaving the screen or losing the app does not lose it.
+ * @param {Event} e - An input, change or click inside a kit card.
+ * Side effects: writes phone storage. The first change also tells the receiver that this kit is being counted.
+ */
 function keepDraft(e){ if(busy) return; const c=e.target.closest?.('.kit'); if(!c||!c.isConnected) return;
-  S.draft[`${c.dataset.kit}-${c.dataset.no}`]={v:fields(c).map(x=>x.value),s:$$('.sealbox',c).map(b=>b.dataset.seal||''),ts:Date.now(),cv:S.cfgV}; saveLocal(); }
-['input','change','click'].forEach(t=>main.addEventListener(t,e=>{ if(t!=='click'||e.target.closest('button')) keepDraft(e); }));
+  const id=`${c.dataset.kit}-${c.dataset.no}`; if(!isCounting(id)) setTimeout(askOthers);
+  S.draft[id]={v:fields(c).map(x=>x.value),s:$$('.sealbox',c).map(b=>b.dataset.seal||''),ts:Date.now(),cv:S.cfgV}; saveLocal(); }
+['input','change','click'].forEach(t=>main.addEventListener(t,e=>{ if(t!=='click'||(e.isTrusted&&e.target.closest('button'))) keepDraft(e); })); // restoring a count clicks its seal button, and that is not a change
 
 /**
  * @param {string} v - A typed quantity.
@@ -553,10 +573,11 @@ async function submitKits(kits){
  * @param {object[]} out - Results of readKit().
  * @param {object} [ho] - The handover they belong to, see submitHandover().
  * @returns {{ids: string[], undo: Function}} The reports' ids, and a way to take everything back when saving fails.
- * Side effects: changes S.records, S.draft and what is remembered from the last count.
+ * Side effects: changes S.records, S.draft and what is remembered from the last count, and remembers in phone storage
+ * which notices were on the screen.
  */
 function keepCounts(out,ho){
-  const drafts={...S.draft};
+  const drafts={...S.draft}; out.forEach(r=>markTold(r.kit,r.no));
   const ids=out.map(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]={batch:x.batch,exp:x.exp}; }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; delete S.draft[`${r.k}-${r.no}`]; return addRecord({...r,ho}); });
   return {ids, undo:()=>{ dropRecords(ids); S.draft=drafts; }};
 }
@@ -578,7 +599,7 @@ async function showSaved(out,ids){
     <p class="sub" id="sst">${navigator.onLine?'שולח לגיליון…':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.'}</p>
     <button type="button" class="primary" id="back">חזרה</button></div>`;
   $('#back').onclick=()=>go(S.role==='q'||admin?'count':'outbox'); scrollTo(0,0);
-  await trySync(); const st=$('#sst'); if(st) st.textContent=ids.every(i=>S.records.find(r=>r.id===i)?.sent)?'הגיע לגיליון ✓':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.';
+  await trySync(); askOthers(); const st=$('#sst'); if(st) st.textContent=ids.every(i=>S.records.find(r=>r.id===i)?.sent)?'הגיע לגיליון ✓':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.';
 }
 /**
  * Adds one report to memory. The caller saves it.
@@ -662,6 +683,7 @@ function recvKits(){
   const other=([k,no])=>S.mine[k]&&S.mine[k]!==no?`<div class="note">רשום עליך כבר ${esc(KITS[k].label)} מס׳ ${S.mine[k]}. אחרי השמירה הוא יירד מהטלפון הזה, אבל בגיליון הוא יישאר על שמך עד שמט״ב אחר יקבל אותו.</div>`:'';
   $('#rk').innerHTML=bags.map(b=>other(b)+kitCard(...b,opts(b))).join('');
   bags.forEach(b=>{ wireKit(...b,opts(b)); $(`#rk .kit[data-kit="${b[0]}"] .loc`).onchange=e=>{ recv.loc[b[0]]=e.target.value; keepRecv(); }; });
+  askOthers();
 }
 /**
  * Makes a photo small enough to send on weak reception. Redrawing it also drops the location a phone stores in photos.
@@ -875,19 +897,19 @@ function vStoreType(){
   const K=KITS[qType], k=qType;
   if(K.n===1){
     main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>`+kitCard(k,1,{loc:'מחסן'})+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
-    wireKit(k,1,{loc:'מחסן'}); $('#bk').onclick=()=>{qType=null;vStore();}; $('#go').onclick=()=>submitKits([[k,1]]); return;
+    wireKit(k,1,{loc:'מחסן'}); $('#bk').onclick=()=>{qType=null;vStore();}; $('#go').onclick=()=>submitKits([[k,1]]); askOthers(); return;
   }
   const chip=i=>{const s=S.kitSeen[`${k}-${i}`]; return `<button type="button" data-i="${i}" class="${qSel.has(i)?'on':''}">${i}<small>${s?esc(s.loc):''}</small></button>`;};
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>
     <div class="card"><h2>${esc(K.label)}</h2><p class="sub">סמן/י מספרים, ואז בחר/י פעולה. מתחת לכל מספר מופיע המיקום האחרון שדווח מהמכשיר.</p>
     <div class="toolbar"><button type="button" id="sa">סמן הכל</button><button type="button" id="sc">נקה</button></div>
-    <div class="chips" id="ch">${Array.from({length:K.n},(_,i)=>chip(i+1)).join('')}</div></div>
+    <div class="chips" id="ch">${Array.from({length:K.n},(_,i)=>chip(i+1)).join('')}</div><div class="note others" id="bo" role="status"></div></div>
     <div class="card"><label>מיקום לערכות המסומנות</label><select id="bl">${LOCS.map(l=>`<option ${l==='מחסן'?'selected':''}>${l}</option>`).join('')}</select>
     <label>תוקף מוקדם ביותר בערכות המסומנות (חובה)</label><input type="month" id="be">${flagBox('bflag')}
     <label>חותם / אצווה (לא חובה)</label><input id="bb" dir="ltr">
     <div style="margin-top:12px"><button type="button" class="primary" id="bulk">✓ המסומנות: הכל בתקן${K.groups.some(g=>g.sealed)?' וחתומות':''}</button></div>
     <div style="margin-top:8px"><button type="button" id="one" style="width:100%">ספירה מפורטת לערכה אחת (לחריגים)</button></div></div>`;
-  const refresh=()=>$$('#ch button').forEach(b=>b.classList.toggle('on',qSel.has(+b.dataset.i)));
+  const refresh=()=>{ $$('#ch button').forEach(b=>b.classList.toggle('on',qSel.has(+b.dataset.i))); showOthers(); askOthers(); };
   $('#ch').onclick=e=>{const b=e.target.closest('button'); if(!b)return; const i=+b.dataset.i; qSel.has(i)?qSel.delete(i):qSel.add(i); refresh();};
   $('#sa').onclick=()=>{for(let i=1;i<=K.n;i++)qSel.add(i);refresh();}; $('#sc').onclick=()=>{qSel.clear();refresh();};
   let pick=''; $('#bl').onchange=e=>{pick=e.target.value;};
@@ -903,16 +925,16 @@ function vStoreType(){
       const rows=[]; K.groups.forEach(g=>{ const u=g.units||1;
         if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:u,count:u,batch:b,exp:ex,status:st,reason:why('חתום, לא נפתח'),seal:true});
         g.rows.forEach(r=>rows.push({sub:g.sub,drug:r.drug,tak:r.pk*u,count:r.pk*u,batch:b,exp:ex,status:st,reason:why(g.sealed?'חתום, לא נפתח':'הכל בתקן')})); });
-      S.kitSeen[`${k}-${no}`]={loc,ts:Date.now()}; return addRecord({kit:K.name,mkt:K.mkt,no,loc,rows});
+      markTold(K.name,no); S.kitSeen[`${k}-${no}`]={loc,ts:Date.now()}; return addRecord({kit:K.name,mkt:K.mkt,no,loc,rows});
     });
     const ok=await save(); busy=false; if(!ok){ dropRecords(ids); return errAt(btn,'הטלפון לא הצליח לשמור. נסה/י שוב.'); }
-    trySync(); toast(`נשמרו ${qSel.size} ערכות ✓`); qSel.clear(); vStoreType();
+    trySync().then(askOthers); toast(`נשמרו ${qSel.size} ערכות ✓`); qSel.clear(); vStoreType();
   };
   $('#one').onclick=()=>{
     const opts={pick,loc:$('#bl').value};
     if(qSel.size!==1) return errAt($('#one'),'סמן/י ערכה אחת בדיוק'); const no=[...qSel][0];
     main.innerHTML=`<div class="toolbar"><button type="button" id="bk2">→ חזרה</button></div>`+kitCard(k,no,opts)+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
-    wireKit(k,no,opts); $('#bk2').onclick=()=>vStoreType(); $('#go').onclick=()=>submitKits([[k,no]]);
+    wireKit(k,no,opts); $('#bk2').onclick=()=>vStoreType(); $('#go').onclick=()=>submitKits([[k,no]]); askOthers();
   };
 }
 
@@ -1140,6 +1162,188 @@ async function refreshCfg(){
   else if(view==='count'&&!$('#sst')) go('count'); // leave the "saved" screen up
 }
 
+/* ============ WHO ELSE COUNTED TODAY ============ */
+/* Only a notice: nothing here may stop or delay a count. Without reception the phone cannot know, and nothing is shown. */
+const CHECK='כדאי ליצור קשר ולוודא.';
+const TXT={
+  someone:'מישהו',
+  counted:(who,at)=>`שימו לב: ${who} כבר ספר/ה את הערכה הזאת היום ב-${at}. ${CHECK} אפשר להמשיך בספירה.`,
+  counting:who=>`שימו לב: ${who} סופר/ת את הערכה הזאת עכשיו. ${CHECK} אפשר להמשיך בספירה.`,
+  markedCounted:(who,at,kit)=>`שימו לב: ${who} כבר ספר/ה את ${kit} היום ב-${at}. ${CHECK} אפשר להמשיך בספירה.`,
+  markedCounting:(who,kit)=>`שימו לב: ${who} סופר/ת את ${kit} עכשיו. ${CHECK} אפשר להמשיך בספירה.`,
+  after:(who,kit)=>`${who} ספר/ה היום אחריך את ${kit}. ${CHECK}`,
+  before:(who,kit)=>`${who} ספר/ה היום לפניך את ${kit}. ${CHECK}`,
+  seen:'הבנתי',
+};
+const COUNTING_MS=30*60e3; // the receiver drops a note after the same time
+const FRESH_MS=3*60e3; // "now" is not claimed on an older answer, for example after reception was lost
+/* The receiver's last answer, and when it came. */
+let others={counted:[],counting:[],got:0};
+/* Kits the receiver was told are being counted here, kept until it was told that they no longer are. */
+const announced=new Map();
+let asking=false, askAgain=false;
+/* A script from before version 9 takes every question for a report and makes real reports wait, so it is asked only once. */
+let canAsk=true;
+
+/** @param {string|number|Date} t @returns {string} The day in Israel, so that every phone agrees on "today". */
+const dayOf=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
+/** @param {string|number|Date} t @returns {string} The hour in Israel. */
+const hourOf=t=>new Date(t).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jerusalem'});
+/** @param {{kit: string, no: string|number}} r @returns {string} Key of a numbered kit. The receiver knows kits by full name. */
+const nameKey=r=>r.kit+'|'+r.no;
+/** @param {string} id - Kit key and number. @returns {boolean} True while an unfinished count of it changed recently. */
+const isCounting=id=>!!S.draft[id]&&Date.now()-S.draft[id].ts<COUNTING_MS;
+/** @returns {object[]} This phone's reports of today that arrived, oldest first. */
+const mineToday=()=>S.records.filter(r=>r.sent&&dayOf(r.ts)===dayOf(Date.now()));
+
+/**
+ * A random id for this phone, so that it is not told about its own count. It has its own storage key, or two
+ * open copies of the app would each make one up.
+ * @returns {string} The id. It says nothing about the person.
+ * Side effects: writes phone storage the first time.
+ */
+function phoneId(){ try{ let id=localStorage.getItem('sfira.phone'); if(!id) localStorage.setItem('sfira.phone',id=uid()); return id; }catch(e){ return ''; } }
+
+/**
+ * A kit's short name and number.
+ * @param {{kit: string, no: string|number}} r
+ * @returns {string} The full name when the kit is no longer in the lists.
+ */
+function kitTitle(r){ const K=Object.values(KITS).find(x=>x.name===r.kit); return !K?`${r.kit} מס׳ ${r.no}`:K.n>1?`${K.label} מס׳ ${r.no}`:K.label; }
+
+/**
+ * The kits worth asking about: on the screen, marked in storage mode, being counted, and already reported today.
+ * @returns {object[]} kit and no, with ago (milliseconds since the last change) for a count under way.
+ */
+function kitsToAsk(){
+  const out=new Map(), add=(kit,no,ago)=>out.set(nameKey({kit,no}),{kit,no:+no,...(ago===undefined?{}:{ago})});
+  mineToday().forEach(r=>add(r.kit,r.no));
+  announced.forEach(x=>add(x.kit,x.no));
+  if($('#ch')) qSel.forEach(no=>add(KITS[qType].name,no));
+  $$('.kit').forEach(c=>add(KITS[c.dataset.kit].name,c.dataset.no));
+  Object.keys(S.draft).filter(isCounting).forEach(id=>{ const [k,no]=id.split('-'); if(KITS[k]) add(KITS[k].name,no,Math.max(0,Date.now()-S.draft[id].ts)); });
+  return [...out.values()];
+}
+
+/**
+ * Asks the receiver who else counted these kits today, and tells it what is being counted here.
+ * @returns {Promise<void>}
+ * Side effects: network, and updates the notices. A failure is silent, because the count does not depend on it.
+ */
+async function askOthers(){
+  if(asking){ askAgain=true; return; }
+  showOthers(); // time alone can end a notice
+  if(!canAsk||!S.cfg||!SYNC()||!navigator.onLine||document.hidden) return;
+  const kits=kitsToAsk(); if(!kits.length) return;
+  asking=true; const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),20000);
+  try{
+    const j=await post({action:'today',phone:phoneId(),by:S.name,kits},ctl.signal);
+    if(j.ok&&!j.counted) canAsk=false;
+    else if(j.ok){
+      kits.forEach(x=>x.ago===undefined?announced.delete(nameKey(x)):announced.set(nameKey(x),x));
+      others={counted:j.counted,counting:j.counting,got:Date.now()}; showOthers();
+    }
+  }catch(e){}
+  finally{ clearTimeout(timer); asking=false; if(askAgain){ askAgain=false; askOthers(); } }
+}
+
+/**
+ * Today's counts of one kit made on other phones.
+ * @param {string} key - From nameKey().
+ * @returns {object[]} Reports, oldest first.
+ */
+function countedByOthers(key){
+  const own=new Set(S.records.map(r=>r.id));
+  return others.counted.filter(r=>nameKey(r)===key&&!own.has(r.id)&&dayOf(r.at)===dayOf(Date.now())).sort((a,b)=>a.at<b.at?-1:1);
+}
+
+/**
+ * The notices of one kit, one line per person.
+ * @param {string} kit - Full name.
+ * @param {string|number} no
+ * @param {boolean} [named] - Name the kit in the text, for a list of several.
+ * @returns {string[]}
+ */
+function noticesFor(kit,no,named){
+  const key=nameKey({kit,no}), title=kitTitle({kit,no}), last=new Map();
+  countedByOthers(key).forEach(r=>last.set(r.by,r));
+  // A phone closed right after its report is still noted as counting. Its report already tells the story.
+  const now=Date.now()-others.got<FRESH_MS?others.counting.filter(c=>nameKey(c)===key&&!last.has(c.by)):[];
+  return [...[...last.values()].map(r=>{ const who=r.by||TXT.someone, at=hourOf(r.at); return named?TXT.markedCounted(who,at,title):TXT.counted(who,at); }),
+    ...now.map(c=>{ const who=c.by||TXT.someone; return named?TXT.markedCounting(who,title):TXT.counting(who); })];
+}
+
+/**
+ * Reports the user was already told about. They have their own storage key, because saving everything from here
+ * could erase an unfinished count made in another open copy.
+ * @returns {Object<string, string>} Report id to its time.
+ */
+function told(){ try{ return JSON.parse(localStorage.getItem('sfira.told'))||{}; }catch(e){ return {}; } }
+/**
+ * Remembers reports as told, and forgets those of earlier days.
+ * @param {{id: string, at: string}[]} list
+ * Side effects: writes phone storage.
+ */
+function addTold(list){
+  const all=[...Object.entries(told()),...list.map(r=>[r.id,r.at])].filter(([,at])=>dayOf(at)===dayOf(Date.now()));
+  try{ localStorage.setItem('sfira.told',JSON.stringify(Object.fromEntries(all))); }catch(e){}
+}
+/**
+ * Remembers that the notices of a kit were on the screen when it was reported, so they do not come back afterwards.
+ * @param {string} kit - Full name.
+ * @param {string|number} no
+ * Side effects: writes phone storage.
+ */
+function markTold(kit,no){ addTold(countedByOthers(nameKey({kit,no}))); }
+
+/**
+ * Today's reports by others on kits this phone reported too, which its user was not told about yet. A received bag is
+ * left out, because the medic who gave it signed for it.
+ * @returns {{id: string, at: string, text: string}[]}
+ */
+function untold(){
+  const mine=new Map(mineToday().map(r=>[nameKey(r),r])), known=told();
+  return [...mine].flatMap(([key,m])=>countedByOthers(key).filter(r=>!known[r.id]&&!r.hand)
+    .map(r=>({id:r.id,at:r.at,text:(r.at>m.ts?TXT.after:TXT.before)(r.by||TXT.someone,kitTitle(r))})));
+}
+
+/**
+ * Changes a notice box above what the user is doing without moving it, so a button does not slip away under a finger.
+ * @param {HTMLElement} box
+ * @param {Function} change - Fills the box.
+ * @param {string} [fresh] - A new notice. It also appears at the top for a moment when the box is scrolled out of sight.
+ * Side effects: may scroll the page.
+ */
+function keepPlace(box,change,fresh){
+  const y=scrollY, h=document.body.offsetHeight, above=y>0&&box.getBoundingClientRect().top<innerHeight/2;
+  change();
+  if(above) scrollTo(0,y+document.body.offsetHeight-h);
+  const r=box.getBoundingClientRect();
+  if(fresh&&(r.top<$('header').offsetHeight||r.top>innerHeight)) toast(fresh,6000);
+}
+/**
+ * Puts the notices of a kit into its box.
+ * @param {HTMLElement} box
+ * @param {string[]} texts
+ */
+function fillNotice(box,texts){
+  const had=[...box.children].map(d=>d.textContent); if(had.join()===texts.join()) return;
+  keepPlace(box,()=>{ box.innerHTML=texts.map(t=>`<div>${esc(t)}</div>`).join(''); },texts.find(t=>!had.includes(t)));
+}
+
+/**
+ * Shows the notices on the open kit cards, for the kits marked in storage mode, and above any screen for kits already reported.
+ * Side effects: changes only the notices on the screen.
+ */
+function showOthers(){
+  $$('.kit').forEach(c=>fillNotice($('.others',c),noticesFor(KITS[c.dataset.kit].name,c.dataset.no)));
+  if($('#bo')) fillNotice($('#bo'),[...qSel].sort((a,b)=>a-b).flatMap(no=>noticesFor(KITS[qType].name,no,true)));
+  const box=$('#alerts'), had=$$('span',box).map(x=>x.textContent), list=untold();
+  const ids=list.map(x=>x.id).join(); if((box.dataset.ids||'')===ids) return; box.dataset.ids=ids;
+  keepPlace(box,()=>{ box.innerHTML=list.map((x,i)=>`<div class="note" role="status"><span>${esc(x.text)}</span><button type="button" data-i="${i}">${TXT.seen}</button></div>`).join(''); },list.map(x=>x.text).find(t=>!had.includes(t)));
+  $$('#alerts button').forEach(b=>b.onclick=()=>{ addTold([list[+b.dataset.i]]); showOthers(); });
+}
+
 /* ============ OUTBOX + SYNC ============ */
 /**
  * Shows the reports waiting on the phone and the last ones sent.
@@ -1181,10 +1385,10 @@ async function sendReports(){
   }catch(e){ return 'השליחה נכשלה. ננסה שוב כשיש קליטה.'; }
   finally{ syncing=false; }
 }
-setInterval(trySync,60000);
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync(); refreshCfg(); refreshBags(); } });
+setInterval(()=>trySync().then(askOthers),60000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync().then(askOthers); refreshCfg(); refreshBags(); } });
 
-net(); badge(); go(S.role?'count':'setup'); trySync(); refreshCfg(); refreshBags();
+net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshBags();
 }
 </script>
 </body>

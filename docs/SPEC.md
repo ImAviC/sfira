@@ -31,6 +31,8 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 - Handover photos go to a private Drive folder that only the owner can open unless they share it. The phone redraws each photo before saving it, which drops the location stored in it. Photos and signatures leave the phone once the sheet has them.
 - Anyone with the access code can ask who received a bag and what its last count was. The app asks only about bags the medic carries or is receiving.
 - Each report carries the name typed in settings. Personal numbers are never asked for.
+- The same-day notices show that name to other users of the app. Anyone with the access code can ask who counted a kit today.
+- Each phone has a random id, stored under its own key `sfira.phone`, so that it is not told about its own count. It says nothing about the person.
 
 ## 3. First entry and settings
 
@@ -114,6 +116,27 @@ If the phone closes the app in the middle, the chosen bags, their places and the
 
 This does not replace a signature on the official forms.
 
+### Someone else counted the same kit today
+
+A notice only. It never blocks a count, and every count is still kept as in section 7.
+
+| Who sees it | When | Where |
+|---|---|---|
+| The person counting | Someone else already counted this kit today | On the kit's card, or under the marked numbers in storage mode |
+| The person counting | Someone else is counting it now | The same place |
+| A person who already reported the kit | Someone else's count of it from today is found, made before or after theirs | Above every screen, until "הבנתי" is pressed |
+
+- "Today" is the day in Israel by the time of the count, not of its arrival. An admin correction is not a count.
+- "Counting now" starts with the first change in a kit's card. It ends when the count is reported or started over, or after 30 minutes with no change. Marking kits in storage mode does not start it.
+- A notice that was on the card when the kit was reported does not come back above the screen. This is kept on the phone under its own key, `sfira.told`.
+- The app asks when a kit is opened or marked, at the first change, after a report is sent, when it opens or returns to the screen, when reception returns, and every 60 seconds while open.
+- **With no reception nothing can be known**, and others cannot see an unsent count. Once the report is sent and the app is open, both people get the notice, if it is still the same day.
+- "Now" is shown only when the last answer is under 3 minutes old, and not for a name that is already shown as having counted.
+- When the page is scrolled, the notice also appears at the top for 6 seconds.
+- A received bag is a count too, but the medic who gave it gets no notice about it, because both signed.
+- Nothing appears while the app is closed. There are no push notifications.
+- With a receiver from before version 9 there are no notices, and everything else works. The app then asks only once each time it is opened, because such a receiver makes reports wait while it answers.
+
 ## 5. Storage mode
 
 - A kit type with a single kit opens the detailed count directly.
@@ -150,6 +173,7 @@ The app tries to send after each report, when it opens, when reception returns, 
   - `adminCorrect` takes `id`, `kit`, `no`, `sub`, `drug`, `count`, `batch`, `exp` (`YYYY-MM`), `loc`, `reason` and `seen` (the values on the admin's screen), and returns `rows`.
   - `adminConfig` takes `id`, `version`, `config`, `reason` and returns the new lists, and `summary: true` when `סיכום סמים` needs a hand update.
 - Handover: `lastCounts` takes `kits: [{kit, no}]` and returns `kits: [{kit, no, rows: [{sub, drug, count}]}]`. `bags` takes `kits: [{kit, no, since}]`, `since` in milliseconds, and returns `moved: [{kit, no, to}]`. `photo` takes `id`, `ho` and `data` (JPEG data URL) and returns `{ok, received: [id], unknown?}`; `unknown` means its handover has not arrived. Photos are sent one by one, after the reports.
+- Who else counted: `{code, action: "today", phone, by, kits: [{kit, no, ago?}]}`, at most 100 kits. `ago` is the milliseconds since the last change in an open count, and is missing when the phone is not counting that kit. Returns `{ok, counted: [{id, kit, no, by, at, hand?}], counting: [{kit, no, by}]}`, without the asking phone in `counting`. `hand` marks a received bag.
 - Reports: `{code, records: [...]}`, at most 40, returns `{ok, received: [ids], hands: [ids], error?}`. `hands` are the reports whose handover is in `העברות`.
 
 **Report**: `id`, `ts` (ISO time of the count), `by`, `role`, `kit`, `mkt`, `no`, `loc`, `rows`, and `ho` for a received bag: `id` (shared by bags received together), `from`, `signFrom` and `signTo` (PNG data URLs), `gapReason`, `photos` (ids).
@@ -175,6 +199,11 @@ The app tries to send after each report, when it opens, when reception returns, 
 - If the sheet refuses the picture of a signature, its data is kept as text in the cell.
 - A photo goes to a folder of its own for each handover, and the line gets a link and the number that arrived.
 - `setupHandover()` must run, and Drive access be approved, before a version with this is published. Without it the script cannot answer any phone. The receiver goes live before the app: with an older receiver, handovers wait on the phone.
+
+**What the receiver does when asked who else counted**
+- It reads today's reports from `ספירות`. It writes nothing to the sheet.
+- Who is counting now is kept only in the script's cache, for 30 minutes.
+- It answers without waiting for reports being written. It takes the lock, for a moment, only to note a count that started, continued or ended. If it cannot get it within 5 seconds, it answers anyway and notes the count at the phone's next request.
 
 **What the receiver does with admin actions**
 - A correction adds a line to `ספירות`, marked `תיקון מנהל`, with the old values in `לפני התיקון`. The original line is never changed. It then updates `סמים`, leaving the name of the person responsible.
@@ -212,12 +241,12 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 6. **Kit changes reach a phone only when the app is opened with reception.** Until then it counts against the old standards. The log shows which standard was used.
 7. **An item with no line in `סמים` is confirmed as arrived.** Only the log shows it.
 8. **The שליחה screen does not refresh after an automatic send.** The number on the tab does.
-9. **Two open copies still do not share settings, unfinished counts, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one or a bag just received can disappear, or one already reported can be offered again. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
-10. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
-
-11. **A handover identifies people only by typed names.** The signatures are not checked against anything.
-12. **Until a handover made with no reception is sent, `סמים` and the giver's phone still show the giver.**
-13. **A handover that arrives after a newer count of the same bag** is recorded in `העברות` without a comparison, and does not change `סמים`.
+9. **Two open copies still do not share settings, unfinished counts, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one or a bag just received can disappear, or one already reported can be offered again. A kit being counted in one can also stop showing to others as "counting now" for up to a minute. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
+10. **The same person can look like someone else.** An iPhone's Safari and the installed app do not share storage, so someone who counts in both sees a notice with their own name. The same happens after the app is deleted and installed again.
+11. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
+12. **A handover identifies people only by typed names.** The signatures are not checked against anything.
+13. **Until a handover made with no reception is sent, `סמים` and the giver's phone still show the giver.**
+14. **A handover that arrives after a newer count of the same bag** is recorded in `העברות` without a comparison, and does not change `סמים`.
 
 ## 10. Planned, not built
 
@@ -253,3 +282,4 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 13. Sign for both with a finger. Expect the page not to scroll while signing. Save, and in the sheet expect one line in `העברות` with two visible signatures and a link that opens the photo.
 14. Repeat steps 12 and 13 in airplane mode, close the app before turning reception back on, then open it. Expect the handover and the photo to arrive once.
 15. On a second phone set up with the same bag, open the app after the handover arrived. Expect the bag to disappear with a message, and "לא בכוננות".
+16. With reception on two phones with different names, change one field of the same kit on the first. Open the kit on the second and expect "סופר/ת את הערכה הזאת עכשיו". Report it from the first, and within a minute expect "כבר ספר/ה" on the second. Report it from the second too, and within a minute expect "אחריך" at the top of the first.

@@ -317,5 +317,22 @@ test('a second bag of the same type warns about the one already carried', async 
   await phone.start(ON_DUTY);
   await phone.page.click('#rc');
   await phone.page.selectOption('#r-vest', '2');
-  await expect(phone.page.locator('#rk .note')).toContainText('רשום עליך כבר דמה 1 מס׳ 1');
+  await expect(phone.page.locator('#rk > .note')).toContainText('רשום עליך כבר דמה 1 מס׳ 1');
+});
+
+test('the medic who gave a bag gets no "counted after you" notice about it', async ({ phone, receiver }) => {
+  await phone.start(ON_DUTY);
+  await phone.page.locator('.kit .all').first().click();
+  await phone.page.click('.sy');
+  for (const f of await phone.page.locator('.exp:visible, .sexp').all()) await f.fill(month(24));
+  await phone.send();
+  await expect.poll(() => receiver.log.length).toBe(1);
+  const later = { kit: 'ערכת דמה 1', no: '1', by: 'אחר', ts: new Date().toISOString(), rows: [] };
+  receiver.log.push({ ...later, id: 'hand', ho: { id: 'h' } });
+  const ask = async () => { const n = receiver.asks.length; await phone.page.evaluate(() => dispatchEvent(new Event('online'))); await expect.poll(() => receiver.asks.length).toBeGreaterThan(n); };
+  await ask();
+  await expect(phone.page.locator('#alerts .note')).toHaveCount(0);
+  receiver.log.push({ ...later, id: 'count' });
+  await ask();
+  await expect(phone.page.locator('#alerts .note')).toHaveCount(1);
 });
