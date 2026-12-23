@@ -239,8 +239,8 @@ function go(v){
 /* ============ ACCESS CODE ============ */
 /* The receiver may wait 25 seconds for its turn before it starts, so a shorter limit would give up on answers that are on their way. */
 const REPLY_MS=60e3;
-/* A photo is far bigger than a report and cannot be split, so on weak reception it gets longer. */
-const PHOTO_MS=180e3;
+/* A photo or a report with signatures is far bigger and cannot be split, so on weak reception it gets longer. */
+const BIG_MS=180e3;
 /**
  * Sends one request to the receiver, with the access code. It always ends, because a request that hangs would block the next ones.
  * @param {object} o - The request.
@@ -723,6 +723,8 @@ function readKit(k,no){
 let busy=false;
 /* Reports whose save is not confirmed yet. If one were sent and its save then failed, the retry would be logged as a second count. */
 const saving=new Set();
+/** Lets reports go out, once their save is confirmed. @param {string[]} ids */
+const allowSending=ids=>ids.forEach(i=>saving.delete(i));
 /**
  * Saves the counts on the screen as reports, shows the result, then tries to send them.
  * @param {Array<[string, string|number]>} kits - Kit key and number of each card.
@@ -749,7 +751,6 @@ async function submitKits(kits){
 function keepCounts(out,ho){
   const drafts={...S.draft};
   const ids=out.map(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]=remember(x); }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; delete S.draft[`${r.k}-${r.no}`]; return addRecord({...r,ho}); });
-  ids.forEach(i=>saving.add(i));
   return {ids, undo:()=>{ dropRecords(ids); S.draft=drafts; }};
 }
 /**
@@ -765,7 +766,7 @@ function notSaved(btn){ btn.disabled=false; btn.textContent='נסה/י שוב'; 
  * Side effects: may send to the sheet.
  */
 async function showSaved(out,ids){
-  ids.forEach(i=>saving.delete(i));
+  allowSending(ids);
   const issues=out.flatMap(r=>r.rows.filter(x=>x.status!=='תקין').map(x=>`${KITS[r.k].label} ${r.no} · ${x.drug}: ${x.status}${x.reason?' ('+x.reason+')':''}`));
   main.innerHTML=`<div class="card"><h2>נשמר ✓</h2>${issues.length?`<p class="bad">${issues.length} חריגים:</p>${issues.map(i=>`<div class="rec">${esc(i)}</div>`).join('')}`:'<p class="ok">הכל תקין.</p>'}
     <p class="sub" id="sst">${navigator.onLine?'שולח לגיליון…':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.'}</p>
@@ -774,12 +775,12 @@ async function showSaved(out,ids){
   await trySync(); askOthers(); const st=$('#sst'); if(st) st.textContent=ids.every(i=>S.records.find(r=>r.id===i)?.sent)?'הגיע לגיליון ✓':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.';
 }
 /**
- * Adds one report to memory. The caller saves it.
+ * Adds one report to memory. The caller saves it, and then calls allowSending(), because until then it is not sent.
  * @param {{kit: string, mkt: string, no: string|number, loc: string, rows: object[], ho?: object}} r - What was counted.
  * @returns {string} The new report's id.
  * Side effects: changes S.records and the number on the tab.
  */
-function addRecord(r){ const id=uid(); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:S.role,kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,...(r.ho&&{ho:r.ho}),sent:false}); badge(); return id; }
+function addRecord(r){ const id=uid(); saving.add(id); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:S.role,kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,...(r.ho&&{ho:r.ho}),sent:false}); badge(); return id; }
 
 /* ============ RECEIVING A BAG FROM ANOTHER SENIOR MEDIC ============ */
 const BAGS=['vest','aran'], MAX_PHOTOS=6;
@@ -1033,10 +1034,10 @@ const photoKeys=async()=>{ try{ return (await inDb('readonly',s=>s.getAllKeys())
 async function sendPhotos(){
   if(sendingPhotos||busy) return; sendingPhotos=true;
   try{
-    for(const key of await photoKeys()){
+    for(const key of inTurn(await photoKeys(),k=>k)){
       if(!SYNC()||!navigator.onLine) break;
       const p=await inDb('readonly',s=>s.get(key)); if(!p||S.records.some(r=>!r.sent&&r.ho?.id===p.ho)) continue;
-      const j=await post({action:'photo',id:p.id,ho:p.ho,data:p.data},PHOTO_MS);
+      const j=await post({action:'photo',id:p.id,ho:p.ho,data:p.data},BIG_MS).catch(e=>{ goLast([key]); throw e; });
       const orphan=j.unknown&&Date.now()-p.ts>24*3600e3;
       if((j.received||[]).includes(p.id)||orphan) await dropPhoto(p.id);
     }
@@ -1102,7 +1103,7 @@ function vStoreType(){
       markTold(K.name,no); S.kitSeen[`${k}-${no}`]={loc,ts:Date.now()}; return addRecord({kit:K.name,mkt:K.mkt,no,loc,rows});
     });
     const ok=await save(); busy=false; if(!ok){ dropRecords(ids); return errAt(btn,'הטלפון לא הצליח לשמור. נסה/י שוב.'); }
-    trySync().then(askOthers); toast(`נשמרו ${qSel.size} ערכות ✓`); qSel.clear(); vStoreType();
+    allowSending(ids); trySync().then(askOthers); toast(`נשמרו ${qSel.size} ערכות ✓`); qSel.clear(); vStoreType();
   };
   $('#one').onclick=()=>{
     const opts={pick,loc:$('#bl').value};
@@ -1551,7 +1552,18 @@ let syncing=false;
  */
 async function trySync(){ const m=await sendReports(); sendPhotos(); return m; }
 const MAX_BATCH=40;
-/* Reports in the next request. It drops when time runs out, because a full batch may never get through on weak reception. */
+/* Reports and photos that got no answer, the last one tried at the end. They go after the others, so one that never gets through does not block the rest. */
+const late=new Set();
+/** Puts ids at the end of the line. @param {string[]} ids */
+const goLast=ids=>ids.forEach(i=>{ late.delete(i); late.add(i); });
+/**
+ * Orders what is waiting: first what was not tried, then what got no answer, by the time of the last try.
+ * @param {Array} list
+ * @param {(x: *) => string} id - The id of one item.
+ * @returns {Array} A new list.
+ */
+function inTurn(list,id){ const at=new Map([...late].map((x,i)=>[x,i])), turn=x=>at.get(id(x))??-1; return [...list].sort((a,b)=>turn(a)-turn(b)); }
+/* Reports in the next request. It drops when there is no answer, because a full batch may never get through on weak reception. */
 let batch=MAX_BATCH;
 /**
  * Sends all waiting reports, one batch after another. Each is tried once, so one that the receiver does not confirm
@@ -1561,7 +1573,7 @@ let batch=MAX_BATCH;
  */
 async function sendReports(){
   if(syncing) return 'כבר שולח'; takeStored();
-  const waiting=()=>S.records.filter(r=>!r.sent&&!saving.has(r.id));
+  const waiting=()=>inTurn(S.records.filter(r=>!r.sent&&!saving.has(r.id)),r=>r.id);
   if(!waiting().length) return 'אין מה לשלוח'; if(!SYNC()) return 'אין כתובת שליחה'; if(!navigator.onLine) return 'אין קליטה. יישלח אוטומטית.';
   syncing=true; const tried=new Set(); let sent=0;
   try{
@@ -1584,8 +1596,8 @@ async function sendReports(){
  */
 async function sendBatch(list){
   let j;
-  try{ j=await post({records:list.map(({sent,...r})=>r)}); }
-  catch(e){ if(e.name==='AbortError') batch=Math.max(1,Math.floor(list.length/4)); throw e; }
+  try{ j=await post({records:list.map(({sent,...r})=>r)},list.some(r=>r.ho)?BIG_MS:REPLY_MS); }
+  catch(e){ batch=Math.max(1,Math.floor(list.length/4)); goLast(list.map(r=>r.id)); throw e; }
   batch=Math.min(MAX_BATCH,batch*2);
   const hands=new Set(j.hands||[]);
   // A script from before handovers confirms the count but drops the signatures, so the phone keeps them until they are recorded.

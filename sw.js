@@ -22,6 +22,7 @@ self.addEventListener('fetch', e => {
       clearTimeout(timer);
       caches.open(CACHE).then(c => c.put(req, copy));
       return res;
-    }).catch(() => caches.match(req, {ignoreSearch: true}).then(r => r || caches.match('./index.html')))
+    }).catch(() => caches.match(req, {ignoreSearch: true}).then(r => r || caches.match('./index.html'))
+      .then(r => r || fetch(req))) // nothing saved: a slow download is better than none
   );
 });

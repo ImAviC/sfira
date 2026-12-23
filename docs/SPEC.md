@@ -173,8 +173,8 @@ This is the part that must never lose a report.
 The app tries to send after each report, when it opens, when reception returns, when it comes back to the screen, every 60 seconds while open, and on "שלח עכשיו". On iPhone nothing is sent while the app is closed.
 
 - One send empties the queue: reports go in batches of up to 40, one after another, including any saved meanwhile. Each report is tried once per send, so one the receiver does not confirm holds up nothing.
-- Every request has a time limit, so one that hangs cannot block the next: 60 seconds, 3 minutes for a photo, 20 seconds for the same-day question. The receiver may still have handled a request that ran out of time, and the resend is harmless because ids are logged once.
-- After a send that ran out of time, the next batch is a quarter of that size, down to one report. It doubles with each answer.
+- Every request has a time limit, so one that hangs cannot block the next: 60 seconds, 3 minutes for a photo or a report with signatures, 20 seconds for the same-day question. The receiver may still have handled a request that ran out of time, and the resend is harmless because ids are logged once.
+- After a request with no answer, the next batch is a quarter of that size, down to one report. It doubles with each answer. What got no answer goes after everything else, so one report or photo that never gets through does not block the rest.
 
 **Request**: `POST` to `SYNC_URL` as `text/plain`, which avoids a CORS preflight that Apps Script cannot answer.
 
@@ -236,7 +236,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 
 ## 8. Opening with no reception, and updates
 
-- `sw.js` stores the app's files on the first visit. It asks the network first. If a file has not arrived in full within 4 seconds, it uses the stored copy. A download that stops halfway does not replace the stored copy.
+- `sw.js` stores the app's files on the first visit. It asks the network first. If a file has not arrived in full within 4 seconds, it uses the stored copy. A download that stops halfway does not replace the stored copy. With no stored copy it waits for the network.
 - It never touches the requests that send reports.
 - On each release, a change to an app file raises both `VER` in `index.html` and `CACHE` in `sw.js`. The settings screen shows the version, which is how users confirm an update.
 

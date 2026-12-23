@@ -162,3 +162,32 @@ test('a download that stopped halfway does not damage the stored copy', async ({
   await phone.reopen();
   await expect(phone.page.locator('#go')).toBeVisible();
 });
+
+test('kits reported together are not sent before the phone confirms their save', async ({ phone, receiver }) => {
+  await waitingReports(phone, receiver, 3);
+  receiver.mode = 'hold';
+  await phone.airplane(false);
+  await expect.poll(() => receiver.posts.length).toBe(1);
+  await phone.page.click('#sa');
+  await phone.page.fill('#be', month(24));
+  await phone.page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
+    IDBDatabase.prototype.transaction = () => ({ objectStore: () => ({ get: () => ({}) }) });
+  });
+  await phone.page.click('#bulk');
+  receiver.mode = 'ok';
+  receiver.release();
+  await expect(phone.error()).toContainText('הטלפון לא הצליח לשמור');
+  expect(receiver.posts.map(p => p.length)).toEqual([3]);
+});
+
+test('one report that never gets an answer does not block the others', async ({ phone, receiver, context }) => {
+  await context.clock.install();
+  await waitingReports(phone, receiver, 5);
+  receiver.hangs = r => String(r.no) === '1';
+  await phone.airplane(false);
+  await expect.poll(() => receiver.posts.length).toBe(1);
+  for (let i = 0; i < 6 && receiver.log.length < 4; i++) { await phone.page.clock.runFor(61_000); await phone.page.waitForTimeout(150); }
+  await expect(phone.page.locator('#obc')).toHaveText('1');
+  expect(receiver.log.map(r => String(r.no)).sort()).toEqual(['2', '3', '4', '5']);
+});
