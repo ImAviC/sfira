@@ -43,6 +43,9 @@ label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 .flag.show{display:block}
 .flag .grid2{margin-top:4px}
 .short .step input{border-color:var(--bad);background:var(--badbg)}
+.lot{border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:8px}
+.lotdel{border:0;background:none;color:var(--muted);text-decoration:underline;padding:0;font-size:14px;min-height:44px}
+.lotadd{margin-top:8px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{padding:8px 12px;min-height:42px}
 .seg button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
@@ -106,7 +109,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='10';
+const VER='11';
 let KITS={}, LOCS=[];
 const ROLES = {mtb:'מטפל/ת בכיר/ה (אמבולנס)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
 const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
@@ -369,12 +372,128 @@ function flagBox(cls=''){ return `<div class="flag ${cls}"><span class="msg"></s
  *   explains something that was already corrected.
  */
 function reasonIn(flag){ if(!flag.classList.contains('show')) return ''; return [$('.why',flag).value,$('.whyt',flag).value.trim()].filter(Boolean).join(': '); }
+/* ---- several batches of one drug, or of one set of sealed packs ---- */
+/** The fields of a batch: class names, what is asked, and the title of a sealed set's quantity. */
+const LOT={
+  drug:{cnt:'cnt',batch:'batch',exp:'exp',hint:'אצווה',expName:'תוקף',numeric:'inputmode="numeric"'},
+  pack:{cnt:'units',batch:'sealno',exp:'sexp',hint:'מס׳ חותם / אצווה',expName:'תוקף הערכה',numeric:''},
+};
+/**
+ * The quantity, batch and expiry fields of a drug or a sealed set: one group of fields for each batch.
+ * @param {'drug'|'pack'} kind - See LOT.
+ * @param {string} title - HTML of what is counted.
+ * @param {{count?: string|number, batch?: string, exp?: string}[]} lots - At least one.
+ * @returns {string} HTML. With one batch the fields stand beside the title. With more, each has its own frame.
+ */
+function lotsHtml(kind,title,lots){
+  const c=LOT[kind], many=lots.length>1;
+  const step=l=>`<div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" class="${c.cnt}" value="${esc(l.count??'')}"><button type="button" class="pl">+</button></div>`;
+  const rest=l=>`<div class="grid2"><input class="${c.batch}" dir="ltr" placeholder="${c.hint}" ${c.numeric} value="${esc(l.batch||'')}"><input class="${c.exp}" type="month" value="${esc(l.exp||'')}" aria-label="${c.expName}"></div>`;
+  const one=(l,i)=>`<div class="${many?'lot':'only'}" data-lot><div class="rtop"><div class="name">${many?`אצווה ${i+1}<div><button type="button" class="lotdel" aria-label="הסרת אצווה ${i+1}">הסרה</button></div>`:title}</div>${step(l)}</div>${rest(l)}</div>`;
+  return `${many?`<div class="rtop"><div class="name">${title}</div><b class="lotsum"></b></div>`:''}${lots.map(one).join('')}<button type="button" class="soft lotadd">+ אצווה נוספת</button>`;
+}
+/**
+ * The batches as they are on the screen.
+ * @param {HTMLElement} box - The `.lots` element of a drug or a sealed set.
+ * @returns {{count: string, batch: string, exp: string, el: HTMLElement}[]}
+ */
+const lotsIn=box=>{ const c=LOT[box.dataset.kind]; return $$('[data-lot]',box).map(el=>({count:$('.'+c.cnt,el).value,batch:$('.'+c.batch,el).value.trim(),exp:$('.'+c.exp,el).value,el})); };
+/** @param {HTMLElement} box - As in lotsIn(). @returns {number|null} All batches together, or null before anything is typed. */
+const lotsTotal=box=>{ const typed=lotsIn(box).filter(l=>l.count!==''); return typed.length?typed.reduce((n,l)=>n+ +l.count,0):null; };
+/** @param {HTMLElement} box - As in lotsIn(). @returns {string} The earliest expiry typed, or ''. */
+const firstExp=box=>lotsIn(box).map(l=>l.exp).filter(Boolean).sort()[0]||'';
+/**
+ * Draws the batches again, for example after one was added.
+ * @param {HTMLElement} box - As in lotsIn().
+ * @param {object[]} lots - As for lotsHtml().
+ */
+function drawLots(box,lots){ box.innerHTML=lotsHtml(box.dataset.kind,box._title,lots); box._wire(); }
+/**
+ * Wires the buttons and fields of the batches.
+ * @param {HTMLElement} box - As in lotsIn().
+ * @param {Function} changed - Runs after every change, to update the warnings.
+ * @param {number} std - The standard, which "+" and "−" start from while the only quantity is empty.
+ * Side effects: adding or removing a batch keeps the open count on the phone.
+ */
+function wireLots(box,changed,std){
+  const c=LOT[box.dataset.kind]; box._title ??= $('.name',box).innerHTML;
+  const redraw=lots=>{ drawLots(box,lots); keepDraft({target:box}); };
+  box._wire=()=>{
+    const all=$$('[data-lot]',box), start=all.length>1?0:std;
+    all.forEach((el,i)=>{ const n=$('.'+c.cnt,el);
+      // An empty sealed set starts from the standard and goes down. An empty drug has always started from 0.
+      $('.mn',el).onclick=()=>{ n.value=Math.max(0,(n.value===''&&c.cnt==='units'?start:+n.value||0)-1); update(); };
+      $('.pl',el).onclick=()=>{ n.value=n.value===''?start||1:+n.value+1; update(); };
+      n.oninput=$('.'+c.exp,el).onchange=update;
+      if(all.length>1) $('.lotdel',el).onclick=()=>redraw(lotsIn(box).filter((_,at)=>at!==i));
+    });
+    $('.lotadd',box).onclick=()=>{ redraw([...lotsIn(box),{}]); $$('.'+c.cnt,box).at(-1).focus(); };
+    update();
+  };
+  const update=()=>{ const sum=$('.lotsum',box); if(sum) sum.textContent=`סה״כ ${lotsTotal(box)??0}`; changed(); };
+  box._wire();
+}
+/**
+ * Reads and checks the batches of a drug or a sealed set.
+ * @param {HTMLElement} box - As in lotsIn().
+ * @param {{count: string, bad: string, exp: string, at: string}} say - What to answer when a quantity is missing or not valid, when
+ *   an expiry is missing, and how to name the item in the messages about batches.
+ * @param {{batch?: string, exp?: string}} [from] - Used where the fields are empty: the seal of the box a drug came from.
+ * @returns {{count: number, batch: string, exp: string, lots?: object[]}|{err: string, el: HTMLElement}} The total, all batch
+ *   numbers and the earliest expiry. `lots` is there only when there are several batches.
+ */
+function readLots(box,say,from={}){
+  const c=LOT[box.dataset.kind], typed=lotsIn(box), many=typed.length>1, lots=[];
+  for(const [i,l] of typed.entries()){
+    const exp=l.exp||from.exp||'', batch=l.batch||from.batch||'';
+    if(l.count==='') return F($('.step',l.el),many?`${say.at}: חסרה כמות באצווה ${i+1}`:say.count);
+    if(!isCount(l.count)) return F($('.step',l.el),`${say.bad}. ${WHOLE}`);
+    if(many&&+l.count===0) return F($('.step',l.el),`${say.at}: אצווה בלי כמות. למלא כמות או ללחוץ "הסרה"`);
+    if(!exp) return F($('.'+c.exp,l.el),say.exp);
+    if(lots.some(x=>x.batch===batch&&x.exp===exp)) return F(l.el,`${say.at}: אותה אצווה מופיעה פעמיים. לתקן את המספר או התוקף, או להסיר אחת`);
+    lots.push({count:+l.count,batch,exp});
+  }
+  return joinLots(lots);
+}
+/**
+ * Sums up batches the way a report's line holds them.
+ * @param {{count: number, batch: string, exp: string}[]} lots
+ * @returns {{count: number, batch: string, exp: string, lots?: object[]}} See readLots().
+ */
+function joinLots(lots){
+  return {count:lots.reduce((n,l)=>n+l.count,0),batch:[...new Set(lots.map(l=>l.batch).filter(Boolean))].join(', '),exp:lots.map(l=>l.exp).sort()[0],...(lots.length>1&&{lots})};
+}
+/**
+ * What is remembered from the last count of a line, to fill in the next one.
+ * @param {{count: number, batch: string, exp: string, lots?: object[]}} x
+ * @returns {object}
+ */
+const remember=x=>({batch:x.batch,exp:x.exp,...(x.lots&&{lots:x.lots})});
+/**
+ * The batches to show in an empty card: those of the last count on this phone, without their quantities.
+ * @param {object} [L] - From remember().
+ * @returns {object[]} At least one.
+ */
+const lastLots=L=>(L?.lots||[L||{}]).map(({batch,exp})=>({batch,exp}));
+/** @param {string} exp - `YYYY-MM`. @returns {string} `MM/YYYY`. */
+const monthText=exp=>exp.split('-').reverse().join('/');
+/** @param {object} x - A report's line. @returns {string} HTML of its expiry and batch, or of each batch when there are several. */
+const lotsLine=x=>x.lots?x.lots.map(l=>`<div class="sub">${l.batch?'אצווה '+esc(l.batch):'בלי מספר אצווה'}: ${l.count} · תוקף ${esc(monthText(l.exp))}</div>`).join(''):` · תוקף ${esc(monthText(x.exp))}${x.batch?' · אצווה '+esc(x.batch):''}`;
+
+/**
+ * One drug that is counted item by item.
+ * @param {string} k - Kit key.
+ * @param {string|number} no - Kit number.
+ * @param {object} g - Its group.
+ * @param {object} r - The drug, from the lists.
+ * @param {number} gi - Place of the group in the kit.
+ * @param {number} ri - Place of the drug in the group.
+ * @param {number} t - Standard.
+ * @returns {string} HTML.
+ */
 function rowHtml(k,no,g,r,gi,ri,t){
-  const L=S.last[lkey(k,no,g.sub,r.drug)]||{};
   return `<div class="row" data-g="${gi}" data-r="${ri}" data-t="${t}">
-    <div class="rtop"><div class="name">${esc(r.drug)}<div class="sub">תקן: ${t}</div></div>
-      <div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" class="cnt" value=""><button type="button" class="pl">+</button></div></div>
-    <div class="grid2"><input class="batch" dir="ltr" placeholder="אצווה" inputmode="numeric" value="${esc(L.batch||'')}"><input class="exp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף"></div>
+    <div class="lots" data-kind="drug">${lotsHtml('drug',`${esc(r.drug)}<div class="sub">תקן: ${t}</div>`,lastLots(S.last[lkey(k,no,g.sub,r.drug)]))}</div>
     ${flagBox()}
   </div>`;
 }
@@ -401,14 +520,13 @@ function looseBox(g){
  * @returns {string} HTML.
  */
 function sealedGroup(k,no,g,gi){
-  const L=S.last[lkey(k,no,g.sub,'#seal')]||{};
+  const last=S.last[lkey(k,no,g.sub,'#seal')], L=last||{};
   const multi=g.units>1;
   return `<div class="sealbox" data-sg="${gi}">
     <h3 style="margin-top:0">${esc(g.label||g.sub)} <span class="sub">(חתום, לא לפתוח)</span></h3>
-    <div class="rtop"><div class="name">${multi?`${g.unitName} שלמים וחתומים מתוך ${g.units}`:'חותם שלם?'}</div>
-      ${multi? `<div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" class="units" value=""><button type="button" class="pl">+</button></div>`
-             : `<div class="seg"><button type="button" class="sy">כן</button><button type="button" class="sn">לא / נפתח</button></div>`}</div>
-    <div class="grid2"><input class="sealno" dir="ltr" placeholder="מס׳ חותם / אצווה" value="${esc(L.batch||'')}"><input class="sexp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף הערכה"></div>
+    ${multi?`<div class="lots" data-kind="pack">${lotsHtml('pack',`${esc(g.unitName)} שלמים וחתומים מתוך ${g.units}`,lastLots(last))}</div>`
+    :`<div class="rtop"><div class="name">חותם שלם?</div><div class="seg"><button type="button" class="sy">כן</button><button type="button" class="sn">לא / נפתח</button></div></div>
+    <div class="grid2"><input class="sealno" dir="ltr" placeholder="מס׳ חותם / אצווה" value="${esc(L.batch||'')}"><input class="sexp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף הערכה"></div>`}
     ${flagBox('sflag')}${multi?looseBox(g):''}
     <div class="opened hidden"><p class="sub">הערכה נפתחה: ספור/י את התוכן.</p>${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk*g.units)).join('')}</div>
   </div>`;
@@ -419,7 +537,7 @@ function sealedGroup(k,no,g,gi){
  * @param {object} g - The group.
  */
 function showLoose(sb,g){
-  const v=$('.units',sb).value, open=isCount(v)?g.units-v:0;
+  const v=lotsTotal($('.lots',sb)), open=v!==null&&isCount(v)?g.units-v:0;
   $('.loose',sb).classList.toggle('hidden',open<=0);
   $$('.left',sb).forEach(e=>{ $('.max',e.closest('.line')).textContent=`לכל היותר ${open*g.rows[+e.dataset.r].pk}`; });
 }
@@ -432,6 +550,21 @@ function wireLoose(sb){
   $$('.loose .line',sb).forEach(l=>{ const e=$('.left',l); $('.mn',l).onclick=()=>{ e.value=Math.max(0,+e.value-1); }; $('.pl',l).onclick=()=>{ e.value=+e.value+1; }; });
 }
 /**
+ * Fills one drug at its standard, for "הכל בתקן".
+ * @param {string} k - Kit key.
+ * @param {string|number} no - Kit number.
+ * @param {HTMLElement} row - The drug's line.
+ * Side effects: changes the fields. With several batches the standard does not say how it is divided, so they are filled only when
+ *   the last count had the same batches and they add up to the standard. Otherwise they stay as they are and must be typed.
+ */
+function fillStandard(k,no,row){
+  const g=KITS[k].groups[+row.dataset.g], box=$('.lots',row), now=lotsIn(box), std=+row.dataset.t;
+  const last=S.last[lkey(k,no,g.sub,g.rows[+row.dataset.r].drug)]?.lots||[];
+  const same=last.length===now.length&&last.every((l,i)=>l.batch===now[i].batch)&&last.reduce((n,l)=>n+l.count,0)===std;
+  if(now.length===1) drawLots(box,[{...now[0],count:std}]);
+  else if(same) drawLots(box,now.map((l,i)=>({...l,count:last[i].count})));
+}
+/**
  * Makes one kit card work, and restores an unfinished count into it.
  * @param {string} k - Kit key.
  * @param {string|number} no - Kit number.
@@ -440,36 +573,32 @@ function wireLoose(sb){
  */
 function wireKit(k,no,opts={}){
   const card=$(`.kit[data-kit="${k}"][data-no="${no}"]`); if(!card) return;
-  const upd=row=>{ const t=+row.dataset.t, c=$('.cnt',row).value, n=c===''?null:+c, ex=$('.exp',row).value, m=monthsTo(ex);
+  const upd=row=>{ const t=+row.dataset.t, box=$('.lots',row), n=lotsTotal(box), ex=firstExp(box), m=monthsTo(ex);
     const msgs=[]; if(n!==null&&n<t) msgs.push('חסר '+(t-n)); if(n!==null&&n>t) msgs.push('עודף '+(n-t)); if(ex&&m<0) msgs.push('פג תוקף'); else if(ex&&m<=3) msgs.push('תוקף קרוב');
     row.classList.toggle('short',n!==null&&n<t); $('.flag',row).classList.toggle('show',msgs.length>0); $('.flag .msg',row).textContent=msgs.join(' · ');
   };
-  $$('.row',card).forEach(row=>{
-    const inp=$('.cnt',row);
-    $('.mn',row).onclick=()=>{inp.value=Math.max(0,(+inp.value||0)-1);upd(row);};
-    $('.pl',row).onclick=()=>{inp.value=(inp.value===''?+row.dataset.t:+inp.value+1);upd(row);};
-    inp.oninput=upd.bind(null,row); $('.exp',row).onchange=upd.bind(null,row);
-  });
-  $$('.all',card).forEach(b=>b.onclick=()=>{ $$(`.row[data-g="${b.dataset.g}"]`,card).forEach(row=>{ if(row.closest('.opened')) return; $('.cnt',row).value=row.dataset.t; upd(row); }); });
+  $$('.row',card).forEach(row=>wireLots($('.lots',row),()=>upd(row),+row.dataset.t));
+  $$('.all',card).forEach(b=>b.onclick=()=>{ $$(`.row[data-g="${b.dataset.g}"]`,card).forEach(row=>fillStandard(k,no,row)); });
   $$('.sealbox',card).forEach(sb=>{
     const g=KITS[k].groups[+sb.dataset.sg];
     const supd=()=>{ const msgs=[]; let open=false;
-      if(g.units>1){ const v=$('.units',sb).value; if(v!==''&&+v<g.units){msgs.push(`${g.units-(+v)} ${g.unitName} לא שלמים`);} if(v!==''&&+v>g.units) msgs.push('עודף'); showLoose(sb,g); }
+      if(g.units>1){ const v=lotsTotal($('.lots',sb)); if(v!==null&&v<g.units){msgs.push(`${g.units-v} ${g.unitName} לא שלמים`);} if(v!==null&&v>g.units) msgs.push('עודף'); showLoose(sb,g); }
       else { if(sb.dataset.seal==='no'){ msgs.push('חותם לא שלם'); open=true; } }
-      const m=monthsTo($('.sexp',sb).value); if($('.sexp',sb).value&&m<0) msgs.push('פג תוקף'); else if($('.sexp',sb).value&&m<=3) msgs.push('תוקף קרוב');
+      const ex=g.units>1?firstExp($('.lots',sb)):$('.sexp',sb).value, m=monthsTo(ex); if(ex&&m<0) msgs.push('פג תוקף'); else if(ex&&m<=3) msgs.push('תוקף קרוב');
       $('.sflag',sb).classList.toggle('show',msgs.length>0); $('.sflag .msg',sb).textContent=msgs.join(' · ');
       $('.opened',sb).classList.toggle('hidden',!open);
     };
-    if(g.units>1){ const u=$('.units',sb); $('.mn',sb).onclick=()=>{u.value=Math.max(0,(u.value===''?g.units:+u.value)-1);supd();}; $('.pl',sb).onclick=()=>{u.value=(u.value===''?g.units:+u.value+1);supd();}; u.oninput=supd; wireLoose(sb); }
+    if(g.units>1){ wireLots($('.lots',sb),supd,g.units); wireLoose(sb); }
     else { $('.sy',sb).onclick=()=>{sb.dataset.seal='yes';$('.sy',sb).classList.add('on');$('.sn',sb).classList.remove('on');supd();};
-           $('.sn',sb).onclick=()=>{sb.dataset.seal='no';$('.sn',sb).classList.add('on');$('.sy',sb).classList.remove('on');supd();}; }
-    $('.sexp',sb).onchange=supd; sb._u=supd;
+           $('.sn',sb).onclick=()=>{sb.dataset.seal='no';$('.sn',sb).classList.add('on');$('.sy',sb).classList.remove('on');supd();};
+           $('.sexp',sb).onchange=supd; }
+    sb._u=supd;
   });
-  const id=`${k}-${no}`, D=S.draft[id], f=fields(card);
-  if(D&&(D.cv||'')===(S.cfgV||'')&&D.v.length===f.length&&Date.now()-D.ts<12*3600e3){
+  const id=`${k}-${no}`, D=S.draft[id], f=D&&(D.cv||'')===(S.cfgV||'')&&Date.now()-D.ts<12*3600e3?draftFields(card,D):null;
+  if(f){
     const place=$('.loc',card).value; f.forEach((x,i)=>x.value=D.v[i]); if(opts.pick||(ownKits()&&D.ts<S.siteAt)) $('.loc',card).value=place;
     $$('.sealbox',card).forEach((sb,i)=>{ if(D.s[i]) $(D.s[i]==='yes'?'.sy':'.sn',sb).click(); else sb._u(); });
-    $$('.row',card).forEach(upd);
+    $$('.lots',card).forEach(b=>b._wire());
     const n=document.createElement('div'); n.className='draft'; n.innerHTML=`<span>שוחזרה ספירה שלא נשלחה (${fmt(D.ts)})</span><button type="button">התחל מחדש</button>`;
     $('button',n).onclick=e=>{ e.stopPropagation(); delete S.draft[id]; saveLocal(); const w=document.createElement('div'); w.innerHTML=kitCard(k,no,opts); card.replaceWith(w.firstElementChild); wireKit(k,no,opts); askOthers(); };
     $('.rtop',card).after(n);
@@ -478,13 +607,25 @@ function wireKit(k,no,opts={}){
 }
 const fields=c=>$$('input,select',c);
 /**
+ * Finds the fields an unfinished count belongs in, after giving each line as many batches as it had then.
+ * @param {HTMLElement} card
+ * @param {object} D - The unfinished count. From before version 11 it has no numbers of batches, and every line had one.
+ * @returns {HTMLElement[]|null} Null when the count does not fit this card. The card is then left as it was.
+ */
+function draftFields(card,D){
+  const boxes=$$('.lots',card), before=boxes.map(lotsIn);
+  boxes.forEach((b,i)=>{ const n=D.l?.[i]||1; if(before[i].length!==n) drawLots(b,Array.from({length:n},()=>({}))); });
+  const f=fields(card); if(D.v.length===f.length) return f;
+  boxes.forEach((b,i)=>drawLots(b,before[i])); return null;
+}
+/**
  * Keeps every change in an open count, so leaving the screen or losing the app does not lose it.
  * @param {Event} e - An input, change or click inside a kit card.
  * Side effects: writes phone storage. The first change also tells the receiver that this kit is being counted.
  */
 function keepDraft(e){ if(busy) return; const c=e.target.closest?.('.kit'); if(!c||!c.isConnected) return;
   const id=`${c.dataset.kit}-${c.dataset.no}`; if(!isCounting(id)) setTimeout(askOthers);
-  S.draft[id]={v:fields(c).map(x=>x.value),s:$$('.sealbox',c).map(b=>b.dataset.seal||''),ts:Date.now(),cv:S.cfgV}; saveLocal(); }
+  S.draft[id]={v:fields(c).map(x=>x.value),s:$$('.sealbox',c).map(b=>b.dataset.seal||''),l:$$('.lots',c).map(b=>lotsIn(b).length),ts:Date.now(),cv:S.cfgV}; saveLocal(); }
 ['input','change','click'].forEach(t=>main.addEventListener(t,e=>{ if(t!=='click'||(e.isTrusted&&e.target.closest('button'))) keepDraft(e); })); // restoring a count clicks its seal button, and that is not a change
 
 /**
@@ -493,6 +634,30 @@ function keepDraft(e){ if(busy) return; const c=e.target.closest?.('.kit'); if(!
  */
 const isCount=v=>v!==''&&Number.isInteger(+v)&&+v>=0;
 const WHOLE='רק מספר שלם, בלי מינוס';
+/**
+ * Reads the seal of a single box.
+ * @param {HTMLElement} sb - The group's box.
+ * @param {string} at - Start of every message: the kit.
+ * @param {string} name - The group, as the messages call it.
+ * @returns {{count: number, batch: string, exp: string}|{err: string, el: HTMLElement}} `count` is 1 when the seal is intact.
+ */
+function readSeal(sb,at,name){
+  if(!sb.dataset.seal) return F($('.seg',sb),`${at}סמן/י אם החותם שלם (${name})`);
+  const exp=$('.sexp',sb).value; if(!exp) return F($('.sexp',sb),`${at}חסר תוקף ל${name}`);
+  return {count:sb.dataset.seal==='yes'?1:0,batch:$('.sealno',sb).value.trim(),exp};
+}
+/**
+ * The batches of a drug inside sealed packs.
+ * @param {object} seal - The packs, from readLots().
+ * @param {number} pk - How many each pack holds.
+ * @param {number} left - How many are left in opened packs.
+ * @returns {object} As readLots(). With packs of several batches there is no telling which one the opened packs were from, so
+ *   what is left in them is a batch of its own, with no number and the earliest expiry.
+ */
+function packedLots(seal,pk,left){
+  if(!seal.lots) return {count:seal.count*pk+left,batch:seal.batch,exp:seal.exp};
+  return joinLots([...seal.lots.map(l=>({...l,count:l.count*pk})),...(left?[{count:left,batch:'',exp:seal.exp}]:[])]);
+}
 /**
  * Reads one kit card.
  * @param {string} k - Kit key.
@@ -508,20 +673,17 @@ function readKit(k,no){
   for(const [gi,g] of K.groups.entries()){
     if(!g.sealed){
       for(const row of $$(`.row[data-g="${gi}"]`,card)){
-        const r=g.rows[+row.dataset.r], t=+row.dataset.t, c=$('.cnt',row).value;
-        if(c==='') return F($('.step',row),`${K.label} ${no}: חסרה כמות ב${r.drug} (או "הכל בתקן")`);
-        if(!isCount(c)) return F($('.step',row),`${K.label} ${no}: כמות לא תקינה ב${r.drug}. ${WHOLE}`);
-        const n=+c, b=$('.batch',row).value.trim(), ex=$('.exp',row).value, fl=$('.flag',row);
-        if(!ex) return F($('.exp',row),`${K.label} ${no}: חסר תוקף ב${r.drug}`);
+        const r=g.rows[+row.dataset.r], t=+row.dataset.t, fl=$('.flag',row), at=`${K.label} ${no}: `;
+        const x=readLots($('.lots',row),{count:`${at}חסרה כמות ב${r.drug} (או "הכל בתקן")`,bad:`${at}כמות לא תקינה ב${r.drug}`,exp:`${at}חסר תוקף ב${r.drug}`,at:at+r.drug});
+        if(x.err) return x;
         const rs=reasonIn(fl); if(fl.classList.contains('show')&&!rs) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
-        rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:b,exp:ex,status:status(n,t,ex),reason:rs});
+        rows.push({sub:g.sub,drug:r.drug,tak:t,...x,status:status(x.count,t,x.exp),reason:rs});
       }
     } else {
-      const sb=$(`.sealbox[data-sg="${gi}"]`,card), sno=$('.sealno',sb).value.trim(), sexp=$('.sexp',sb).value, fl=$('.sflag',sb);
-      let units;
-      if(g.units>1){ const v=$('.units',sb).value; if(v==='') return F($('.step',sb),`${K.label} ${no}: כמה ${g.unitName} שלמים ב${g.label}?`); if(!isCount(v)) return F($('.step',sb),`${K.label} ${no}: מספר לא תקין ב${g.label}. ${WHOLE}`); units=+v; }
-      else { if(!sb.dataset.seal) return F($('.seg',sb),`${K.label} ${no}: סמן/י אם החותם שלם (${g.label||'ערכה'})`); units= sb.dataset.seal==='yes'?1:0; }
-      if(!sexp) return F($('.sexp',sb),`${K.label} ${no}: חסר תוקף ל${g.label||'ערכה'}`);
+      const sb=$(`.sealbox[data-sg="${gi}"]`,card), fl=$('.sflag',sb), name=g.label||'ערכה', at=`${K.label} ${no}: `;
+      const seal=g.units>1?readLots($('.lots',sb),{count:`${at}כמה ${g.unitName} שלמים ב${name}?`,bad:`${at}מספר לא תקין ב${name}`,exp:`${at}חסר תוקף ל${name}`,at:at+name}):readSeal(sb,at,name);
+      if(seal.err) return seal;
+      const units=seal.count, sno=seal.batch, sexp=seal.exp;
       const rs=reasonIn(fl); if(fl.classList.contains('show')&&!rs) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${g.label||'ערכה'}`);
       const opened = g.units===1 && sb.dataset.seal==='no', left=g.rows.map(()=>0);
       if(g.units>1&&units<g.units) for(const [ri,r] of g.rows.entries()){
@@ -531,22 +693,21 @@ function readKit(k,no){
         left[ri]=+e.value;
       }
       const sealNote = opened? `חותם נפתח${sno?' (#'+sno+')':''}` : (units<g.units?`${units} מתוך ${g.units} חתומים`:'חתום, לא נפתח')+(sno?' · חותם/אצווה '+sno:'');
-      if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:g.units,count:units,batch:sno,exp:sexp,status:units<g.units?'חסר':status(units,g.units,sexp),reason:[rs,sealNote].filter(Boolean).join(' · '),seal:true});
+      if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:g.units,...seal,status:units<g.units?'חסר':status(units,g.units,sexp),reason:[rs,sealNote].filter(Boolean).join(' · '),seal:true});
       for(const [ri,r] of g.rows.entries()){
         const t=r.pk*g.units;
         if(opened){
-          const row=$(`.opened .row[data-r="${ri}"]`,sb), c=$('.cnt',row).value;
-          if(c==='') return F($('.step',row),`${K.label} ${no}: הערכה נפתחה, ספור/י ${r.drug}`);
-          if(!isCount(c)) return F($('.step',row),`${K.label} ${no}: כמות לא תקינה ב${r.drug}. ${WHOLE}`);
-          const n=+c, ex=$('.exp',row).value||sexp, rfl=$('.flag',row), rr=reasonIn(rfl);
-          if(rfl.classList.contains('show')&&!rr) return F(rfl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
-          rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:$('.batch',row).value.trim()||sno,exp:ex,status:'בבדיקה',reason:[rr,rs,sealNote].filter(Boolean).join(' · ')});
+          const row=$(`.opened .row[data-r="${ri}"]`,sb), rfl=$('.flag',row);
+          const x=readLots($('.lots',row),{count:`${at}הערכה נפתחה, ספור/י ${r.drug}`,bad:`${at}כמות לא תקינה ב${r.drug}`,exp:`${at}חסר תוקף ב${r.drug}`,at:at+r.drug},{batch:sno,exp:sexp});
+          if(x.err) return x;
+          const rr=reasonIn(rfl); if(rfl.classList.contains('show')&&!rr) return F(rfl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
+          rows.push({sub:g.sub,drug:r.drug,tak:t,...x,status:'בבדיקה',reason:[rr,rs,sealNote].filter(Boolean).join(' · ')});
         } else {
-          const n=r.pk*units+left[ri], st=n<t?'חסר':status(n,t,sexp);
-          rows.push({sub:g.sub,drug:r.drug,tak:t,count:n,batch:sno,exp:sexp,status:st==='תקין'&&left[ri]?'בבדיקה':st,reason:[rs,sealNote,left[ri]?'נשאר בפתוחים: '+left[ri]:''].filter(Boolean).join(' · ')});
+          const x=packedLots(seal,r.pk,left[ri]), n=x.count, st=n<t?'חסר':status(n,t,sexp);
+          rows.push({sub:g.sub,drug:r.drug,tak:t,...x,status:st==='תקין'&&left[ri]?'בבדיקה':st,reason:[rs,sealNote,left[ri]?'נשאר בפתוחים: '+left[ri]:''].filter(Boolean).join(' · ')});
         }
       }
-      S.last[lkey(k,no,g.sub,'#seal')]={batch:sno,exp:sexp};
+      S.last[lkey(k,no,g.sub,'#seal')]=remember(seal);
     }
   }
   return {k,kit:K.name,mkt:K.mkt,no,loc,rows};
@@ -577,7 +738,7 @@ async function submitKits(kits){
  */
 function keepCounts(out,ho){
   const drafts={...S.draft};
-  const ids=out.map(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]={batch:x.batch,exp:x.exp}; }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; delete S.draft[`${r.k}-${r.no}`]; return addRecord({...r,ho}); });
+  const ids=out.map(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]=remember(x); }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; delete S.draft[`${r.k}-${r.no}`]; return addRecord({...r,ho}); });
   return {ids, undo:()=>{ dropRecords(ids); S.draft=drafts; }};
 }
 /**
@@ -757,7 +918,7 @@ function gapIn(last,r,x){
  */
 function vSign(out,last){
   const gaps=out.some(r=>r.rows.some(x=>gapIn(last,r,x)!==undefined));
-  const line=(r,x)=>{ const was=gapIn(last,r,x); return `<div class="rec">${x.sub?esc(x.sub)+' · ':''}${esc(x.drug)}: <b>${x.count}</b> מתוך ${x.tak} · תוקף ${esc(x.exp.split('-').reverse().join('/'))}${x.batch?' · אצווה '+esc(x.batch):''}${was===undefined?'':`<div class="bad">בספירה האחרונה היה ${was}</div>`}</div>`; };
+  const line=(r,x)=>{ const was=gapIn(last,r,x); return `<div class="rec">${x.sub?esc(x.sub)+' · ':''}${esc(x.drug)}: <b>${x.count}</b> מתוך ${x.tak}${lotsLine(x)}${was===undefined?'':`<div class="bad">בספירה האחרונה היה ${was}</div>`}</div>`; };
   const pad=(id,title,text)=>`<h3>${title}</h3><p class="sub">${text}</p><canvas class="sign" id="${id}" width="600" height="200" aria-label="${title}"></canvas><button type="button" class="quiet" data-c="${id}">ניקוי החתימה</button>`;
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ תיקון הכמויות</button></div>
     ${out.map(r=>`<div class="card kitsum"><h2>${esc(KITS[r.k].label)} מס׳ ${esc(r.no)}</h2><div class="sub">${esc(r.loc)}</div>${r.rows.map(x=>line(r,x)).join('')}</div>`).join('')}
@@ -1027,7 +1188,7 @@ function vFix(k=Object.keys(KITS)[0],no=1){
  * @param {Object[]} rows from Code.gs
  */
 function fixRows(k,no,rows){
-  $('#fr').innerHTML=rows.length?rows.map((r,i)=>`<div class="card fix" data-i="${i}"><div class="rtop"><div class="name"><b>${esc(r.drug)}</b><div class="sub">${r.sub?esc(r.sub)+' · ':''}תקן ${r.tak} · ${r.count===''?'עוד לא נספר':'בפועל '+esc(r.count)}${r.status?' · '+esc(r.status):''}</div>
+  $('#fr').innerHTML=rows.length?rows.map((r,i)=>`<div class="card fix" data-i="${i}"><div class="rtop"><div class="name"><b>${esc(r.drug)}</b><div class="sub">${r.sub?esc(r.sub)+' · ':''}תקן ${r.tak} · ${r.count===''?'עוד לא נספר':(r.total===undefined?'בפועל '+esc(r.count):`באצווה הזאת ${esc(r.count)}, בכולן ${esc(r.total)}`)}${r.status?' · '+esc(r.status):''}</div>
     <div class="sub">אצווה ${esc(r.batch||'-')} · תוקף ${esc(r.exp||'-')} · ${esc(r.loc||'-')}</div></div><button type="button" class="fx">תיקון</button></div></div>`).join(''):'<div class="card">אין שורות לערכה הזאת בגיליון.</div>';
   $$('#fr .fix').forEach(card=>$('.fx',card).onclick=()=>fixForm(card,k,no,rows[+card.dataset.i]));
 }

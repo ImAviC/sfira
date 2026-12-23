@@ -388,3 +388,26 @@ test('a senior medic can receive, count and hand on a vest without ever having t
   await phone.reopen();
   await expect(phone.page.getByRole('heading', { name: 'לא בכוננות' })).toBeVisible();
 });
+
+test('a bag with two batches of a drug shows each before signing, and compares their total', async ({ phone, receiver }) => {
+  receiver.last = [{ sub: '', drug: 'פריט ב', count: 19 }];
+  await offDuty(phone);
+  await phone.page.click('#rc');
+  await phone.page.selectOption('#r-aran', '2');
+  await phone.page.setInputFiles('#cam', PICTURE);
+  const row = phone.row('פריט ב');
+  await row.locator('.lotadd').click();
+  for (const [i, [count, batch]] of [['12', 'T-1'], ['7', 'T-2']].entries()) {
+    await row.locator('.cnt').nth(i).fill(count);
+    await row.locator('.batch').nth(i).fill(batch);
+    await row.locator('.exp').nth(i).fill(month(24));
+  }
+  await phone.send();
+  await expect(phone.page.locator('.kitsum')).toContainText('אצווה T-1: 12');
+  await expect(phone.page.locator('.kitsum')).toContainText('אצווה T-2: 7');
+  await expect(phone.page.locator('#gapBox')).toHaveCount(0);
+  await signBoth(phone);
+  await phone.send();
+  await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
+  expect(receiver.log[0].rows[0]).toMatchObject({ count: 19, lots: [{ count: 12, batch: 'T-1' }, { count: 7, batch: 'T-2' }] });
+});
