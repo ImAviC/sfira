@@ -359,3 +359,32 @@ test('the same-day check takes a received bag off the phone of the medic who gav
   await phone.page.locator('.kit .all').first().click(); // the first change asks at once
   await expect(phone.page.getByRole('heading', { name: 'לא בכוננות' })).toBeVisible();
 });
+
+test('a senior medic can receive, count and hand on a vest without ever having the other bag', async ({ phone, receiver }) => {
+  await offDuty(phone);
+  await phone.page.click('#rc');
+  await phone.page.selectOption('#r-vest', '1');
+  await phone.page.setInputFiles('#cam', PICTURE);
+  await expect(phone.page.locator('#shots img')).toHaveCount(1);
+  const fill = async () => {
+    await phone.page.locator('.all').first().click();
+    await phone.page.click('.sy');
+    for (const f of await phone.page.locator('.exp:visible, .sexp').all()) await f.fill(month(24));
+  };
+  await fill();
+  await phone.send();
+  await signBoth(phone);
+  await phone.send();
+  await expect.poll(() => receiver.log.length).toBe(1);
+  await phone.tab('setup');
+  await expect(phone.page.locator('#ma')).toHaveValue('');
+  await phone.page.click('#sv');
+  await expect(phone.page.locator('.kit')).toHaveCount(1);
+  await fill();
+  await phone.send();
+  await expect.poll(() => receiver.log.length).toBe(2);
+  expect(receiver.log.map(r => r.kit)).toEqual(['ערכת דמה 1', 'ערכת דמה 1']);
+  receiver.moved = [{ ...MOVED[0], ts: Date.now() + 5000 }]; // clearly after this medic received it
+  await phone.reopen();
+  await expect(phone.page.getByRole('heading', { name: 'לא בכוננות' })).toBeVisible();
+});
