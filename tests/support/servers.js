@@ -1,7 +1,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { config, CODE, ADMIN_CODE } = require('./kits');
+const { config, CODE, ADMIN_CODE, LEAD_CODE } = require('./kits');
 
 const ROOT = path.join(__dirname, '..', '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
@@ -83,6 +83,21 @@ function adminReply(r, body) {
 }
 
 /**
+ * Answers one action of the equipment lead as Code.js does, without its checks, which are tested in sfira-backend.
+ * @param {object} r - The stand-in receiver.
+ * @param {object} body - The request.
+ * @returns {object} The reply.
+ * Side effects: adds the request to `r.lead` and changes `r.company`.
+ */
+function leadReply(r, body) {
+  if (body.leadCode !== LEAD_CODE && body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד אחראי/ת צר״פ שגוי', wrongLead: true };
+  r.lead.push(body);
+  if (typeof body.open === 'boolean') r.company[body.open ? 'opened' : 'closed'] = Date.now();
+  for (const field of ['auto', 'handover']) if (field in body) r.company[field] = body[field];
+  return { ok: true, company: r.company };
+}
+
+/**
  * Answers the requests around a handover as Code.js does.
  * @param {object} r - The stand-in receiver.
  * @param {object} body - The request.
@@ -121,6 +136,9 @@ function todayReply(r, body) {
  * Set `beforeHandovers` to answer like a script that does not know handovers.
  * `counting` is who the receiver says is counting now, `asks` keeps the requests about others, and `old` answers them
  * as a script from before version 9 does.
+ * `company` is what the lead decided: counting is open and the full handover is on, unless a test changes it. Null answers
+ * like a script from before version 13. `lead` keeps the lead's requests, and `companyAsks` counts the questions about it.
+ * `now` is left out unless a test sets it, because most tests with a clock of their own change only the phone's.
  * `code` is the access code it accepts, `missing` the items that have no line in סמים, and `hangs` picks reports whose request gets no answer.
  * `rows` is what the sheet holds for a kit, and `admin` keeps the admin requests that had the right admin code.
  * @returns {Promise<object>} The server plus `mode`, `config`, `log` (reports kept), `posts` (ids in each request)
@@ -137,6 +155,8 @@ async function startReceiver() {
       if (r.mode === 'down') return req.socket.destroy();
       if (body.code !== r.code) return reply({ ok: false, error: 'קוד כניסה שגוי', received: [] });
       if (body.action === 'config') return reply(lists(r.config));
+      if (body.action === 'company') { r.companyAsks++; return reply({ ok: true, ...(r.company && { company: r.company }), ...(r.now && { now: r.now() }) }); }
+      if (body.action?.startsWith('lead')) return reply(r.company ? leadReply(r, body) : { ok: true, received: [] });
       if (body.action === 'today') return reply(todayReply(r, body));
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
       if (body.action) return reply(handoverReply(r, body));
@@ -149,7 +169,8 @@ async function startReceiver() {
       reply({ ok: true, received, ...(!r.beforeHandovers && { hands: received }), missing: missingIn(r, body.records) });
     });
   });
-  return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], photos: [], asks: [], counting: [], old: false,
+  return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], photos: [], asks: [], counting: [], old: false, lead: [], companyAsks: 0,
+    company: { opened: Date.now(), closed: 0, auto: [], handover: true },
     rows: [{ sub: '', drug: 'פריט א', tak: 9, count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א', status: 'חסר' }], release: () => {} });
 }
 

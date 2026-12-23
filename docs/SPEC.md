@@ -21,7 +21,7 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 | Sheet tabs `ערכות ותקנים`, `מיקומים` | Google Sheet | The kits, standards and places the phones use |
 | Sheet tab `העברות` | Google Sheet | One line per bag handed from one senior medic to another, with both signatures and a link to the photos |
 | Private folder in the owner's Google Drive | Google Drive | The photos of each handover |
-| Sheet tab `יומן שינויים` | Google Sheet | Every change to those lists: when, who, why, what |
+| Sheet tab `יומן שינויים` | Google Sheet | Every change to those lists, and every choice of the equipment lead: when, who, why, what |
 
 ## 2. Privacy
 
@@ -47,9 +47,28 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 |---|---|---|---|
 | Senior medic (ambulance) | `mtb` | At least a vest or an אר״ן bag, or "לא בכוננות"; the exchange box is optional | Only the chosen kits |
 | Medic | `medic` | One kit number | Only that kit |
-| Company medical equipment lead | `q` | Nothing more | Every kit, in storage mode |
+| Company medical equipment lead | `q` | The lead's code, once | Every kit, in storage mode |
 
 The app looks up the kit keys `vest`, `aran`, `tisp` and `medic` by name, so the receiver must keep them.
+
+### The equipment lead opens counting
+
+Nobody can start a count until the equipment lead opens counting for the company. Picking the role asks for the lead's own code, which the receiver checks. The phone keeps it until another role is saved, and it opens the הפלוגה tab. The admin has the same tab. A phone that had the role before version 13 can keep it without the code, but then it cannot change anything for the company.
+
+| On the הפלוגה tab | What it does |
+|---|---|
+| "פתיחת הספירה לפלוגה" | Opens counting until the end of the day in Israel |
+| "סגירת הספירה עכשיו" | Closes it now. Deletes nothing, and holds against a planned opening that already passed that day |
+| "פתיחה אוטומטית" | Opens counting on chosen days at a chosen hour, until the end of the day. Several hours can be set for different days |
+| "קבלת תיק באפליקציה" | Turns the full handover on or off, see below. It starts as off |
+
+- Changes need reception and a name, are never queued, and are logged in `יומן שינויים`.
+- The phone keeps the plan and works out by itself whether counting is open, so a planned opening also works with no reception.
+- While counting is closed, the count tab says so. It asks the sheet every 60 seconds and opens by itself.
+- When the phone cannot reach the sheet, the count tab offers "אמרו לי שנפתחה, להתחיל". It holds until the end of the day, or until the sheet answers. With no answer for 8 seconds the same choice appears.
+- Closing never stops a count under way, a report waiting to be sent, or receiving a bag. The receiver accepts reports whether counting is open or not.
+- An open screen that nobody touched moves to the closed one when the app next hears about it. Kits being marked in storage mode are left alone.
+- With a receiver from before version 13 counting is always open, the full handover is on, and the lead needs no code.
 
 ### Admin
 
@@ -118,6 +137,12 @@ With reception, the app checks for newer lists when it opens, when it comes back
 
 ### Receiving a bag from another senior medic
 
+There are two ways, and the lead chooses which one the company sees. Both work while counting is closed.
+
+**Marking only**, when "קבלת תיק באפליקציה" is off. The receiver presses "קיבלתי תיק ממט״ב אחר", picks a vest, an אר״ן bag or both, and presses "קיבלתי". There is no photo, count, name to type or signature in the app, and people sign on paper. `העברות` gets a line with who gave it, taken from `סמים`, who received it and when. The name in `סמים` changes, and the numbers do not. Receiving a second bag of the same type gives the warning described below, and says when a count under way will be dropped. The giver does nothing: the bag leaves that phone as described below.
+
+**The full handover**, when it is on. One that was already started can be finished after it is turned off.
+
 At a duty change a bag passes, with its drugs, from the medic going off duty to the one coming on. It keeps its number. Everything happens on the receiver's phone, with both present, and works with no reception.
 
 1. The receiver presses "קבלת תיק ממט״ב אחר" on the count screen and picks a vest, an אר״ן bag or both.
@@ -129,7 +154,7 @@ At a duty change a bag passes, with its drugs, from the medic going off duty to 
 
 There is no way to save without both signatures. If the giver is absent or refuses, the receiver can only make an ordinary count.
 
-The giver's phone asks the sheet about its bags when it opens, comes back to the screen or regains reception, and when the same-day check shows that one was received. A bag that someone received after this medic took it is removed, with a message. A medic left with no bag is shown as "לא בכוננות", and the exchange box is cleared too. An unfinished count of it is dropped, because sending it would make the giver responsible again.
+The giver's phone asks the sheet about its bags when it opens, comes back to the screen or regains reception, and when the same-day check shows that one was received. A bag that someone received after this medic took it is removed, with a message. The count screen also names who took it until the end of the day. A medic left with no bag is shown as "לא בכוננות", and the exchange box is cleared too. An unfinished count of it is dropped, because sending it would make the giver responsible again.
 
 The phone shows one bag of each type. Receiving a second one replaces the first on the phone, with a warning that `סמים` still names this medic for the first.
 
@@ -177,10 +202,11 @@ This is the part that must never lose a report.
 4. On opening, unsent reports found only in the second copy are restored. If the first copy is gone, everything up to the last full save is restored. An unfinished count has only the first copy.
 5. A report is marked as sent only when the receiver returns its id.
 6. Past 400 stored reports, only the oldest sent ones are removed. Unsent reports are never removed.
-7. The app may be open twice on one phone. Before every save and every send, and when the שליחה screen opens, the reports already stored are combined with those in memory, by id and in order of count time, so neither copy erases the other's. A report sent by either copy stays sent. Only a report whose save failed is taken back. Combining covers reports only, see gap 3 in section 9.
-8. Handover photos are too big for the first copy. They are kept only in IndexedDB, each under `photo:` and its id, and stored before the handover's report. If they cannot be stored, the handover is not saved. A photo is removed when the receiver returns its id, or after a day if the sheet does not have its handover.
-9. Signatures are part of the report until it is marked as sent, and are then removed from the phone. A handover is marked as sent only when the receiver returns its id in `hands` too.
-10. Changing the storage key or the shape of the data needs a migration, because phones may hold unsent reports.
+7. What the lead decided is kept apart, under `sfira.company`, so that hearing from the sheet never rewrites an unfinished count of another open copy.
+8. The app may be open twice on one phone. Before every save and every send, and when the שליחה screen opens, the reports already stored are combined with those in memory, by id and in order of count time, so neither copy erases the other's. A report sent by either copy stays sent. Only a report whose save failed is taken back. Combining covers reports only, see gap 3 in section 9.
+9. Handover photos are too big for the first copy. They are kept only in IndexedDB, each under `photo:` and its id, and stored before the handover's report. If they cannot be stored, the handover is not saved. A photo is removed when the receiver returns its id, or after a day if the sheet does not have its handover.
+10. Signatures are part of the report until it is marked as sent, and are then removed from the phone. A handover is marked as sent only when the receiver returns its id in `hands` too.
+11. Changing the storage key or the shape of the data needs a migration, because phones may hold unsent reports.
 
 ## 7. Sending
 
@@ -199,10 +225,12 @@ The app tries to send after each report, when it opens, when reception returns, 
   - `adminCorrect` takes `id`, `kit`, `no`, `sub`, `drug`, `count`, `batch`, `exp` (`YYYY-MM`), `loc`, `reason` and `seen` (the values on the admin's screen), and returns `rows`.
   - `adminConfig` takes `id`, `version`, `config`, `reason` and returns the new lists, and `summary: true` when `סיכום סמים` could not be rebuilt.
 - Handover: `lastCounts` takes `kits: [{kit, no}]` and returns `kits: [{kit, no, rows: [{sub, drug, count}]}]`. `bags` takes `kits: [{kit, no, since}]`, `since` in milliseconds, and returns `moved: [{kit, no, to}]`. `photo` takes `id`, `ho` and `data` (JPEG data URL) and returns `{ok, received: [id], unknown?}`; `unknown` means its handover has not arrived. Photos are sent one by one, after the reports.
+- The company: `{code, action: "company"}` returns `{ok, company: {opened, closed, auto: [{days, at}], handover}, now}`. `opened` and `closed` are when each was last pressed, in milliseconds. `days` are 0 to 6 from Sunday, and `at` is `HH:MM` in Israel. `now` is the receiver's time, which the phone uses here when its own clock is more than a minute off. A reply without `company` comes from a receiver before version 13.
+- The equipment lead: `{code, leadCode, action, by, ...}`, or with `adminCode`, returns `{ok, company, now}` or `{ok: false, error, wrongLead?}`. `leadLogin` changes nothing. `leadSet` takes any of `open` (true or false), `auto` and `handover`, and changes only those.
 - Who else counted: `{code, action: "today", phone, by, kits: [{kit, no, ago?}]}`, at most 100 kits. `ago` is the milliseconds since the last change in an open count, and is missing when the phone is not counting that kit. Returns `{ok, counted: [{id, kit, no, by, at, hand?}], counting: [{kit, no, by}]}`, without the asking phone in `counting`. `hand` marks a received bag.
 - Reports: `{code, records: [...]}`, at most 40, returns `{ok, received: [ids], hands: [ids], missing: [{id, drugs}], error?}`. `hands` are the reports whose handover is in `העברות`. `missing` names the items of a report that have no line in `סמים`. A receiver from before version 12 does not send it, and then nothing is said.
 
-**Report**: `id`, `ts` (ISO time of the count), `by`, `role`, `kit`, `mkt`, `no`, `loc`, `rows`, and `ho` for a received bag: `id` (shared by bags received together), `from`, `signFrom` and `signTo` (PNG data URLs), `gapReason`, `photos` (ids).
+**Report**: `id`, `ts` (ISO time of the count), `by`, `role`, `kit`, `mkt`, `no`, `loc`, `rows`, and `ho` for a received bag: `id` (shared by bags received together), `from`, `signFrom` and `signTo` (PNG data URLs), `gapReason`, `photos` (ids). A bag that was only marked as received has `took: true` and no rows, and is marked as sent only when its id is in `hands` too.
 **Row**: `sub`, `drug`, `tak` (standard), `count`, `batch`, `exp` (`YYYY-MM`), `status`, `reason`, `seal` on a `kitDrug` line, and `lots` when there are several batches: `[{count, batch, exp}]`, at least two. `count` is then their total, `batch` all their numbers and `exp` the earliest expiry, so a receiver from before version 11 still records the right total.
 
 **What the receiver does**
@@ -231,6 +259,16 @@ The app tries to send after each report, when it opens, when reception returns, 
 - If the sheet refuses the picture of a signature, its data is kept as text in the cell.
 - A photo goes to a folder of its own for each handover, and the line gets a link and the number that arrived.
 - `setupHandover()` must run, and Drive access be approved, before a version with this is published. Without it the script cannot answer any phone. The receiver goes live before the app: with an older receiver, handovers wait on the phone.
+
+**What the receiver does with a bag that was only marked**
+- It adds one line to `העברות`, with `על הדף` in place of the signatures. A resend adds nothing. Nothing is added to `ספירות`.
+- The receiver's name goes to the lines of that kit in `סמים` that were not counted after the mark. A correction by the admin is not a count here. When a newer count or handover exists, the giver is left empty, because `סמים` no longer names that person. The same goes for who was responsible before a full handover.
+- A count made before the mark that arrives after it updates the numbers, and the name stays the receiver's.
+
+**What the receiver does for the equipment lead**
+- The lead's code is created by `setupLead()` and kept in the script's properties, as are the lead's choices. The admin code works too. `resetLeadCode()` replaces the code, and a phone with the old one is asked for the new one at its next change.
+- Until the lead opens counting it is closed. So `setupLead()` must run, and the lead must have the code, before a receiver and an app with this go live. Otherwise only the admin can open counting.
+- It answers `company` without waiting for reports being written.
 
 **What the receiver does when asked who else counted**
 - It reads today's reports from `ספירות`. It writes nothing to the sheet.
@@ -316,3 +354,8 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 21. As the equipment lead, in airplane mode, report more than 40 kits together. Turn reception back on, and expect the number on the שליחה tab to reach zero without pressing anything, and each kit once in `ספירות`.
 22. Only on a test copy of the sheet: save a report in airplane mode, change `ACCESS_CODE` in the script's properties, and turn reception on. Expect the yellow note. Press "הזנת קוד", enter a wrong code and then the new one. Expect the settings to stay and the report to arrive once.
 23. Only on a test copy of the sheet: change the name of one drug in `סמים`, and count that kit. Expect "הגיע לגיליון ✓" and under it a yellow note that names the drug. Then restore the name, count again and expect no note.
+24. As the equipment lead, enter the lead's code in הגדרות and open הפלוגה. On a second phone set up as a medic, expect "הספירה עוד לא נפתחה". Press "פתיחת הספירה לפלוגה" on the first, and within a minute expect the count on the second.
+25. Close counting. Put the second phone in airplane mode, open the app and expect "אין קליטה". Press "אמרו לי שנפתחה, להתחיל", count and send. Turn reception on and expect the report in the sheet, although counting is closed.
+26. Set an automatic opening for today, a few minutes ahead. Open the app on the second phone with reception, then put it in airplane mode. Expect the count to appear within a minute of that hour.
+27. With "קבלת תיק באפליקציה" off, press "קיבלתי תיק ממט״ב אחר" on a senior medic's phone and pick the bag of another one. In the sheet expect one line in `העברות`, the new name in `סמים` and the same quantities. On the other medic's phone expect the bag to disappear, with a note that names who took it.
+28. On a phone that has version 6 with one report waiting and a count half filled in, move to this version. Expect the count to be restored and the report to be sent.

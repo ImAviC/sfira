@@ -18,6 +18,7 @@ const nextMinute = phone => phone.page.clock.runFor(61000);
 
 test.beforeEach(async ({ context, receiver }) => {
   await context.clock.install({ time: NOON });
+  receiver.company.opened = NOON.getTime();
   // The stand-in compares days by this machine's clock, which is the real one.
   receiver.log.push(theirs('elsewhere', 'אחר', HOUR, 5));
 });

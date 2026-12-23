@@ -74,6 +74,16 @@ input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;width:100%
 .draft{background:#fff6dd;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .toast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:12px;right:12px;z-index:9;background:#111;color:#fff;border-radius:10px;padding:12px;text-align:center;font-size:15px}
 .tabs.four{grid-template-columns:repeat(4,1fr)}
+.tabs.five{grid-template-columns:repeat(5,1fr)}
+.shut{text-align:center;padding:28px 16px}
+.shut h2{font-size:21px}
+.switch{flex:none;width:58px;height:44px;padding:0;border:0;background:none}
+.switch i{display:block;position:relative;width:54px;height:32px;margin:auto;border-radius:99px;background:#6b7772}
+.switch i::after{content:'';position:absolute;top:3px;right:3px;width:26px;height:26px;border-radius:50%;background:#fff}
+.switch[aria-checked=true] i{background:var(--ok)}
+.switch[aria-checked=true] i::after{right:auto;left:3px}
+.week{grid-template-columns:repeat(7,1fr)}
+.slot+.slot{border-top:1px solid var(--line);margin-top:12px}
 .menu{display:grid;gap:8px;margin-top:10px}
 .menu .on{background:var(--pri);color:#fff;border-color:var(--pri)}
 .line{padding:6px 0}
@@ -104,6 +114,7 @@ summary{cursor:pointer;min-height:32px}
 <nav class="tabs" id="tabs">
   <button type="button" data-v="count"><b>℞</b>ספירה</button>
   <button type="button" data-v="outbox"><b>⇪</b>שליחה<span id="obc"></span></button>
+  <button type="button" data-v="company" class="hidden"><b>⚑</b>הפלוגה</button>
   <button type="button" data-v="setup"><b>⚙︎</b>הגדרות</button>
   <button type="button" data-v="admin" class="hidden"><b>✎</b>ניהול</button>
 </nav>
@@ -129,7 +140,7 @@ const KEY='sfira.v3';
 let S = load();
 if(S.cfg){ KITS=S.cfg.kits; LOCS=S.cfg.locs; }
 function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) return Object.assign(blank(),s);}catch(e){} return blank(); }
-function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null}; }
+function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,leadCode:'',gone:null}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
@@ -235,21 +246,21 @@ function monthsTo(ym){ if(!ym) return 99; const [y,m]=ym.split('-').map(Number);
 const lkey=(k,no,sub,drug)=>[k,no,sub,drug].join('|');
 function badge(){ const n=S.records.filter(r=>!r.sent).length; $('#obc').innerHTML=n?'<span class="badge">'+n+'</span>':''; }
 function net(){ const on=navigator.onLine, el=$('#net'); el.textContent=on?'מחובר':'ללא קליטה, נשמר במכשיר'; el.classList.toggle('off',!on); }
-addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refreshBags();}); addEventListener('offline',net);
+addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refreshBags();refreshCompany();}); addEventListener('offline',()=>{net();reached=false;redrawShut();});
 
 /* ============ NAV ============ */
 let view='count';
 $$('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 /**
  * Opens a screen, or the first step still missing: the access code, then settings.
- * @param {'count'|'receive'|'outbox'|'setup'|'admin'|'code'} v
+ * @param {'count'|'receive'|'outbox'|'setup'|'company'|'admin'|'code'} v
  */
 function go(v){
   if(!S.cfg) v='join'; else if((!S.role||!S.site||!S.name)&&v!=='admin'&&v!=='code') v='setup';
-  view=v;
+  view=v; showTabs();
   $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===({receive:'count',code:'outbox'}[v]||v)));
   $('#hdr').textContent = S.cfg&&S.role? 'ספירה '+S.cfg.unit+' · '+ROLES[S.role].split(' ')[0] : 'ספירת ציוד';
-  ({join:vJoin, count:vCount, receive:vReceive, outbox:vOutbox, setup:vSetup, admin:vAdmin, code:vCode})[v]();
+  ({join:vJoin, count:vCount, receive:vReceive, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
   scrollTo(0,0);
 }
 
@@ -303,7 +314,7 @@ function vCode(){
     if(!j.ok){ say.textContent=j.error||'הכניסה נכשלה'; return; }
     S.code=code; S.codeAt=Date.now(); noteCode(false); await save();
     if(view==='code') go('outbox');
-    trySync().then(askOthers); refreshCfg(); refreshBags();
+    trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany();
   };
 }
 function vJoin(){
@@ -316,7 +327,7 @@ function vJoin(){
     const c=$('#cd').value.trim().toUpperCase(); if(!c||!SYNC()) return;
     $('#jr').textContent='בודק…';
     try{ const j=await post({code:c,action:'config'}); if(!j.ok){ $('#jr').textContent=j.error||'הכניסה נכשלה'; return; }
-      S.code=c; S.codeAt=Date.now(); S.cfg=j.config; S.cfgV=j.version||''; KITS=S.cfg.kits; LOCS=S.cfg.locs; save(); go('setup');
+      S.code=c; S.codeAt=Date.now(); S.cfg=j.config; S.cfgV=j.version||''; KITS=S.cfg.kits; LOCS=S.cfg.locs; save(); go('setup'); refreshCompany();
     }catch(e){ $('#jr').textContent='אין חיבור לגיליון. בדוק/י קליטה ונסה/י שוב.'; }
   };
 }
@@ -347,7 +358,7 @@ function vSetup(){
       <div><label>ארגז שחלוף/תספוקת מס׳ (אם באמבולנס)</label>${sel('mt',KITS.tisp.n,m.tisp)}</div></div>
       <label class="chk"><input type="checkbox" id="off" ${S.role==='mtb'&&!m.vest&&!m.aran?'checked':''}>לא בכוננות כרגע, אין עליי תיק</label>`
       : r==='medic'? `<h3>הערכה שעליי</h3><label>ערכת חובש מס׳</label>${sel('mm',KITS.medic.n,m.medic)}`
-      : r==='q'? `<p class="sub">במסך הספירה תראה/י את כל הערכות, כולל מצב מחסן פלוגתי לסימון מהיר.</p>` : '';
+      : r==='q'? `<p class="sub">במסך הספירה תראה/י את כל הערכות, כולל מצב מחסן פלוגתי לסימון מהיר.</p>${S.leadCode||C.company===false?'':`<label for="lc">קוד אחראי/ת צר״פ (פעם אחת, צריך קליטה)</label><input id="lc" dir="ltr" autocapitalize="characters" autocomplete="off">`}` : '';
     const off=$('#off'); if(!off) return;
     const lock=()=>['#mv','#ma','#mt'].forEach(i=>{ $(i).disabled=off.checked; if(off.checked) $(i).value=''; });
     off.onchange=lock; lock();
@@ -355,11 +366,13 @@ function vSetup(){
   $('#rl').onclick=e=>{const k=e.target.closest('button')?.dataset.r; if(!k)return; S._r=k; $$('#rl button').forEach(b=>b.classList.toggle('on',b.dataset.r===k)); mine();};
   $('#st').onclick=e=>{const k=e.target.closest('button')?.dataset.s; if(!k)return; S._s=k; $$('#st button').forEach(b=>b.classList.toggle('on',b.dataset.s===k));};
   mine();
-  $('#sv').onclick=()=>{
+  $('#sv').onclick=async()=>{
     const b=$('#sv'), r=role(), name=$('#nm').value.trim(); if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl'));
     const site=S._s??S.site; if(!site) return errAt(b,'בחר/י מיקום',$('#st'));
     if(r==='mtb'&&!$('#off').checked&&!$('#mv').value&&!$('#ma').value) return errAt(b,'בחר/י לפחות ווסט או תיק אר״ן, או סמן/י "לא בכוננות"',$('#mineBox'));
     if(r==='medic'&&!$('#mm').value) return errAt(b,'בחר/י מספר ערכה',$('#mineBox'));
+    if(r==='q'&&!await enterLead(b,$('#lc'))) return;
+    if(r!=='q') S.leadCode='';
     if(r==='mtb'){ takeBag('vest',$('#mv').value); takeBag('aran',$('#ma').value); S.mine.tisp=$('#mt').value; }
     if(r==='medic') S.mine.medic=$('#mm').value;
     S.role=r; if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.name=name; delete S._r; delete S._s;
@@ -372,20 +385,21 @@ function vSetup(){
  * The count screen of whoever carries kits, or the storage screen. A senior medic also starts receiving a bag here.
  */
 function vCount(){
+  if(!mayCount()) return vShut();
   if(S.role==='q'||admin) return vStore();
   const list = S.role==='mtb'? [['vest',S.mine.vest],['aran',S.mine.aran],['tisp',S.mine.tisp]] : [['medic',S.mine.medic]];
-  const kits=list.filter(([k,no])=>no), senior=S.role==='mtb', started=recv||freshRecv();
+  const kits=list.filter(([k,no])=>no), senior=S.role==='mtb';
   if(!kits.length&&!senior) return go('setup');
-  const take=senior?`<div class="toolbar"><button type="button" class="soft" id="rc">${started?'המשך קבלת תיק':'קבלת תיק ממט״ב אחר'}</button></div>`:'';
+  const take=senior?takeButton():'';
   if(!kits.length){
-    main.innerHTML=`<div class="card"><h2>לא בכוננות</h2><p class="sub">אין עליך תיק כרגע. כשמקבלים תיק, מצלמים, סופרים וחותמים כאן יחד עם המט״ב שמוסר.</p>${take}</div>`;
+    main.innerHTML=goneNote()+`<div class="card"><h2>לא בכוננות</h2><p class="sub">אין עליך תיק כרגע. ${inFull()?'כשמקבלים תיק, מצלמים, סופרים וחותמים כאן יחד עם המט״ב שמוסר.':''}</p>${take}</div>`;
     $('#rc').onclick=()=>go('receive'); askOthers(); return;
   }
-  main.innerHTML=`<div class="card"><h2>ספירה</h2><p class="sub">"הכל בתקן" ממלא את הכמויות. שנה/י רק מה שחסר. אצווה ותוקף נשמרים מהספירה הקודמת.</p>${take}</div>`+
+  main.innerHTML=goneNote()+`<div class="card"><h2>ספירה</h2><p class="sub">"הכל בתקן" ממלא את הכמויות. שנה/י רק מה שחסר. אצווה ותוקף נשמרים מהספירה הקודמת.</p>${take}</div>`+
     kits.map(([k,no])=>kitCard(k,no)).join('')+
     `<div class="card"><button type="button" class="primary" id="go">שליחת ספירה</button></div>`;
   kits.forEach(([k,no])=>wireKit(k,no));
-  $('#go').onclick=()=>submitKits(kits); if(senior) $('#rc').onclick=()=>go('receive'); askOthers();
+  $('#go').onclick=()=>submitKits(kits); if(take) $('#rc').onclick=()=>go('receive'); askOthers();
 }
 
 /* The main place belongs to whoever carries the kits. Storage mode covers kits in many places, so it keeps each one's own. */
@@ -870,13 +884,14 @@ function notSaved(btn){ btn.disabled=false; btn.textContent='נסה/י שוב'; 
  * The screen after a confirmed save. It lists what is unusual, then tries to send.
  * @param {object[]} out - Results of readKit().
  * @param {string[]} ids - Their reports.
+ * @param {string} [fine] - What to say when nothing is unusual.
  * @returns {Promise<void>}
  * Side effects: may send to the sheet.
  */
-async function showSaved(out,ids){
+async function showSaved(out,ids,fine='הכל תקין.'){
   allowSending(ids);
   const issues=out.flatMap(r=>r.rows.filter(x=>x.status!=='תקין').map(x=>`${KITS[r.k].label} ${r.no} · ${x.drug}: ${x.status}${x.reason?' ('+x.reason+')':''}`));
-  main.innerHTML=`<div class="card"><h2>נשמר ✓</h2>${issues.length?`<p class="bad">${issues.length} חריגים:</p>${issues.map(i=>`<div class="rec">${esc(i)}</div>`).join('')}`:'<p class="ok">הכל תקין.</p>'}
+  main.innerHTML=`<div class="card"><h2>נשמר ✓</h2>${issues.length?`<p class="bad">${issues.length} חריגים:</p>${issues.map(i=>`<div class="rec">${esc(i)}</div>`).join('')}`:`<p class="ok">${esc(fine)}</p>`}
     <p class="sub" id="sst">${navigator.onLine?'שולח לגיליון…':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.'}</p>
     <button type="button" class="primary" id="back">חזרה</button></div>`;
   $('#back').onclick=()=>go(S.role==='q'||admin?'count':'outbox'); scrollTo(0,0);
@@ -893,11 +908,11 @@ async function showSaved(out,ids){
 const missingText=drugs=>`${drugs.length===1?'פריט אחד לא נמצא בלשונית סמים, ולכן הכמות שלו לא התעדכנה שם':`${drugs.length} פריטים לא נמצאו בלשונית סמים, ולכן הכמויות שלהם לא התעדכנו שם`}: ${drugs.join(', ')}. כדאי לעדכן את אחראי/ת הצר״פ.`;
 /**
  * Adds one report to memory. The caller saves it, and then calls allowSending(), because until then it is not sent.
- * @param {{kit: string, mkt: string, no: string|number, loc: string, rows: object[], ho?: object}} r - What was counted.
+ * @param {{kit: string, mkt: string, no: string|number, loc: string, rows: object[], ho?: object, took?: boolean}} r - What was counted, or a bag only marked as received.
  * @returns {string} The new report's id.
  * Side effects: changes S.records and the number on the tab.
  */
-function addRecord(r){ const id=uid(); saving.add(id); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:S.role,kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,...(r.ho&&{ho:r.ho}),sent:false}); badge(); return id; }
+function addRecord(r){ const id=uid(); saving.add(id); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:S.role,kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,...(r.ho&&{ho:r.ho}),...(r.took&&{took:true}),sent:false}); badge(); return id; }
 
 /* ============ RECEIVING A BAG FROM ANOTHER SENIOR MEDIC ============ */
 const BAGS=['vest','aran'], MAX_PHOTOS=6;
@@ -927,7 +942,8 @@ async function refreshBags(){
     const i=kits.findIndex(x=>x.kit===m.kit&&String(x.no)===String(m.no)), k=held[i];
     const same=i>=0&&S.mine[k]===kits[i].no&&(S.mineAt[k]||0)===kits[i].since;
     if(!same||busy) return [];
-    delete S.draft[`${k}-${m.no}`]; takeBag(k,''); return [`${KITS[k].label} מס׳ ${m.no} עבר אל ${m.to}`];
+    const text=`${KITS[k].label} מס׳ ${m.no} עבר אל ${m.to}`;
+    delete S.draft[`${k}-${m.no}`]; takeBag(k,''); S.gone={day:dayOf(Date.now()),bags:{...goneToday(),[k]:text}}; return [text];
   });
   if(!gone.length) return;
   if(!BAGS.some(k=>S.mine[k])) S.mine.tisp='';
@@ -935,11 +951,74 @@ async function refreshBags(){
   save(); if(view==='count'&&!$('#sst')) go('count'); toast(gone.join('\n'),6000);
 }
 
+/** @returns {boolean} True when a bag is received with photos, a count and signatures. One already started can be finished. */
+const inFull=()=>fullHandover()||!!recv||!!freshRecv();
+/** @returns {string} HTML of the button that starts receiving a bag, in the way the lead chose. */
+const takeButton=()=>`<div class="toolbar"><button type="button" class="soft" id="rc" data-full="${inFull()}">${recv||freshRecv()?'המשך קבלת תיק':inFull()?'קבלת תיק ממט״ב אחר':TT.start}</button></div>`;
+const TT={
+  start:'קיבלתי תיק ממט״ב אחר', which:'איזה תיק קיבלת?', note:'בלי ספירה, צילום או חתימה כאן. חותמים על הדף.', done:'קיבלתי', lost:'הספירה שהתחלת שלו לא תישמר.',
+  none:'בחר/י ווסט או תיק אר״ן', saved:list=>`רשום עליך: ${list}.`,
+};
+/** @returns {string} HTML naming the bags that moved from this phone to someone else today, or nothing. */
+const goneNote=()=>{ const list=Object.values(goneToday()); return list.length?`<div class="note">${list.map(esc).join('<br>')}</div>`:''; };
+/** @returns {Object<string, string>} Kit key to the text of its note, for the bags that left this phone today and did not come back. */
+const goneToday=()=>S.gone?.day===dayOf(Date.now())?S.gone.bags:{};
+/**
+ * Forgets the notes of bags that came back to this medic.
+ * @param {string[]} keys - Kit keys.
+ * Side effects: changes S.gone. The caller saves it.
+ */
+function cameBack(keys){ const bags={...goneToday()}; keys.forEach(k=>delete bags[k]); S.gone={day:dayOf(Date.now()),bags}; }
+/**
+ * Warns that receiving a bag replaces another of the same type, because the phone shows only one of each.
+ * @param {string} k - Kit key.
+ * @param {string} no - The number being received, or ''.
+ * @returns {string} HTML, or '' when nothing is replaced.
+ */
+function otherBag(k,no){
+  if(!no||!S.mine[k]||String(S.mine[k])===no) return '';
+  const lost=S.draft[`${k}-${S.mine[k]}`]?' '+TT.lost:'';
+  return `<div class="note">רשום עליך כבר ${esc(KITS[k].label)} מס׳ ${S.mine[k]}. אחרי השמירה הוא יירד מהטלפון הזה, אבל בגיליון הוא יישאר על שמך עד שמט״ב אחר יקבל אותו.${lost}</div>`;
+}
+/**
+ * Lets a medic mark that a bag was received, when the lead turned the full handover off. People then sign on paper only.
+ * Side effects: replaces the screen.
+ */
+function vTook(){
+  const pick=k=>`<div><label for="t-${k}">${esc(KITS[k].label)} מס׳</label><select id="t-${k}"><option value="">—</option>${Array.from({length:KITS[k].n},(_,i)=>`<option>${i+1}</option>`).join('')}</select></div>`;
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ ביטול</button></div>
+    <div class="card"><h2>${TT.which}</h2><div class="grid2" id="tb">${BAGS.map(pick).join('')}</div><div id="tw"></div><p class="sub">${TT.note}</p>
+      <button type="button" class="primary" id="go">${TT.done}</button></div>`;
+  $('#bk').onclick=()=>go('count'); $('#go').onclick=submitTook;
+  $('#tb').onchange=()=>{ $('#tw').innerHTML=BAGS.map(k=>otherBag(k,$('#t-'+k).value)).join(''); };
+}
+/**
+ * Saves on the phone that bags were received, then sends it. Each bag is a report of its own, with no drug lines.
+ * @returns {Promise<void>}
+ * Side effects: writes phone storage, puts the bags on this medic, and may send to the sheet. If saving fails, nothing is kept.
+ */
+async function submitTook(){
+  if(busy) return; clearErr();
+  const btn=$('#go'), bags=BAGS.map(k=>[k,$('#t-'+k).value]).filter(([,no])=>no);
+  if(!bags.length) return errAt(btn,TT.none,$('#tb'));
+  busy=true; btn.disabled=true; btn.textContent='שומר…';
+  const before={mine:{...S.mine},mineAt:{...S.mineAt},draft:{...S.draft},gone:S.gone};
+  const ids=bags.map(([k,no])=>{
+    const id=addRecord({kit:KITS[k].name,mkt:KITS[k].mkt,no,loc:S.site,rows:[],took:true});
+    if(String(S.mine[k])!==no) delete S.draft[`${k}-${S.mine[k]}`];
+    S.mine[k]=no; S.mineAt[k]=Date.now()+1000; return id; // later than the mark, or it would take the bag off this phone too
+  });
+  cameBack(bags.map(([k])=>k)); const ok=await save(); busy=false;
+  if(!ok){ dropRecords(ids); Object.assign(S,before); return notSaved(btn); }
+  await showSaved([],ids,TT.saved(bags.map(([k,no])=>`${KITS[k].label} מס׳ ${no}`).join(', ')));
+}
+
 /**
  * First screen of a handover: which bags, photos, and the count of what was received.
  * Side effects: remembers the chosen bags on the phone.
  */
 function vReceive(){
+  if(!inFull()) return vTook();
   recv ||= {vest:'',aran:'',loc:{},...freshRecv(),from:'',photos:[]};
   const pick=k=>`<div><label for="r-${k}">${esc(KITS[k].label)} מס׳</label><select id="r-${k}"><option value="">—</option>${Array.from({length:KITS[k].n},(_,i)=>`<option ${recv[k]===String(i+1)?'selected':''}>${i+1}</option>`).join('')}</select></div>`;
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ ביטול</button></div>
@@ -970,8 +1049,7 @@ function keepRecv(){ S.recv={vest:recv.vest,aran:recv.aran,loc:recv.loc,ts:Date.
  */
 function recvKits(){
   const bags=recvBags(), opts=([k])=>({pick:recv.loc[k]||S.site});
-  const other=([k,no])=>S.mine[k]&&S.mine[k]!==no?`<div class="note">רשום עליך כבר ${esc(KITS[k].label)} מס׳ ${S.mine[k]}. אחרי השמירה הוא יירד מהטלפון הזה, אבל בגיליון הוא יישאר על שמך עד שמט״ב אחר יקבל אותו.</div>`:'';
-  $('#rk').innerHTML=bags.map(b=>other(b)+kitCard(...b,opts(b))).join('');
+  $('#rk').innerHTML=bags.map(b=>otherBag(...b)+kitCard(...b,opts(b))).join('');
   bags.forEach(b=>{ wireKit(...b,opts(b)); $(`#rk .kit[data-kit="${b[0]}"] .loc`).onchange=e=>{ recv.loc[b[0]]=e.target.value; keepRecv(); }; });
   askOthers();
 }
@@ -1108,11 +1186,11 @@ async function submitHandover(out,pads,gaps){
   if(!pads.st2.signed()) return errAt(btn,'חסרה חתימה של המקבל/ת',$('#st2'));
   busy=true; btn.disabled=true; btn.textContent='שומר…';
   const ho={id:uid(),from,signFrom:pads.sf.data(),signTo:pads.st2.data(),gapReason,photos:recv.photos.map(p=>p.id)};
-  const photos=recv.photos.map(p=>({...p,ho:ho.id,ts:Date.now()})), mine={...S.mine}, mineAt={...S.mineAt}, started=S.recv;
+  const photos=recv.photos.map(p=>({...p,ho:ho.id,ts:Date.now()})), mine={...S.mine}, mineAt={...S.mineAt}, started=S.recv, gone=S.gone;
   let ok=await putPhotos(photos), kept=null;
-  if(ok){ kept=keepCounts(out,ho); out.forEach(r=>{ if(S.mine[r.k]!==String(r.no)) delete S.draft[`${r.k}-${S.mine[r.k]}`]; }); out.forEach(r=>{ S.mine[r.k]=String(r.no); S.mineAt[r.k]=Date.now()+1000; }); S.recv=null; ok=await save(); }
+  if(ok){ kept=keepCounts(out,ho); cameBack(out.map(r=>r.k)); out.forEach(r=>{ if(S.mine[r.k]!==String(r.no)) delete S.draft[`${r.k}-${S.mine[r.k]}`]; }); out.forEach(r=>{ S.mine[r.k]=String(r.no); S.mineAt[r.k]=Date.now()+1000; }); S.recv=null; ok=await save(); }
   busy=false;
-  if(!ok){ if(kept){ kept.undo(); Object.assign(S,{mine,mineAt,recv:started}); } photos.forEach(p=>dropPhoto(p.id)); return notSaved(btn); }
+  if(!ok){ if(kept){ kept.undo(); Object.assign(S,{mine,mineAt,recv:started,gone}); } photos.forEach(p=>dropPhoto(p.id)); return notSaved(btn); }
   recv=null; await showSaved(out,kept.ids);
 }
 
@@ -1236,8 +1314,11 @@ let admin=null, edit=null;
 const NOTE_SUMMARY='נשמר ✓ שים/י לב: הלשונית "סיכום סמים" לא התעדכנה. צריך להריץ בסקריפט את setupActivation.';
 const CORE_KITS=['vest','aran','medic','tisp'];
 
-/** Show or hide the admin tab. */
-function adminTab(){ $('#tabs [data-v=admin]').classList.toggle('hidden',!admin); $('#tabs').classList.toggle('four',!!admin); }
+/** Shows the הפלוגה tab to whoever entered the lead's code, and that and the ניהול tab to the admin. */
+function showTabs(){
+  $('#tabs [data-v=admin]').classList.toggle('hidden',!admin); $('#tabs [data-v=company]').classList.toggle('hidden',!isLead());
+  const n=$$('#tabs button:not(.hidden)').length; $('#tabs').classList.toggle('four',n===4); $('#tabs').classList.toggle('five',n===5);
+}
 
 /**
  * Send one admin action. Network only, nothing is queued: a correction must not land hours later.
@@ -1257,8 +1338,8 @@ async function adminPost(action,o={}){
  * @returns {Promise<Object|null>} the reply when it succeeded
  */
 async function adminSave(btn,send){
-  clearErr(); const label=btn.textContent; btn.disabled=true; btn.textContent='שומר…';
-  const j=await send(); btn.disabled=false; btn.textContent=label;
+  clearErr(); const label=btn.innerHTML; btn.disabled=true; btn.textContent='שומר…'; // a switch holds a drawing, not text
+  const j=await send(); btn.disabled=false; btn.innerHTML=label;
   if(j.ok) return j; errAt(btn,j.error||'הפעולה נכשלה'); return null;
 }
 
@@ -1281,7 +1362,7 @@ function vAdminLogin(){
     if(!S.name) return errAt(b,'קודם למלא שם בהגדרות. הוא נרשם ליד כל שינוי.');
     admin=c; const j=await adminSave(b,()=>adminPost('adminLogin'));
     if(!j){ admin=null; return; }
-    adminTab(); go('admin');
+    showTabs(); go('admin');
   };
 }
 
@@ -1291,7 +1372,7 @@ function vAdmin(){
   main.innerHTML=`<div class="card"><h2>ניהול</h2><p class="sub">כל שינוי נרשם בגיליון עם השם, השעה והסיבה.</p>
     <div class="menu"><button type="button" id="mf">תיקון ספירה</button><button type="button" id="mk">ערכות ותקנים</button><button type="button" id="ml">מיקומים</button><button type="button" id="mx">יציאה ממצב מנהל</button></div></div>`;
   $('#mf').onclick=()=>vFix(); $('#mk').onclick=()=>openLists(vKits); $('#ml').onclick=()=>openLists(vLocs);
-  $('#mx').onclick=()=>{ admin=edit=null; adminTab(); go('setup'); };
+  $('#mx').onclick=()=>{ admin=edit=null; showTabs(); go('setup'); };
 }
 const backBar='<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>';
 
@@ -1455,6 +1536,186 @@ async function refreshCfg(){
   else if(view==='count'&&!$('#sst')) go('count'); // leave the "saved" screen up
 }
 
+/* ============ THE COMPANY ============ */
+/* The equipment lead opens counting for everyone, by hand or on planned days. The phone keeps the plan and works out
+   by itself whether counting is open, so a planned opening also works with no reception. Reports are never held back. */
+const CT={
+  closedT:'הספירה עוד לא נפתחה', closed:'אחראי/ת צר״פ צריך/ה לפתוח אותה.', soon:'המסך הזה ייפתח לבד כשיש קליטה.',
+  offT:'אין קליטה', off:'אי אפשר לבדוק אם הספירה נפתחה.', word:'אמרו לי שנפתחה, להתחיל', offNote:'הספירה תישמר בטלפון ותישלח כשתחזור הקליטה.',
+  asking:'בודק אם הספירה נפתחה…', toCompany:'לפתיחת הספירה',
+  leadClosedT:'הספירה סגורה', leadClosed:'אף אחד בפלוגה לא יכול להתחיל ספירה עד שתפתח/י.', open:'פתיחת הספירה לפלוגה',
+  leadOpenT:'הספירה פתוחה ✓', leadOpen:at=>`נפתחה היום ב-${at}. תיסגר לבד בסוף היום.`, close:'סגירת הספירה עכשיו', keeps:'סגירה לא מוחקת כלום.',
+  auto:'פתיחה אוטומטית', autoOff:'<b>כבויה.</b> פותחים את הספירה בלחיצה.', days:'באילו ימים?', hour:'באיזו שעה?',
+  autoSays:(days,at)=>`הספירה תיפתח בימים ${days} ב-${at}, לכל היום.`, more:'+ שעה אחרת לימים אחרים', less:'הסרה', noDays:'בחר/י לפחות יום אחד', noHour:'בחר/י שעה',
+  hand:'קבלת תיק באפליקציה', handOn:'<b>פועלת.</b> מט״ב שמקבל תיק מצלם, סופר, ושני המט״בים חותמים בטלפון.', handOff:'<b>כבויה.</b> בלי צילום, ספירה וחתימות. מי שמקבל תיק רק מסמן שקיבל, וחותמים על הדף.',
+  noNet:'אין חיבור לגיליון. צריך קליטה כדי לשנות.', noCode:'הזן/י את קוד אחראי/ת צר״פ', newCode:'קוד אחראי/ת צר״פ השתנה. צריך להזין אותו שוב.', saved:'נשמר ✓',
+};
+const WEEK=['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'];
+const ASK_MS=8000; // on very weak reception the soldier gets the "no reception" choice instead of waiting on
+/* What the lead decided, the day a soldier was told that counting is open, and how far the phone's clock is off. It has a
+   key of its own, because saving everything else here would erase a count that is open in another copy of the app. */
+let C=loadCompany();
+/** @returns {{company: object|false|null, byWord: string, skew: number}} Null for a phone that never heard from the sheet. */
+function loadCompany(){ const none={company:null,byWord:'',skew:0}; try{ return {...none,...JSON.parse(localStorage.getItem('sfira.company'))}; }catch(e){ return none; } }
+/** Side effects: writes phone storage. If it fails, the phone asks the sheet again next time. */
+function storeCompany(){ try{ localStorage.setItem('sfira.company',JSON.stringify(C)); }catch(e){} }
+/** @returns {number} The time in milliseconds, by the receiver's clock when the phone's is wrong. */
+const companyNow=()=>Date.now()+C.skew;
+/* Whether the last question to the sheet was answered, and whether one is on its way. */
+let reached=false, askingCompany=false;
+/* Planned openings being edited, or null when the screen shows the saved ones. */
+let plan=null;
+
+/**
+ * Whether counting is open at a moment. Days and hours are Israel's, whatever the phone is set to.
+ * @param {{opened: number, closed: number, auto: {days: number[], at: string}[]}} c - What the lead decided.
+ * @param {number} now - Milliseconds.
+ * @returns {string} The hour it opened, or '' when it is closed. An opening lasts until the end of its day.
+ */
+function openSince(c,now){
+  const today=dayOf(now), week=new Date(today+'T12:00:00Z').getUTCDay(), closedAt=dayOf(c.closed)===today?hourOf(c.closed):'';
+  if(c.opened>c.closed&&dayOf(c.opened)===today) return hourOf(c.opened);
+  return c.auto.filter(a=>a.days.includes(week)&&a.at<=hourOf(now)&&!(closedAt&&closedAt>=a.at)).map(a=>a.at).sort()[0]||'';
+}
+/** @returns {boolean} True for a phone that entered the lead's code, and for the admin, who is above the lead. */
+const isLead=()=>!!admin||(S.role==='q'&&!!S.leadCode);
+/** @returns {boolean} True when bags are handed over in the app. A receiver without company settings always allows it. */
+const fullHandover=()=>C.company===false||!!C.company?.handover;
+/**
+ * @returns {boolean} True when a count may start: counting is open, the soldier was told so where the phone cannot check,
+ *   or a count is already under way, which closing must never throw away.
+ */
+const mayCount=()=>!!admin||C.company===false||(!!C.company&&!!openSince(C.company,companyNow()))||C.byWord===dayOf(companyNow())||hasDraft();
+
+/**
+ * Asks the sheet what the lead decided. With no answer the phone keeps what it has.
+ * @returns {Promise<void>}
+ * Side effects: network and phone storage, and redraws the count screen when that is safe.
+ */
+async function refreshCompany(){
+  if(!S.cfg||!SYNC()||askingCompany) return;
+  if(!navigator.onLine){ reached=false; return redrawShut(); }
+  askingCompany=true; redrawShut(); const j=await post({action:'company'},ASK_MS).catch(()=>null);
+  askingCompany=false; reached=!!j?.ok;
+  if(reached) keepCompany(j.company||false,j.now);
+  redrawShut();
+}
+/**
+ * Keeps the lead's decisions on the phone.
+ * @param {object|false} company - From the sheet, or false for a receiver that does not have them.
+ * @param {number} [now] - The receiver's time in milliseconds. A phone set to a wrong date would otherwise stay closed all day.
+ * Side effects: writes phone storage. What a soldier was told is dropped, because now the phone knows.
+ */
+function keepCompany(company,now){
+  const skew=now?now-Date.now():0; // a small difference is the way there and back, not a wrong clock
+  C={company,byWord:'',skew:Math.abs(skew)>60e3?skew:0}; storeCompany();
+}
+/**
+ * Moves between the closed screen and the count when that changed. A count under way, kits already marked and the "saved"
+ * screen stay as they are.
+ * Side effects: may replace the screen.
+ */
+function redrawShut(){
+  if(view!=='count') return;
+  const idle=!busy&&!qType&&!hasDraft()&&!$('#sst'), full=$('#rc')?.dataset.full, changed=!!full&&full!==String(!!inFull());
+  if($('#shut')||(idle&&(!mayCount()||changed))) go('count');
+}
+
+/** The count tab while counting is closed, or while the phone cannot know. Side effects: replaces the screen. */
+function vShut(){
+  const known=reached&&navigator.onLine, card=(t,text,rest)=>`<div class="card shut" id="shut"><h2>${t}</h2><p>${text}</p>${rest}</div>`;
+  const hand=S.role==='mtb'?`<div class="card">${takeButton()}</div>`:'';
+  main.innerHTML=goneNote()+(askingCompany&&!known?card(CT.asking,'','')
+    :known?card(CT.closedT,CT.closed,isLead()?`<button type="button" class="primary" id="tc">${CT.toCompany}</button>`:`<p class="sub">${CT.soon}</p>`)
+    :card(CT.offT,CT.off,`<button type="button" class="primary" id="wd">${CT.word}</button><p class="sub">${CT.offNote}</p>`))+hand;
+  if($('#tc')) $('#tc').onclick=()=>go('company');
+  if($('#wd')) $('#wd').onclick=()=>{ C.byWord=dayOf(companyNow()); storeCompany(); go('count'); };
+  if($('#rc')) $('#rc').onclick=()=>go('receive');
+}
+
+/**
+ * Checks the lead's code when someone picks that role. A phone that already had the role may leave the code empty:
+ * it can count, but not change anything for the company.
+ * @param {HTMLButtonElement} btn - The save button, for the error beside it.
+ * @param {HTMLInputElement|null} field - The code field, or null when the phone does not need one.
+ * @returns {Promise<boolean>} True when settings may be saved.
+ * Side effects: network, and keeps the code on the phone.
+ */
+async function enterLead(btn,field){
+  if(!field) return true;
+  const code=field.value.trim().toUpperCase();
+  if(!code){ if(S.role==='q') return true; errAt(btn,CT.noCode,field); return false; }
+  const j=await adminSave(btn,()=>post({action:'leadLogin',leadCode:code}).catch(()=>({ok:false,error:CT.noNet})));
+  if(!j) return false;
+  reached=true; if(j.company) S.leadCode=code;
+  keepCompany(j.company||false,j.now); return true;
+}
+
+/**
+ * Sends one change for the whole company, and draws the screen again with what the sheet now holds.
+ * @param {HTMLButtonElement} btn - The pressed button.
+ * @param {object} change - `open`, `auto` or `handover`.
+ * Side effects: network and phone storage. Nothing is queued, because an opening that lands hours later would mislead.
+ * A code that was replaced is forgotten, and settings ask for the new one.
+ */
+async function setCompany(btn,change){
+  const code=admin?{adminCode:admin}:{leadCode:S.leadCode};
+  let wrong=false;
+  const j=await adminSave(btn,async()=>{
+    const reply=await post({action:'leadSet',by:S.name,...code,...change}).catch(()=>({ok:false,error:CT.noNet}));
+    wrong=!reply.ok&&!!reply.wrongLead; return reply;
+  });
+  if(wrong&&!admin){ S.leadCode=''; saveLocal(); go('setup'); return toast(CT.newCode,6000); }
+  if(!j) return;
+  if('auto' in change) plan=null;
+  reached=true; keepCompany(j.company||false,j.now); toast(CT.saved); if(view==='company') go('company');
+}
+
+/** The lead's screen: opening counts, planned openings and the handover. Side effects: replaces the screen. */
+function vCompany(){
+  if(!isLead()) return go('setup');
+  const c=C.company||{opened:0,closed:0,auto:[],handover:false}, at=openSince(c,companyNow());
+  const sw=(id,on,label)=>`<button type="button" class="switch" id="${id}" role="switch" aria-checked="${on}" aria-label="${label}"><i></i></button>`;
+  main.innerHTML=(at?`<div class="card"><h2 class="ok">${CT.leadOpenT}</h2><p class="sub">${CT.leadOpen(at)}</p><button type="button" id="cl" style="width:100%">${CT.close}</button><p class="sub">${CT.keeps}</p></div>`
+      :`<div class="card"><h2>${CT.leadClosedT}</h2><p class="sub">${CT.leadClosed}</p><button type="button" class="primary" id="op">${CT.open}</button></div>`)
+    +`<div class="card"><div class="rtop"><h2>${CT.auto}</h2>${sw('au',!!(plan||c.auto).length,CT.auto)}</div><div id="pl"></div></div>`
+    +`<div class="card"><div class="rtop"><h2>${CT.hand}</h2>${sw('ha',c.handover,CT.hand)}</div><p class="sub">${c.handover?CT.handOn:CT.handOff}</p></div>`;
+  if(at) $('#cl').onclick=e=>setCompany(e.currentTarget,{open:false}); else $('#op').onclick=e=>setCompany(e.currentTarget,{open:true});
+  $('#ha').onclick=e=>setCompany(e.currentTarget,{handover:!c.handover});
+  $('#au').onclick=e=>{
+    if(!(plan||c.auto).length){ plan=[{days:[],at:'08:00'}]; return vCompany(); }
+    if(c.auto.length) return setCompany(e.currentTarget,{auto:[]});
+    plan=null; vCompany();
+  };
+  drawPlan(plan||structuredClone(c.auto));
+}
+/**
+ * Draws the planned openings. Changes stay on this screen until they are saved.
+ * @param {{days: number[], at: string}[]} slots
+ * Side effects: replaces that part of the screen.
+ */
+function drawPlan(slots){
+  const box=$('#pl'); if(!slots.length){ box.innerHTML=`<p class="sub">${CT.autoOff}</p>`; return; }
+  box.innerHTML=slots.map((a,i)=>`<div class="slot" data-i="${i}"><label>${CT.days}</label><div class="chips week">${WEEK.map((d,n)=>`<button type="button" data-d="${n}" class="${a.days.includes(n)?'on':''}" aria-pressed="${a.days.includes(n)}">${d}</button>`).join('')}</div>
+      <label for="at-${i}">${CT.hour}</label><input type="time" id="at-${i}" value="${esc(a.at)}" style="width:130px">
+      <p class="sub says"></p>${slots.length>1?`<button type="button" class="lotdel">${CT.less}</button>`:''}</div>`).join('')
+    +`<button type="button" class="primary" id="ps">שמירה</button><button type="button" class="soft lotadd" id="pm" style="width:100%">${CT.more}</button>`;
+  const says=(el,a)=>{ $('.says',el).textContent=a.days.length&&a.at?CT.autoSays(a.days.map(d=>WEEK[d]).join(', '),a.at):''; };
+  $$('.slot',box).forEach(el=>{
+    const i=+el.dataset.i, a=slots[i]; says(el,a);
+    $('.week',el).onclick=e=>{ const b=e.target.closest('button'); if(!b) return; const d=+b.dataset.d;
+      a.days=a.days.includes(d)?a.days.filter(x=>x!==d):[...a.days,d].sort(); b.classList.toggle('on'); b.setAttribute('aria-pressed',a.days.includes(d)); plan=slots; says(el,a); };
+    $('input',el).onchange=e=>{ a.at=e.target.value; plan=slots; says(el,a); };
+    if($('.lotdel',el)) $('.lotdel',el).onclick=()=>{ slots.splice(i,1); plan=slots; drawPlan(slots); };
+  });
+  $('#pm').onclick=()=>{ slots.push({days:[],at:'08:00'}); plan=slots; drawPlan(slots); };
+  $('#ps').onclick=e=>{
+    const bad=slots.findIndex(a=>!a.days.length||!a.at), el=$$('.slot',box)[bad];
+    if(el) return slots[bad].days.length?errAt(e.currentTarget,CT.noHour,$('input',el)):errAt(e.currentTarget,CT.noDays,$('.week',el));
+    setCompany(e.currentTarget,{auto:slots});
+  };
+}
+
 /* ============ WHO ELSE COUNTED TODAY ============ */
 /* Only a notice: nothing here may stop or delay a count. Without reception the phone cannot know, and nothing is shown. */
 const CHECK='כדאי ליצור קשר ולוודא.';
@@ -1487,7 +1748,7 @@ const nameKey=r=>r.kit+'|'+r.no;
 /** @param {string} id - Kit key and number. @returns {boolean} True while an unfinished count of it changed recently. */
 const isCounting=id=>!!S.draft[id]&&Date.now()-S.draft[id].ts<COUNTING_MS;
 /** @returns {object[]} This phone's reports of today that arrived, oldest first. */
-const mineToday=()=>S.records.filter(r=>r.sent&&dayOf(r.ts)===dayOf(Date.now()));
+const mineToday=()=>S.records.filter(r=>r.sent&&!r.took&&dayOf(r.ts)===dayOf(Date.now()));
 
 /**
  * A random id for this phone, so that it is not told about its own count. It has its own storage key, or two
@@ -1654,7 +1915,7 @@ function showOthers(){
 function vOutbox(){
   takeStored();
   const pend=S.records.filter(r=>!r.sent); shownWaiting=pend.length; const done=S.records.filter(r=>r.sent).slice(-12).reverse();
-  const line=r=>`${r.ho?'קבלת ':''}${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
+  const line=r=>`${r.ho||r.took?'קבלת ':''}${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
   main.innerHTML=`<div class="card"><h2>שליחה</h2>${!SYNC()?'<div class="note">כתובת השליחה לא הוגדרה. הכל נשמר במכשיר.</div>':''}
     <p>${pend.length?pend.length+' דיווחים ממתינים':photosLeft?'כל הדיווחים נשלחו ✓':'הכל נשלח ✓'}</p>${photosLeft?`<p>${photosLeft} תמונות ממתינות</p>`:''}${Object.keys(S.draft).filter(i=>Date.now()-S.draft[i].ts<12*3600e3).map(i=>{const [k,no]=i.split('-');return `<div class="note">ספירה שהתחילה ולא נשמרה: ${esc(KITS[k]?.label||k)} ${no}. חזור/י ל"ספירה" ולחצ/י שליחה.</div>`;}).join('')}${pend.map(r=>`<div class="rec">⏳ ${line(r)}</div>`).join('')}
     <div style="margin-top:12px"><button type="button" class="primary" id="sn">שלח עכשיו</button></div><p class="sub" id="sres"></p></div>
@@ -1732,16 +1993,16 @@ async function sendBatch(list){
   catch(e){ batch=Math.max(1,Math.floor(list.length/4)); goLast(list.map(r=>r.id)); throw e; }
   batch=Math.min(MAX_BATCH,batch*2);
   const hands=new Set(j.hands||[]);
-  // A script from before handovers confirms the count but drops the signatures, so the phone keeps them until they are recorded.
-  const ok=new Set((j.received||[]).filter(i=>hands.has(i)||!list.find(r=>r.id===i)?.ho));
+  // A script from before handovers confirms the report but drops the signatures or the mark, so the phone keeps them until they are recorded.
+  const ok=new Set((j.received||[]).filter(i=>{ const r=list.find(x=>x.id===i); return hands.has(i)||!(r?.ho||r?.took); }));
   const missing=new Map((j.missing||[]).map(m=>[m.id,m.drugs]));
   S.records.forEach(r=>{ if(!ok.has(r.id)) return; r.sent=true; if(missing.has(r.id)) r.missing=missing.get(r.id); });
   save(); badge(); refreshOutbox(); return {ok:j.ok,error:j.error,sent:ok.size};
 }
-setInterval(()=>trySync().then(askOthers),60000);
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync().then(askOthers); refreshCfg(); refreshBags(); } });
+setInterval(()=>{ trySync().then(askOthers); if($('#shut')) refreshCompany(); },60000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); } });
 
-net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshBags();
+net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany();
 }
 </script>
 </body>

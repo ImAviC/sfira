@@ -7,6 +7,14 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 - The place "מחסן" is now called "מחסן פלוגתי".
 - For the closed exchange box, the app asks only whether it is there and closed, was given to another team, or was opened or damaged. Its contents are never counted.
 
+## Version 13
+
+- Counting starts only after the equipment lead opens it for the company, by hand or automatically on chosen days and hours. It stays open until the end of the day.
+- With no reception, a soldier who was told that counting is open can start.
+- The equipment lead's role needs a code, entered once. It opens a new tab, הפלוגה.
+- The equipment lead chooses whether bags are received with photos, a count and signatures. When that is off, whoever receives a bag only presses "קיבלתי תיק", and people sign on paper.
+- Whoever gave a bag sees who took it until the end of the day.
+
 ## Version 12
 
 - A report no longer waits behind a send that got stuck on weak reception. The app gives up after a minute and tries again.
