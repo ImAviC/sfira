@@ -92,7 +92,8 @@ test('standards, drugs and new kits are saved together with a reason', async ({ 
   await expect(phone.error()).toContainText('למלא סיבה');
   await phone.page.fill('#ew', 'תקן חדש');
   await phone.page.click('#es');
-  await expect(phone.page.locator('.note')).toContainText('סיכום סמים');
+  await expect(phone.page.locator('#mf')).toBeVisible();
+  await expect(phone.page.locator('main')).not.toContainText('סיכום סמים');
   expect(receiver.config.kits.medic.groups[0].rows).toEqual([{ drug: 'פריט א', pk: 12 }, { drug: 'פריט ד', pk: 1 }]);
   expect(Object.values(receiver.config.kits).at(-1)).toMatchObject({ name: 'ערכת דמה 6', n: 1 });
 });
@@ -216,4 +217,35 @@ test('each batch of a drug is shown and corrected on its own', async ({ phone, r
   await second.locator('.fw').fill('סיבת בדיקה');
   await second.locator('.fs').click();
   await expect.poll(() => receiver.admin.at(-1)).toMatchObject({ action: 'adminCorrect', count: 3, batch: 'T-2', seen: { count: '4', batch: 'T-2' } });
+});
+
+test('a company can have none of a kit, and kits with no drugs stay out of the count', async ({ phone, receiver }) => {
+  changeLists(receiver, c => { c.others = { truck: { label: 'ערכת דמה לרכב', n: 0 } }; });
+  await phone.start({ role: 'q', kits: {} });
+  await expect(phone.page.locator('.tbtn')).toHaveCount(5);
+  await signIn(phone);
+  await phone.page.click('#mk');
+  await phone.page.click('.ek[data-k="box"] summary');
+  await phone.page.fill('.ek[data-k="box"] .kn', '0');
+  await phone.page.fill('input.on', '4');
+  await phone.page.fill('#ew', 'בדיקה');
+  await phone.page.click('#es');
+  await expect(phone.page.locator('#mf')).toBeVisible();
+  expect(receiver.config.kits.box.n).toBe(0);
+  expect(receiver.config.others.truck.n).toBe(4);
+  await phone.page.click('#mf');
+  await expect(phone.page.locator('#fk option')).toHaveCount(4);
+  await phone.tab('count');
+  await expect(phone.page.locator('.tbtn')).toHaveCount(4);
+  await expect(phone.page.locator('main')).not.toContainText('ערכת דמה לרכב');
+});
+
+test('the admin is told when the summary tab could not be updated', async ({ phone, receiver }) => {
+  receiver.summaryFails = true;
+  await phone.start();
+  await signIn(phone);
+  await phone.page.click('#ml');
+  await phone.page.fill('#ew', 'בדיקה');
+  await phone.page.click('#es');
+  await expect(phone.page.locator('.note')).toContainText('"סיכום סמים" לא התעדכנה');
 });

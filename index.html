@@ -1166,7 +1166,7 @@ async function sendPhotos(){
 let qType=null, qSel=new Set();
 function vStore(){
   if(qType) return vStoreType();
-  const types=Object.entries(KITS);
+  const types=Object.entries(KITS).filter(([,K])=>K.n>0);
   main.innerHTML=`<div class="card"><h2>כל הערכות</h2><p class="sub">בחר/י סוג ערכה. בערכות עם כמה מספרים אפשר לסמן כמה יחד ולדווח "במחסן הפלוגתי, הכל בתקן" בלחיצה אחת.</p></div>`+
     types.map(([k,K])=>{ const seen=Array.from({length:K.n},(_,i)=>S.kitSeen[`${k}-${i+1}`]).filter(Boolean).length;
       return `<div class="card" style="padding:0"><button type="button" class="tbtn" data-k="${k}" style="width:100%;border:0;text-align:start;padding:14px;background:none">
@@ -1233,7 +1233,7 @@ function vStoreType(){
 /* ============ ADMIN ============ */
 /* The admin code is kept only in memory, so a lost phone does not carry it. Code.gs checks it on every action. */
 let admin=null, edit=null;
-const NOTE_SUMMARY='נשמר ✓ שים/י לב: בלשונית "סיכום סמים" התקנים והמיקומים מוקלדים ביד. צריך לעדכן אותם שם.';
+const NOTE_SUMMARY='נשמר ✓ שים/י לב: הלשונית "סיכום סמים" לא התעדכנה. צריך להריץ בסקריפט את setupActivation.';
 const CORE_KITS=['vest','aran','medic','tisp'];
 
 /** Show or hide the admin tab. */
@@ -1301,9 +1301,9 @@ const backBar='<div class="toolbar"><button type="button" id="bk">→ חזרה</
  * @param {string} [k] kit key
  * @param {number} [no] kit number
  */
-function vFix(k=Object.keys(KITS)[0],no=1){
+function vFix(k=Object.keys(KITS).find(x=>KITS[x].n>0),no=1){
   main.innerHTML=backBar+`<div class="card"><h2>תיקון ספירה</h2><div class="grid2">
-    <div><label for="fk">ערכה</label><select id="fk">${Object.entries(KITS).map(([x,K])=>`<option value="${esc(x)}" ${x===k?'selected':''}>${esc(K.label)}</option>`).join('')}</select></div>
+    <div><label for="fk">ערכה</label><select id="fk">${Object.entries(KITS).filter(([,K])=>K.n>0).map(([x,K])=>`<option value="${esc(x)}" ${x===k?'selected':''}>${esc(K.label)}</option>`).join('')}</select></div>
     <div><label for="fn">מספר</label><select id="fn"></select></div></div>
     <div style="margin-top:12px"><button type="button" class="primary" id="fl">הצגת הנתונים</button></div></div><div id="fr"></div>`;
   const nums=()=>{ $('#fn').innerHTML=Array.from({length:KITS[$('#fk').value].n},(_,i)=>`<option ${i+1===no?'selected':''}>${i+1}</option>`).join(''); $('#fr').innerHTML=''; };
@@ -1384,18 +1384,19 @@ function wireSave(){
 
 /** Edit kits and standards. Changes stay in memory until saved. */
 function vKits(){
-  const kits=edit.cfg.kits, num=(cls,v,at)=>`<input type="number" inputmode="numeric" min="1" class="${cls}" ${at} value="${v}">`;
+  const kits=edit.cfg.kits, num=(cls,v,at,min=1)=>`<input type="number" inputmode="numeric" min="${min}" class="${cls}" ${at} value="${v}">`;
   const drug=(k,gi,d,ri)=>`<div class="rtop line"><div class="name">${esc(d.drug)}</div>${num('pk',d.pk,`data-g="${gi}" data-r="${ri}" aria-label="תקן ${esc(d.drug)}"`)}<button type="button" class="dx" data-g="${gi}" data-r="${ri}" aria-label="הסרת ${esc(d.drug)}">✕</button></div>`;
   const group=(k,g,gi)=>`<h3>${esc(g.label||g.sub||'תרופות')}</h3>${g.sealed?`<div class="rtop line"><div class="name sub">כמה ${esc(g.unitName)} בכל ערכה (התקן למטה הוא ליחידה)</div>${num('un',g.units,`data-g="${gi}"`)}</div>`:''}
     ${g.rows.map((d,ri)=>drug(k,gi,d,ri)).join('')}<div class="rtop line"><input class="nd" data-g="${gi}" placeholder="תרופה חדשה"><button type="button" class="da" data-g="${gi}">הוספה</button></div>`;
   main.innerHTML=backBar+`<div class="card"><h2>ערכות ותקנים</h2><p class="sub">השינויים נשמרים רק בלחיצה על "שמירה לכולם" בתחתית המסך.</p></div>`+
     Object.entries(kits).map(([k,K])=>`<details class="card ek" data-k="${esc(k)}" ${edit.open===k?'open':''}><summary><b>${esc(K.label)}</b> <span class="sub">${esc(K.name)}</span></summary>
-      <div class="grid2"><div><label>שם קצר</label><input class="lb" value="${esc(K.label)}"></div><div><label>מספר ערכות</label>${num('kn',K.n,'')}</div></div>
+      <div class="grid2"><div><label>שם קצר</label><input class="lb" value="${esc(K.label)}"></div><div><label>מספר ערכות</label>${num('kn',K.n,'',0)}</div></div>
       ${K.groups.map((g,gi)=>group(k,g,gi)).join('')}${CORE_KITS.includes(k)?'':'<div style="margin-top:12px"><button type="button" class="kx" style="width:100%">הסרת הערכה</button></div>'}</details>`).join('')+
+    (edit.cfg.others?`<div class="card"><h3 style="margin-top:0">ערכות בלי סמים</h3><p class="sub">לא בספירת הסמים.</p>${Object.entries(edit.cfg.others).map(([k,o])=>`<div class="rtop line"><div class="name">${esc(o.label)}</div>${num('on',o.n,`data-k="${esc(k)}" aria-label="מספר ${esc(o.label)}"`,0)}</div>`).join('')}</div>`:'')+
     `<details class="card" id="nk"><summary><b>ערכה חדשה</b></summary><label>שם מלא, כמו בגיליון</label><input id="kname"><label>שם קצר</label><input id="klabel">
       <div class="grid2"><div><label>מק״ט</label><input id="kmkt" dir="ltr" inputmode="numeric"></div><div><label>תרופה ראשונה</label><input id="kdrug"></div></div>
       <div style="margin-top:12px"><button type="button" class="soft" id="ka" style="width:100%">הוספה לרשימה</button></div></details>`+saveBar();
-  wireSave(); $$('.ek').forEach(wireKitEdit);
+  wireSave(); $$('.ek').forEach(wireKitEdit); $$('input.on').forEach(e=>e.oninput=()=>{ edit.cfg.others[e.dataset.k].n=+e.value; });
   $('#ka').onclick=()=>{
     const v=i=>$('#'+i).value.trim(), miss=['kname','klabel','kdrug'].find(i=>!v(i)); clearErr(); if(miss) return errAt($('#ka'),'למלא את כל השדות',$('#'+miss));
     const key='k'+uid().replace(/[^a-z0-9]/g,'').slice(0,10);

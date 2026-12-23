@@ -17,6 +17,7 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 | Receiver | `sfira-backend/Code.js`, deployed as an Apps Script web app | Checks the code, hands out the kits, writes to the sheet |
 | Sheet tab `ספירות` | Google Sheet | The full log: one line per item and batch per report, never overwritten |
 | Sheet tab `סמים` | Google Sheet | The current state: one line per item per kit, or one for each of its batches, updated by each report |
+| Sheet tab `סיכום סמים` | Google Sheet | Totals by kit, drug and place, rebuilt by the receiver from the lists |
 | Sheet tabs `ערכות ותקנים`, `מיקומים` | Google Sheet | The kits, standards and places the phones use |
 | Sheet tab `העברות` | Google Sheet | One line per bag handed from one senior medic to another, with both signatures and a link to the photos |
 | Private folder in the owner's Google Drive | Google Drive | The photos of each handover |
@@ -55,9 +56,9 @@ The app looks up the kit keys `vest`, `aran`, `tisp` and `medic` by name, so the
 The admin is above every role and is not in the role list, because anyone can pick a role. "כניסת מנהל" at the bottom of settings asks for the admin code, and the receiver checks it on every admin action. The ניהול tab then appears, and the count tab shows every kit. Closing the app signs out. Admin actions need reception and a name in settings, and are never queued.
 
 - **תיקון ספירה**: shows what `סמים` holds for one numbered kit and corrects one line, which is one batch when a drug has several: count, place, batch and expiry. A reason is required. The status is worked out again by the receiver.
-- **ערכות ותקנים**: short name, number of kits, packs per kit, standards, adding and removing drugs, adding and removing kits. The four kits above cannot be removed. The full name and catalogue number of an existing kit cannot change, because they identify its lines in `סמים`.
+- **ערכות ותקנים**: short name, number of kits (0 when the company has none, and then the count does not show it), packs per kit, standards, adding and removing drugs, adding and removing kits. The four kits above cannot be removed. The full name and catalogue number of an existing kit cannot change, because they identify its lines in `סמים`. Kits with no drugs are listed apart, by number only. They are not in the drug count or in `סמים`.
 - **מיקומים**: adding and removing places. `מחסן פלוגתי` cannot be removed.
-- List edits are saved together with one reason. `סיכום סמים` has its standards and places typed in by hand, so the app reminds the admin to update it.
+- List edits are saved together with one reason. The receiver then rebuilds `סיכום סמים`. If that fails, the lists are still saved and the app says so.
 
 ### List updates
 
@@ -191,12 +192,12 @@ The app tries to send after each report, when it opens, when reception returns, 
 
 **Request**: `POST` to `SYNC_URL` as `text/plain`, which avoids a CORS preflight that Apps Script cannot answer.
 
-- Entry and list updates: `{code, action: "config"}` returns `{ok: true, config: {unit, locs, kits}, version}`. The version changes whenever the lists do. A reply without one is ignored for updates.
+- Entry and list updates: `{code, action: "config"}` returns `{ok: true, config: {unit, locs, kits, others}, version}`. `others` holds the kits with no drugs: `{key: {label, n}}`. A receiver from before version 14 does not send it. The version changes whenever the lists do. A reply without one is ignored for updates.
 - Admin: `{code, adminCode, action, by, ...}` returns `{ok, error?, ...}`.
   - `adminLogin` returns the same as `config`.
   - `adminRows` takes `kit`, `no` and returns `rows`: `{sub, drug, tak, count, batch, exp (MM/YYYY), loc, status, total?}`, one for each batch. `total` is there when the drug has several.
   - `adminCorrect` takes `id`, `kit`, `no`, `sub`, `drug`, `count`, `batch`, `exp` (`YYYY-MM`), `loc`, `reason` and `seen` (the values on the admin's screen), and returns `rows`.
-  - `adminConfig` takes `id`, `version`, `config`, `reason` and returns the new lists, and `summary: true` when `סיכום סמים` needs a hand update.
+  - `adminConfig` takes `id`, `version`, `config`, `reason` and returns the new lists, and `summary: true` when `סיכום סמים` could not be rebuilt.
 - Handover: `lastCounts` takes `kits: [{kit, no}]` and returns `kits: [{kit, no, rows: [{sub, drug, count}]}]`. `bags` takes `kits: [{kit, no, since}]`, `since` in milliseconds, and returns `moved: [{kit, no, to}]`. `photo` takes `id`, `ho` and `data` (JPEG data URL) and returns `{ok, received: [id], unknown?}`; `unknown` means its handover has not arrived. Photos are sent one by one, after the reports.
 - Who else counted: `{code, action: "today", phone, by, kits: [{kit, no, ago?}]}`, at most 100 kits. `ago` is the milliseconds since the last change in an open count, and is missing when the phone is not counting that kit. Returns `{ok, counted: [{id, kit, no, by, at, hand?}], counting: [{kit, no, by}]}`, without the asking phone in `counting`. `hand` marks a received bag.
 - Reports: `{code, records: [...]}`, at most 40, returns `{ok, received: [ids], hands: [ids], missing: [{id, drugs}], error?}`. `hands` are the reports whose handover is in `העברות`. `missing` names the items of a report that have no line in `סמים`. A receiver from before version 12 does not send it, and then nothing is said.
@@ -210,7 +211,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 - It logs each id once. An id it already has is returned as received and not written again, so a lost reply is safe to resend.
 - It finds the line in `סמים` by kit, number, sub-kit and item, ignoring differences in quote marks and spaces.
 - It updates place, name, count, batch, expiry, status and notes on that line. An item with no line is still logged, marked `לא נמצאה`, and named in the reply.
-- A drug with several batches gets a line in `סמים` for each, with the same kit, place and person. Only the first has the standard and the gap, which is the standard minus all batches. The others leave them empty, so the sums in `סיכום סמים` stay right with no change there. A shortage or a surplus is marked on the first line, and a past expiry on the batch it belongs to.
+- A drug with several batches gets a line in `סמים` for each, with the same kit, place and person. Only the first has the standard and the gap, which is the standard minus all batches. The others leave them empty, so the sums in `סיכום סמים` stay right. A shortage or a surplus is marked on the first line, and a past expiry on the batch it belongs to.
 - When the next count has fewer batches, the extra lines are removed, and text typed by hand in their notes moves to the first line. A batch keeps the line that already has its number and expiry, or else its number. Lines that have a standard of their own are never removed.
 - New lines are added so that they fall inside the fixed range of the formulas in `סיכום סמים`, also for the first and last lines of that range.
 - `ספירות` has a line for each batch, with the standard only on the first. A line that a later report of the same request removed is marked `הוסרה`.
@@ -242,6 +243,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 - It refuses a correction if the line changed since the admin loaded it. Repeating one that went through is harmless, but the same id with other values is refused.
 - A correction counts as the newest count of its line, so an older report arriving after it does not change `סמים`.
 - A list change updates standards in `סמים` and adds lines for new kits and drugs, placed inside the existing block so the formulas in `סיכום סמים` include them.
+- After every list change it rebuilds `סיכום סמים` from the lists, with formulas over `סמים`: for each kit and drug the standard and the count, and for each drug the standard and the count in each place and what was not counted yet. Text people typed in it is kept.
 - It refuses to remove a kit or drug while `סמים` still shows a quantity for it. A removed line stays, with standard 0.
 - The storage room was called `מחסן` before version 14. The receiver writes the new name also when an older phone sends the old one, and the app knows both, because a phone can still hold the old lists.
 - A removed place is still accepted in reports, so a phone that was offline is not blocked.

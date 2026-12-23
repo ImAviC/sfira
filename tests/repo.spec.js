@@ -32,6 +32,7 @@ test('no names, places or numbers from the private kit data are in the public re
     secret.add(kit.name).add(kit.mkt);
     for (const g of kit.groups) { secret.add(g.sub).add(g.kitDrug).add(g.closed); g.rows.forEach(r => secret.add(r.drug).add(r.drug.split(' ')[0])); }
   }
+  for (const kit of Object.values(config.others || {})) secret.add(kit.label);
   secret.delete(''); secret.delete(undefined);
   secret.delete('מחסן פלוגתי'); // the storage location is named in the app itself
   // Report only the file, so that a failure never prints the private value.

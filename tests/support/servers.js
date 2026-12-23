@@ -77,7 +77,7 @@ function adminReply(r, body) {
   if (body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד מנהל שגוי' };
   r.admin.push(body);
   if (body.action === 'adminLogin') return lists(r.config);
-  if (body.action === 'adminConfig') { r.config = body.config; return { ...lists(r.config), summary: true }; }
+  if (body.action === 'adminConfig') { r.config = body.config; return { ...lists(r.config), summary: r.summaryFails }; }
   if (body.action === 'adminCorrect') Object.assign(r.rows.find(x => x.drug === body.drug), { count: String(body.count), status: 'תקין' });
   return { ok: true, rows: r.rows };
 }
