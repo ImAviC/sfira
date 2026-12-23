@@ -63,9 +63,9 @@ label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 .okmsg{background:var(--okbg);color:#14532d;border-radius:8px;padding:10px;font-size:14px;margin:8px 0}
 .bad{color:var(--bad)} .ok{color:var(--ok)}
 .others:empty{display:none}
-#alerts{max-width:640px;margin:0 auto;padding:0 12px}
-#alerts .note{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 0}
-#alerts button{flex:none}
+.alerts{max-width:640px;margin:0 auto;padding:0 12px}
+.alerts .note{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 0}
+.alerts button{flex:none}
 .rec{font-size:14px;padding:8px 0;border-bottom:1px solid var(--line)}
 .grid2>*{min-width:0;max-width:100%}
 input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;width:100%;box-sizing:border-box}
@@ -97,7 +97,8 @@ summary{cursor:pointer;min-height:32px}
 </head>
 <body>
 <header><h1 id="hdr">ספירת ציוד</h1><span id="net" class="pill">מחובר</span></header>
-<div id="alerts"></div>
+<div id="codebar" class="alerts"></div>
+<div id="alerts" class="alerts"></div>
 <main id="main"></main>
 <nav class="tabs" id="tabs">
   <button type="button" data-v="count"><b>℞</b>ספירה</button>
@@ -225,14 +226,14 @@ let view='count';
 $$('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 /**
  * Opens a screen, or the first step still missing: the access code, then settings.
- * @param {'count'|'receive'|'outbox'|'setup'|'admin'} v
+ * @param {'count'|'receive'|'outbox'|'setup'|'admin'|'code'} v
  */
 function go(v){
-  if(!S.cfg) v='join'; else if((!S.role||!S.site||!S.name)&&v!=='admin') v='setup';
+  if(!S.cfg) v='join'; else if((!S.role||!S.site||!S.name)&&v!=='admin'&&v!=='code') v='setup';
   view=v;
-  $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===(v==='receive'?'count':v)));
+  $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===({receive:'count',code:'outbox'}[v]||v)));
   $('#hdr').textContent = S.cfg&&S.role? 'ספירה '+S.cfg.unit+' · '+ROLES[S.role].split(' ')[0] : 'ספירת ציוד';
-  ({join:vJoin, count:vCount, receive:vReceive, outbox:vOutbox, setup:vSetup, admin:vAdmin})[v]();
+  ({join:vJoin, count:vCount, receive:vReceive, outbox:vOutbox, setup:vSetup, admin:vAdmin, code:vCode})[v]();
   scrollTo(0,0);
 }
 
@@ -250,11 +251,44 @@ const BIG_MS=180e3;
  * Side effects: network.
  */
 async function post(o,ms=REPLY_MS){
-  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),ms);
+  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),ms), used=S.code; // a late reply says nothing about a code entered since
   try{
     const res=await fetch(SYNC(),{method:'POST',signal:ctl.signal,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({code:S.code,...o})});
-    return await res.json();
+    const j=await res.json(); if(!o.code&&used===S.code) noteCode(j.error===WRONG_CODE);
+    return j;
   }finally{ clearTimeout(timer); }
+}
+const WRONG_CODE='קוד כניסה שגוי'; // the receiver's words, see doPost in sfira-backend
+/**
+ * Shows or hides the note above every screen that the access code was changed, by what the receiver last said.
+ * @param {boolean} wrong - True when it refused this phone's code.
+ * Side effects: reads phone storage, because another open copy of the app may already have the new code.
+ */
+function noteCode(wrong){
+  const bar=$('#codebar');
+  if(!wrong){ bar.innerHTML=''; return; }
+  const stored=load().code; if(stored&&stored!==S.code){ S.code=stored; return; }
+  if(bar.firstChild) return;
+  bar.innerHTML='<div class="note" role="status"><span>קוד הכניסה הוחלף. הדיווחים שמורים בטלפון ויישלחו אחרי שמזינים את הקוד החדש.</span><button type="button">הזנת קוד</button></div>';
+  $('button',bar).onclick=()=>go('code');
+}
+/**
+ * Asks for a changed access code. Everything else on the phone stays.
+ * Side effects: network. The right code is saved on the phone, and waiting reports are sent.
+ */
+function vCode(){
+  main.innerHTML=`<div class="card"><h2>קוד כניסה חדש</h2><p class="sub">צריך קליטה. הדיווחים וההגדרות נשארים בטלפון. את הקוד מקבלים מהאחראי/ת.</p>
+    <label for="cd">קוד כניסה</label><input id="cd" dir="ltr" autocapitalize="characters" autocomplete="off">
+    <div style="margin-top:14px"><button type="button" class="primary" id="jn">כניסה</button></div><p class="sub bad" id="jr"></p></div>`;
+  $('#jn').onclick=async()=>{
+    const code=$('#cd').value.trim().toUpperCase(), say=$('#jr'); if(!code) return;
+    say.textContent='בודק…';
+    let j; try{ j=await post({code,action:'config'}); }catch(e){ say.textContent='אין חיבור לגיליון. בדוק/י קליטה ונסה/י שוב.'; return; }
+    if(!j.ok){ say.textContent=j.error||'הכניסה נכשלה'; return; }
+    S.code=code; noteCode(false); await save();
+    if(view==='code') go('outbox');
+    trySync().then(askOthers); refreshCfg(); refreshBags();
+  };
 }
 function vJoin(){
   main.innerHTML=`<div class="card"><h2>כניסה ראשונה</h2><p class="sub">צריך קליטה פעם אחת. אחר כך האפליקציה עובדת גם בלי קליטה.</p>

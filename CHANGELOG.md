@@ -7,6 +7,7 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 - A report no longer waits behind a send that got stuck on weak reception. The app gives up after a minute and tries again.
 - More than 40 waiting reports go out together, without pressing "שלח עכשיו" again.
 - The app opens within a few seconds also when its download stops halfway.
+- When the access code is changed, a yellow note asks for the new one. Settings and waiting reports stay on the phone.
 - The שליחה screen updates by itself when waiting reports go out.
 
 ## Version 11
