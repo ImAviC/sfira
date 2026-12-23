@@ -8,6 +8,7 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 - More than 40 waiting reports go out together, without pressing "שלח עכשיו" again.
 - The app opens within a few seconds also when its download stops halfway.
 - When the access code is changed, a yellow note asks for the new one. Settings and waiting reports stay on the phone.
+- When a drug has no line in the tab סמים, the app names it after the report arrives.
 - The שליחה screen updates by itself when waiting reports go out.
 
 ## Version 11

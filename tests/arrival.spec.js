@@ -78,3 +78,23 @@ test('the send screen updates by itself after an automatic send', async ({ phone
   await expect(phone.page.locator('main')).toContainText('הכל נשלח ✓');
   await expect(phone.page.locator('main')).toContainText('נשלחו לאחרונה');
 });
+
+test('an item with no line in the sheet is named after saving and in the list of sent reports', async ({ phone, receiver }) => {
+  await phone.start();
+  receiver.missing = ['פריט א'];
+  await phone.countAll();
+  await phone.send();
+  await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
+  await expect(phone.page.locator('main')).toContainText('פריט אחד לא נמצא בלשונית סמים, ולכן הכמות שלו לא התעדכנה שם: פריט א.');
+  await phone.reopen();
+  await phone.tab('outbox');
+  await expect(phone.page.locator('main')).toContainText('לא נמצא בלשונית סמים: פריט א');
+});
+
+test('nothing is said about missing items when all have a line', async ({ phone }) => {
+  await phone.start();
+  await phone.countAll();
+  await phone.send();
+  await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
+  await expect(phone.page.locator('main')).not.toContainText('לא נמצא');
+});

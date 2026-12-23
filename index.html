@@ -806,8 +806,17 @@ async function showSaved(out,ids){
     <p class="sub" id="sst">${navigator.onLine?'שולח לגיליון…':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.'}</p>
     <button type="button" class="primary" id="back">חזרה</button></div>`;
   $('#back').onclick=()=>go(S.role==='q'||admin?'count':'outbox'); scrollTo(0,0);
-  await trySync(); askOthers(); const st=$('#sst'); if(st) st.textContent=ids.every(i=>S.records.find(r=>r.id===i)?.sent)?'הגיע לגיליון ✓':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.';
+  await trySync(); askOthers(); const st=$('#sst'); if(st) {
+    const own=S.records.filter(r=>ids.includes(r.id)), drugs=[...new Set(own.flatMap(r=>r.missing||[]))];
+    st.textContent=own.length===ids.length&&own.every(r=>r.sent)?'הגיע לגיליון ✓':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.';
+    if(drugs.length) st.insertAdjacentHTML('afterend',`<div class="note">${esc(missingText(drugs))}</div>`);
+  }
 }
+/**
+ * @param {string[]} drugs - Items that have no line in סמים.
+ * @returns {string} What the person who reported them is told.
+ */
+const missingText=drugs=>`${drugs.length===1?'פריט אחד לא נמצא בלשונית סמים, ולכן הכמות שלו לא התעדכנה שם':`${drugs.length} פריטים לא נמצאו בלשונית סמים, ולכן הכמויות שלהם לא התעדכנו שם`}: ${drugs.join(', ')}. כדאי לעדכן את אחראי/ת הצר״פ.`;
 /**
  * Adds one report to memory. The caller saves it, and then calls allowSending(), because until then it is not sent.
  * @param {{kit: string, mkt: string, no: string|number, loc: string, rows: object[], ho?: object}} r - What was counted.
@@ -1574,7 +1583,7 @@ function vOutbox(){
   main.innerHTML=`<div class="card"><h2>שליחה</h2>${!SYNC()?'<div class="note">כתובת השליחה לא הוגדרה. הכל נשמר במכשיר.</div>':''}
     <p>${pend.length?pend.length+' דיווחים ממתינים':photosLeft?'כל הדיווחים נשלחו ✓':'הכל נשלח ✓'}</p>${photosLeft?`<p>${photosLeft} תמונות ממתינות</p>`:''}${Object.keys(S.draft).filter(i=>Date.now()-S.draft[i].ts<12*3600e3).map(i=>{const [k,no]=i.split('-');return `<div class="note">ספירה שהתחילה ולא נשמרה: ${esc(KITS[k]?.label||k)} ${no}. חזור/י ל"ספירה" ולחצ/י שליחה.</div>`;}).join('')}${pend.map(r=>`<div class="rec">⏳ ${line(r)}</div>`).join('')}
     <div style="margin-top:12px"><button type="button" class="primary" id="sn">שלח עכשיו</button></div><p class="sub" id="sres"></p></div>
-    ${done.length?`<div class="card"><h2>נשלחו לאחרונה</h2>${done.map(r=>`<div class="rec">✓ ${line(r)}</div>`).join('')}</div>`:''}`;
+    ${done.length?`<div class="card"><h2>נשלחו לאחרונה</h2>${done.map(r=>`<div class="rec">✓ ${line(r)}${r.missing?`<div class="bad">לא נמצא בלשונית סמים: ${esc(r.missing.join(', '))}</div>`:''}</div>`).join('')}</div>`:''}`;
   $('#sn').onclick=async()=>{
     const res=$('#sres'); pressed=true; res.textContent='שולח…';
     const m=await trySync(); res.textContent=m;
@@ -1644,7 +1653,8 @@ async function sendBatch(list){
   const hands=new Set(j.hands||[]);
   // A script from before handovers confirms the count but drops the signatures, so the phone keeps them until they are recorded.
   const ok=new Set((j.received||[]).filter(i=>hands.has(i)||!list.find(r=>r.id===i)?.ho));
-  S.records.forEach(r=>{ if(ok.has(r.id)) r.sent=true; });
+  const missing=new Map((j.missing||[]).map(m=>[m.id,m.drugs]));
+  S.records.forEach(r=>{ if(!ok.has(r.id)) return; r.sent=true; if(missing.has(r.id)) r.missing=missing.get(r.id); });
   save(); badge(); refreshOutbox(); return {ok:j.ok,error:j.error,sent:ok.size};
 }
 setInterval(()=>trySync().then(askOthers),60000);
