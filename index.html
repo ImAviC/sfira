@@ -510,10 +510,35 @@ async function submitKits(kits){
   if(!kits.length) return go('setup');
   for(const [k,no] of kits){ const r=readKit(k,no); if(r.err) return errAt(btn,r.err,r.el); out.push(r); }
   busy=true; btn.disabled=true; btn.textContent='שומר…';
+  const kept=keepCounts(out);
+  const ok=await save(); busy=false;
+  if(!ok){ kept.undo(); return notSaved(btn); }
+  await showSaved(out,kept.ids);
+}
+/**
+ * Turns counts into waiting reports, in memory only. The caller saves them.
+ * @param {object[]} out - Results of readKit().
+ * @returns {{ids: string[], undo: Function}} The reports' ids, and a way to take everything back when saving fails.
+ * Side effects: changes S.records, S.draft and what is remembered from the last count.
+ */
+function keepCounts(out){
   const drafts={...S.draft};
   const ids=out.map(r=>{ r.rows.forEach(x=>{ if(!x.seal) S.last[lkey(r.k,r.no,x.sub,x.drug)]={batch:x.batch,exp:x.exp}; }); S.kitSeen[`${r.k}-${r.no}`]={loc:r.loc,ts:Date.now()}; delete S.draft[`${r.k}-${r.no}`]; return addRecord(r); });
-  const ok=await save(); busy=false;
-  if(!ok){ dropRecords(ids); S.draft=drafts; btn.disabled=false; btn.textContent='נסה/י שוב'; return errAt(btn,'הטלפון לא הצליח לשמור. אל תסגור/י את המסך ונסה/י שוב.'); }
+  return {ids, undo:()=>{ dropRecords(ids); S.draft=drafts; }};
+}
+/**
+ * Shows that the phone could not save, and lets the user try again.
+ * @param {HTMLButtonElement} btn
+ */
+function notSaved(btn){ btn.disabled=false; btn.textContent='נסה/י שוב'; errAt(btn,'הטלפון לא הצליח לשמור. אל תסגור/י את המסך ונסה/י שוב.'); }
+/**
+ * The screen after a confirmed save. It lists what is unusual, then tries to send.
+ * @param {object[]} out - Results of readKit().
+ * @param {string[]} ids - Their reports.
+ * @returns {Promise<void>}
+ * Side effects: may send to the sheet.
+ */
+async function showSaved(out,ids){
   const issues=out.flatMap(r=>r.rows.filter(x=>x.status!=='תקין').map(x=>`${KITS[r.k].label} ${r.no} · ${x.drug}: ${x.status}${x.reason?' ('+x.reason+')':''}`));
   main.innerHTML=`<div class="card"><h2>נשמר ✓</h2>${issues.length?`<p class="bad">${issues.length} חריגים:</p>${issues.map(i=>`<div class="rec">${esc(i)}</div>`).join('')}`:'<p class="ok">הכל תקין.</p>'}
     <p class="sub" id="sst">${navigator.onLine?'שולח לגיליון…':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.'}</p>
