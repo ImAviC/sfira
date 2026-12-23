@@ -42,11 +42,11 @@ class Phone {
   async join() { await this.enterCode(); await expect(this.page.locator('#sv')).toBeVisible(); }
   /**
    * Fills in settings and saves them on the phone.
-   * @param {{role?: string, kits?: object, site?: string, name?: string}} [options] - `kits` maps a select id to a kit number.
+   * @param {{role?: string, kits?: object, site?: string, name?: string}} [options] - `kits` maps a select id to a kit number. A null role keeps the chosen one.
    */
   async setup({ role = 'medic', kits = { mm: '2' }, site = 'אתר א', name = 'בודק' } = {}) {
     await this.page.fill('#nm', name);
-    await this.page.click(`#rl button[data-r="${role}"]`);
+    if (role) await this.page.click(`#rl button[data-r="${role}"]`);
     await this.page.click(`#st button[data-s="${site}"]`);
     for (const [id, no] of Object.entries(kits)) await this.page.selectOption(`#${id}`, no);
     await this.page.click('#sv');

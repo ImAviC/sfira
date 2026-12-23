@@ -33,7 +33,9 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Sending stays `text/plain`. Another content type triggers a preflight that Apps Script cannot answer.
 - Admin powers are enforced by the receiver, never only hidden in the app. The admin code is never stored on the phone or written in either repository.
 - The receiver decides which count is newest, by the time it was made. Never let arrival order decide.
+- The same-day notices never block or delay a count or a report, and a failed request for them stays silent.
 - Every typed quantity goes through `isCount()` before it is saved.
+- Handover photos live only in IndexedDB and are stored before their report. A signature must belong to the numbers shown with it, so any way back to the numbers clears it.
 - Never switch to new kit lists during an open count: see "List updates" in the spec.
 - If the request or reply changes, update the stand-in in `tests/support/servers.js` and section 7 of the spec.
 

@@ -78,10 +78,44 @@ function adminReply(r, body) {
 }
 
 /**
+ * Answers the requests around a handover as Code.js does.
+ * @param {object} r - The stand-in receiver.
+ * @param {object} body - The request.
+ * @returns {object} The reply.
+ * Side effects: keeps a photo in `r.photos`, once, and only after its handover arrived.
+ */
+function handoverReply(r, body) {
+  if (body.action === 'bags') return { ok: true, moved: r.moved.filter(m => body.kits.some(k => k.kit === m.kit && k.no === m.no && m.ts > k.since)) };
+  if (body.action === 'lastCounts') return { ok: true, kits: body.kits.map(k => ({ ...k, rows: r.last })) };
+  if (!r.log.some(x => x.ho?.id === body.ho)) return { ok: false, unknown: true, received: [] };
+  if (!r.photos.some(p => p.id === body.id)) r.photos.push(body);
+  return { ok: true, received: [body.id] };
+}
+
+/**
+ * Answers who else counted, as Code.js does: today's reports of the kits asked about, and `r.counting`.
+ * @param {object} r - The stand-in receiver.
+ * @param {object} body - The request.
+ * @returns {object} The reply.
+ * Side effects: adds the request to `r.asks`.
+ */
+function todayReply(r, body) {
+  r.asks.push(body);
+  if (r.old) return { ok: true, received: [] };
+  const asked = x => body.kits.some(k => k.kit === x.kit && String(k.no) === String(x.no));
+  const counted = r.log.filter(x => asked(x) && new Date(x.ts).toDateString() === new Date().toDateString());
+  return { ok: true, counted: counted.map(({ id, kit, no, by, ts, ho }) => ({ id, kit, no, by, at: ts, ...(ho && { hand: true }) })), counting: r.counting.filter(asked) };
+}
+
+/**
  * Stand-in for doPost in sfira-backend (contract: docs/SPEC.md, "Sending"). It checks the code,
  * returns the kits, logs each report id once and answers with the ids it received.
  * mode: 'ok' | 'down' (drops the connection) | 'loseReply' (logs, then drops the connection)
  *     | 'reject' (answers ok:false) | 'partial' (takes only the first report) | 'hold' (waits for release())
+ * `last` is what the sheet holds for a received bag, `moved` the bags received by others, and `photos` those that arrived.
+ * Set `beforeHandovers` to answer like a script that does not know handovers.
+ * `counting` is who the receiver says is counting now, `asks` keeps the requests about others, and `old` answers them
+ * as a script from before version 9 does.
  * `rows` is what the sheet holds for a kit, and `admin` keeps the admin requests that had the right admin code.
  * @returns {Promise<object>} The server plus `mode`, `config`, `log` (reports kept), `posts` (ids in each request)
  *   and `release`.
@@ -97,16 +131,18 @@ async function startReceiver() {
       if (r.mode === 'down') return req.socket.destroy();
       if (body.code !== CODE) return reply({ ok: false, error: 'קוד כניסה שגוי', received: [] });
       if (body.action === 'config') return reply(lists(r.config));
+      if (body.action === 'today') return reply(todayReply(r, body));
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
+      if (body.action) return reply(handoverReply(r, body));
       r.posts.push(body.records.map(x => x.id));
       if (r.mode === 'reject') return reply({ ok: false, error: 'שגיאת בדיקה', received: [] });
       if (r.mode === 'hold') await new Promise(go => { r.release = go; });
       const received = keepOnce(r.log, r.mode === 'partial' ? body.records.slice(0, 1) : body.records);
       if (r.mode === 'loseReply') return req.socket.destroy();
-      reply({ ok: true, received });
+      reply({ ok: true, received, ...(!r.beforeHandovers && { hands: received }) });
     });
   });
-  return Object.assign(r, { mode: 'ok', config: structuredClone(config), log: [], posts: [], admin: [],
+  return Object.assign(r, { mode: 'ok', config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], photos: [], asks: [], counting: [], old: false,
     rows: [{ sub: '', drug: 'פריט א', tak: 9, count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א', status: 'חסר' }], release: () => {} });
 }
 
