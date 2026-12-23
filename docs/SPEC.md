@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 8, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 9, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -27,6 +27,8 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 - The admin code is separate, created by `setupAdmin()`, stored only in the script's properties and printed only to its run log. The app keeps it in memory, never on the phone. `resetAdminCode()` replaces it.
 - The address in `config.js` is public by necessity. Without the code the receiver returns nothing and stores nothing.
 - Each report carries the name typed in settings. Personal numbers are never asked for.
+- The same-day notices show that name to other users of the app. Anyone with the access code can ask who counted a kit today.
+- Each phone has a random id, stored under its own key `sfira.phone`, so that it is not told about its own count. It says nothing about the person.
 
 ## 3. First entry and settings
 
@@ -89,6 +91,26 @@ With reception, the app checks for newer lists when it opens, when it comes back
 
 **Unfinished counts** are kept on every change and restored for 12 hours, with an option to start again.
 
+### Someone else counted the same kit today
+
+A notice only. It never blocks a count, and every count is still kept as in section 7.
+
+| Who sees it | When | Where |
+|---|---|---|
+| The person counting | Someone else already counted this kit today | On the kit's card, or under the marked numbers in storage mode |
+| The person counting | Someone else is counting it now | The same place |
+| A person who already reported the kit | Someone else's count of it from today is found, made before or after theirs | Above every screen, until "הבנתי" is pressed |
+
+- "Today" is the day in Israel by the time of the count, not of its arrival. An admin correction is not a count.
+- "Counting now" starts with the first change in a kit's card. It ends when the count is reported or started over, or after 30 minutes with no change. Marking kits in storage mode does not start it.
+- A notice that was on the card when the kit was reported does not come back above the screen. This is kept on the phone under its own key, `sfira.told`.
+- The app asks when a kit is opened or marked, at the first change, after a report is sent, when it opens or returns to the screen, when reception returns, and every 60 seconds while open.
+- **With no reception nothing can be known**, and others cannot see an unsent count. Once the report is sent and the app is open, both people get the notice, if it is still the same day.
+- "Now" is shown only when the last answer is under 3 minutes old, and not for a name that is already shown as having counted.
+- When the page is scrolled, the notice also appears at the top for 6 seconds.
+- Nothing appears while the app is closed. There are no push notifications.
+- With a receiver from before version 9 there are no notices, and everything else works. The app then asks only once each time it is opened, because such a receiver makes reports wait while it answers.
+
 ## 5. Storage mode
 
 - A kit type with a single kit opens the detailed count directly.
@@ -122,6 +144,7 @@ The app tries to send after each report, when it opens, when reception returns, 
   - `adminRows` takes `kit`, `no` and returns `rows`: `{sub, drug, tak, count, batch, exp (MM/YYYY), loc, status}`.
   - `adminCorrect` takes `id`, `kit`, `no`, `sub`, `drug`, `count`, `batch`, `exp` (`YYYY-MM`), `loc`, `reason` and `seen` (the values on the admin's screen), and returns `rows`.
   - `adminConfig` takes `id`, `version`, `config`, `reason` and returns the new lists, and `summary: true` when `סיכום סמים` needs a hand update.
+- Who else counted: `{code, action: "today", phone, by, kits: [{kit, no, ago?}]}`, at most 100 kits. `ago` is the milliseconds since the last change in an open count, and is missing when the phone is not counting that kit. Returns `{ok, counted: [{id, kit, no, by, at}], counting: [{kit, no, by}]}`, without the asking phone in `counting`.
 - Reports: `{code, records: [...]}`, at most 40, returns `{ok, received: [ids], error?}`.
 
 **Report**: `id`, `ts` (ISO time of the count), `by`, `role`, `kit`, `mkt`, `no`, `loc`, `rows`.
@@ -139,6 +162,11 @@ The app tries to send after each report, when it opens, when reception returns, 
 - A report without a name, possible only from an older version, writes "לא צוין שם".
 - If the sheet refuses a cell, for example a place missing from its dropdown, only that cell stays as it was. It is named in the note and in `סוג`, and all the reports are confirmed. If the sheet accepts nothing, nothing is confirmed and the phone tries again.
 - A quantity that is not a whole number from 0 up, possible only from an older version, is logged and marked, and does not change `סמים`.
+
+**What the receiver does when asked who else counted**
+- It reads today's reports from `ספירות`. It writes nothing to the sheet.
+- Who is counting now is kept only in the script's cache, for 30 minutes.
+- It answers without waiting for reports being written. It takes the lock, for a moment, only to note a count that started, continued or ended. If it cannot get it within 5 seconds, it answers anyway and notes the count at the phone's next request.
 
 **What the receiver does with admin actions**
 - A correction adds a line to `ספירות`, marked `תיקון מנהל`, with the old values in `לפני התיקון`. The original line is never changed. It then updates `סמים`, leaving the name of the person responsible.
@@ -176,12 +204,13 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 6. **Kit changes reach a phone only when the app is opened with reception.** Until then it counts against the old standards. The log shows which standard was used.
 7. **An item with no line in `סמים` is confirmed as arrived.** Only the log shows it.
 8. **The שליחה screen does not refresh after an automatic send.** The number on the tab does.
-9. **Two open copies still do not share settings, unfinished counts, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one can disappear, or one already reported can be offered again. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
-10. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
+9. **Two open copies still do not share settings, unfinished counts, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one can disappear, or one already reported can be offered again. A kit being counted in one can also stop showing to others as "counting now" for up to a minute. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
+10. **The same person can look like someone else.** An iPhone's Safari and the installed app do not share storage, so someone who counts in both sees a notice with their own name. The same happens after the app is deleted and installed again.
+11. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 8. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 9. Each needs its own agreed spec before work starts.
 
 - **Daily check**: short and visual, covering kits present and sealed, devices charged, oxygen, and the ambulance.
 - **Weekly check**: thorough, item by item against the standard, with device tests and a list of what is missing.
@@ -190,7 +219,7 @@ Requested or proposed for the system, and absent from version 8. Each needs its 
 
 An early prototype had versions of the first three. It is not in this repository.
 
-**Open question**: early on, role codes were proposed instead of names. Version 8 sends the typed name.
+**Open question**: early on, role codes were proposed instead of names. Version 9 sends the typed name.
 
 ## 11. Checking a change
 
@@ -209,3 +238,4 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 9. Open the app twice on the same phone, both on the new version. On Android use the icon and a Chrome tab. On iPhone use two Safari tabs, because the installed app and Safari do not share storage. In airplane mode, save a report in the second copy and close it, then save one in the first. Close the first and open it again. Expect 2 reports waiting under שליחה, and both in the sheet once reception returns.
 10. In airplane mode, count a kit on one phone. Then count the same kit with other numbers on a second phone with reception. Turn reception back on for the first phone and open the app. Expect both counts in `ספירות`, the first marked in `סוג`, and the second one's numbers in `סמים`.
 11. As the equipment lead, open a kit with several packs, mark one pack as not intact, and enter what is left in it. Expect the total in `סמים` to include it.
+12. With reception on two phones with different names, change one field of the same kit on the first. Open the kit on the second and expect "סופר/ת את הערכה הזאת עכשיו". Report it from the first, and within a minute expect "כבר ספר/ה" on the second. Report it from the second too, and within a minute expect "אחריך" at the top of the first.

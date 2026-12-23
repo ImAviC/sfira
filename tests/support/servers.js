@@ -78,10 +78,27 @@ function adminReply(r, body) {
 }
 
 /**
+ * Answers who else counted, as Code.js does: today's reports of the kits asked about, and `r.counting`.
+ * @param {object} r - The stand-in receiver.
+ * @param {object} body - The request.
+ * @returns {object} The reply.
+ * Side effects: adds the request to `r.asks`.
+ */
+function todayReply(r, body) {
+  r.asks.push(body);
+  if (r.old) return { ok: true, received: [] };
+  const asked = x => body.kits.some(k => k.kit === x.kit && String(k.no) === String(x.no));
+  const counted = r.log.filter(x => asked(x) && new Date(x.ts).toDateString() === new Date().toDateString());
+  return { ok: true, counted: counted.map(({ id, kit, no, by, ts }) => ({ id, kit, no, by, at: ts })), counting: r.counting.filter(asked) };
+}
+
+/**
  * Stand-in for doPost in sfira-backend (contract: docs/SPEC.md, "Sending"). It checks the code,
  * returns the kits, logs each report id once and answers with the ids it received.
  * mode: 'ok' | 'down' (drops the connection) | 'loseReply' (logs, then drops the connection)
  *     | 'reject' (answers ok:false) | 'partial' (takes only the first report) | 'hold' (waits for release())
+ * `counting` is who the receiver says is counting now, `asks` keeps the requests about others, and `old` answers them
+ * as a script from before version 9 does.
  * `rows` is what the sheet holds for a kit, and `admin` keeps the admin requests that had the right admin code.
  * @returns {Promise<object>} The server plus `mode`, `config`, `log` (reports kept), `posts` (ids in each request)
  *   and `release`.
@@ -97,6 +114,7 @@ async function startReceiver() {
       if (r.mode === 'down') return req.socket.destroy();
       if (body.code !== CODE) return reply({ ok: false, error: 'קוד כניסה שגוי', received: [] });
       if (body.action === 'config') return reply(lists(r.config));
+      if (body.action === 'today') return reply(todayReply(r, body));
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
       r.posts.push(body.records.map(x => x.id));
       if (r.mode === 'reject') return reply({ ok: false, error: 'שגיאת בדיקה', received: [] });
@@ -106,7 +124,7 @@ async function startReceiver() {
       reply({ ok: true, received });
     });
   });
-  return Object.assign(r, { mode: 'ok', config: structuredClone(config), log: [], posts: [], admin: [],
+  return Object.assign(r, { mode: 'ok', config: structuredClone(config), log: [], posts: [], admin: [], asks: [], counting: [], old: false,
     rows: [{ sub: '', drug: 'פריט א', tak: 9, count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א', status: 'חסר' }], release: () => {} });
 }
 

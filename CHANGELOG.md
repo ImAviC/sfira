@@ -2,6 +2,12 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 9
+
+- When someone else already counted a kit today, or is counting it now, its card shows their name. The count can go on.
+- Whoever already reported a kit sees a notice when someone else counted it the same day. "הבנתי" closes it.
+- These notices need reception and an open app.
+
 ## Version 8
 
 - A name is required in settings.
