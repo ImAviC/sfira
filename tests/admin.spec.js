@@ -138,7 +138,7 @@ test('a kit last reported at a removed place opens at the main place, not the fi
   await phone.page.selectOption('.loc', 'אתר א');
   await phone.send();
   await expect(phone.page.locator('#sst')).toContainText('הגיע לגיליון');
-  changeLists(receiver, c => { c.locs = ['אתר ג', 'אתר ב', 'מחסן']; });
+  changeLists(receiver, c => { c.locs = ['אתר ג', 'אתר ב', 'מחסן פלוגתי']; });
   await phone.reopen();
   await expect(phone.page.locator('.loc option')).toHaveCount(3);
   await expect(phone.page.locator('.loc option').first()).toHaveText('אתר ג');
@@ -183,7 +183,7 @@ test('new lists wait until an open count is sent, and leave the saved screen up'
 
 test('a phone whose place was removed is asked to choose again', async ({ phone, receiver }) => {
   await phone.start();
-  changeLists(receiver, c => { c.locs = ['אתר ב', 'מחסן']; });
+  changeLists(receiver, c => { c.locs = ['אתר ב', 'מחסן פלוגתי']; });
   await phone.reopen();
   await expect(phone.page.locator('#st button')).toHaveText(['אתר ב']);
   await phone.page.click('#sv');

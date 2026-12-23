@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 12, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 14, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -56,7 +56,7 @@ The admin is above every role and is not in the role list, because anyone can pi
 
 - **תיקון ספירה**: shows what `סמים` holds for one numbered kit and corrects one line, which is one batch when a drug has several: count, place, batch and expiry. A reason is required. The status is worked out again by the receiver.
 - **ערכות ותקנים**: short name, number of kits, packs per kit, standards, adding and removing drugs, adding and removing kits. The four kits above cannot be removed. The full name and catalogue number of an existing kit cannot change, because they identify its lines in `סמים`.
-- **מיקומים**: adding and removing places. `מחסן` cannot be removed.
+- **מיקומים**: adding and removing places. `מחסן פלוגתי` cannot be removed.
 - List edits are saved together with one reason. `סיכום סמים` has its standards and places typed in by hand, so the app reminds the admin to update it.
 
 ### List updates
@@ -149,7 +149,7 @@ A notice only. It never blocks a count, and every count is still kept as in sect
 
 - A kit type with a single kit opens the detailed count directly.
 - For other types, the equipment lead marks any number of kits and reports them together as "all at standard, sealed kits intact".
-- An expiry is required and applies to every marked kit. A past or near one needs a reason, as in section 4. The place starts as `מחסן`. A seal or batch number is optional.
+- An expiry is required and applies to every marked kit. A past or near one needs a reason, as in section 4. The place starts as `מחסן פלוגתי`. A seal or batch number is optional.
 - All batches of a drug are replaced by the one typed here. A kit with several is counted in the detailed count.
 - Each marked kit becomes its own report, with "דיווח מרוכז" in the reason.
 - Exceptions are entered through the detailed count of a single kit.
@@ -231,6 +231,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 - A correction counts as the newest count of its line, so an older report arriving after it does not change `סמים`.
 - A list change updates standards in `סמים` and adds lines for new kits and drugs, placed inside the existing block so the formulas in `סיכום סמים` include them.
 - It refuses to remove a kit or drug while `סמים` still shows a quantity for it. A removed line stays, with standard 0.
+- The storage room was called `מחסן` before version 14. The receiver writes the new name also when an older phone sends the old one, and the app knows both, because a phone can still hold the old lists.
 - A removed place is still accepted in reports, so a phone that was offline is not blocked.
 
 **What the user sees**: "הגיע לגיליון ✓" only after the receiver confirms. Otherwise the report is shown as waiting on the phone, and the tab shows how many are waiting. The שליחה screen updates by itself after every send. An item with no line in `סמים` is named under the confirmation after a count, and beside the report under "נשלחו לאחרונה".
@@ -261,7 +262,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 12. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 14. Each needs its own agreed spec before work starts.
 
 - **Daily check**: short and visual, covering kits present and sealed, devices charged, oxygen, and the ambulance.
 - **Weekly check**: thorough, item by item against the standard, with device tests and a list of what is missing.
@@ -270,7 +271,7 @@ Requested or proposed for the system, and absent from version 12. Each needs its
 
 An early prototype had versions of the first three. It is not in this repository.
 
-**Open question**: early on, role codes were proposed instead of names. Version 12 sends the typed name.
+**Open question**: early on, role codes were proposed instead of names. Version 14 sends the typed name.
 
 ## 11. Checking a change
 

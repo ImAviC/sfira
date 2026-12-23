@@ -110,8 +110,16 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='12';
+const VER='14';
 let KITS={}, LOCS=[];
+/* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
+const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
+/** @param {string} l - A place. @returns {boolean} True for the storage room, by either name. */
+const isStore=l=>l===STORE||l===OLD_STORE;
+/** @returns {string|undefined} The storage room, as the current lists call it. */
+const storeRoom=()=>LOCS.find(isStore);
+/** @param {string} [l] - A place remembered from an earlier count. @returns {string|undefined} Its name in the current lists. */
+const placeNow=l=>isStore(l)?storeRoom():l;
 const ROLES = {mtb:'מטפל/ת בכיר/ה (אמבולנס)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
 const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
 
@@ -323,7 +331,7 @@ function vSetup(){
   main.innerHTML=`<div class="card"><h2>הגדרות</h2>${S.role&&S.site&&!S.name?'<div class="note">חסר שם. צריך למלא אותו לפני הספירה הבאה.</div>':''}
     <label>שם (יופיע בעמודת האחראי בגיליון)</label><input id="nm" value="${esc(S.name)}" autocomplete="name">
     <label>תפקיד</label><div class="seg" id="rl">${Object.entries(ROLES).map(([k,l])=>`<button type="button" data-r="${k}" class="${S.role===k?'on':''}">${l}</button>`).join('')}</div>
-    <label>מיקום עיקרי</label><div class="seg" id="st">${LOCS.filter(l=>l!=='מחסן').map(l=>`<button type="button" data-s="${l}" class="${S.site===l?'on':''}">${l}</button>`).join('')}</div>
+    <label>מיקום עיקרי</label><div class="seg" id="st">${LOCS.filter(l=>!isStore(l)).map(l=>`<button type="button" data-s="${l}" class="${S.site===l?'on':''}">${l}</button>`).join('')}</div>
     <div id="mineBox"></div>
     <div style="margin-top:14px"><button type="button" class="primary" id="sv">שמירה</button></div></div>
     <div class="card"><h3 style="margin-top:0">התקנה על הטלפון</h3>
@@ -338,7 +346,7 @@ function vSetup(){
       <div><label>ארגז שחלוף/תספוקת מס׳ (אם באמבולנס)</label>${sel('mt',KITS.tisp.n,m.tisp)}</div></div>
       <label class="chk"><input type="checkbox" id="off" ${S.role==='mtb'&&!m.vest&&!m.aran?'checked':''}>לא בכוננות כרגע, אין עליי תיק</label>`
       : r==='medic'? `<h3>הערכה שעליי</h3><label>ערכת חובש מס׳</label>${sel('mm',KITS.medic.n,m.medic)}`
-      : r==='q'? `<p class="sub">במסך הספירה תראה/י את כל הערכות, כולל מצב מחסן לסימון מהיר.</p>` : '';
+      : r==='q'? `<p class="sub">במסך הספירה תראה/י את כל הערכות, כולל מצב מחסן פלוגתי לסימון מהיר.</p>` : '';
     const off=$('#off'); if(!off) return;
     const lock=()=>['#mv','#ma','#mt'].forEach(i=>{ $(i).disabled=off.checked; if(off.checked) $(i).value=''; });
     off.onchange=lock; lock();
@@ -389,7 +397,7 @@ const ownKits=()=>S.role!=='q'&&!admin;
  */
 function placeFor(id,opts){
   const seen=S.kitSeen[id], stale=ownKits()&&seen?.ts<S.siteAt;
-  return [opts.pick, stale?'':seen?.loc, opts.loc, S.site].find(l=>LOCS.includes(l));
+  return [opts.pick, stale?'':placeNow(seen?.loc), opts.loc, S.site].find(l=>LOCS.includes(l));
 }
 /**
  * The card for counting one kit.
@@ -1100,7 +1108,7 @@ let qType=null, qSel=new Set();
 function vStore(){
   if(qType) return vStoreType();
   const types=Object.entries(KITS);
-  main.innerHTML=`<div class="card"><h2>כל הערכות</h2><p class="sub">בחר/י סוג ערכה. בערכות עם כמה מספרים אפשר לסמן כמה יחד ולדווח "במחסן, הכל בתקן" בלחיצה אחת.</p></div>`+
+  main.innerHTML=`<div class="card"><h2>כל הערכות</h2><p class="sub">בחר/י סוג ערכה. בערכות עם כמה מספרים אפשר לסמן כמה יחד ולדווח "במחסן הפלוגתי, הכל בתקן" בלחיצה אחת.</p></div>`+
     types.map(([k,K])=>{ const seen=Array.from({length:K.n},(_,i)=>S.kitSeen[`${k}-${i+1}`]).filter(Boolean).length;
       return `<div class="card" style="padding:0"><button type="button" class="tbtn" data-k="${k}" style="width:100%;border:0;text-align:start;padding:14px;background:none">
         <b>${esc(K.label)}</b> <span class="sub">(${K.n>1?K.n+' ערכות':'ערכה פלוגתית'})</span><div class="sub">דווחו מהמכשיר הזה: ${seen}/${K.n}</div></button></div>`;}).join('');
@@ -1121,15 +1129,15 @@ function flagShared(){
 function vStoreType(){
   const K=KITS[qType], k=qType;
   if(K.n===1){
-    main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>`+kitCard(k,1,{loc:'מחסן'})+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
-    wireKit(k,1,{loc:'מחסן'}); $('#bk').onclick=()=>{qType=null;vStore();}; $('#go').onclick=()=>submitKits([[k,1]]); askOthers(); return;
+    main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>`+kitCard(k,1,{loc:storeRoom()})+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
+    wireKit(k,1,{loc:storeRoom()}); $('#bk').onclick=()=>{qType=null;vStore();}; $('#go').onclick=()=>submitKits([[k,1]]); askOthers(); return;
   }
-  const chip=i=>{const s=S.kitSeen[`${k}-${i}`]; return `<button type="button" data-i="${i}" class="${qSel.has(i)?'on':''}">${i}<small>${s?esc(s.loc):''}</small></button>`;};
+  const chip=i=>{const s=S.kitSeen[`${k}-${i}`]; return `<button type="button" data-i="${i}" class="${qSel.has(i)?'on':''}">${i}<small>${s?esc(placeNow(s.loc)||''):''}</small></button>`;};
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>
     <div class="card"><h2>${esc(K.label)}</h2><p class="sub">סמן/י מספרים, ואז בחר/י פעולה. מתחת לכל מספר מופיע המיקום האחרון שדווח מהמכשיר.</p>
     <div class="toolbar"><button type="button" id="sa">סמן הכל</button><button type="button" id="sc">נקה</button></div>
     <div class="chips" id="ch">${Array.from({length:K.n},(_,i)=>chip(i+1)).join('')}</div><div class="note others" id="bo" role="status"></div></div>
-    <div class="card"><label>מיקום לערכות המסומנות</label><select id="bl">${LOCS.map(l=>`<option ${l==='מחסן'?'selected':''}>${l}</option>`).join('')}</select>
+    <div class="card"><label>מיקום לערכות המסומנות</label><select id="bl">${LOCS.map(l=>`<option ${isStore(l)?'selected':''}>${l}</option>`).join('')}</select>
     <label>תוקף מוקדם ביותר בערכות המסומנות (חובה)</label><input type="month" id="be">${flagBox('bflag')}
     <label>חותם / אצווה (לא חובה)</label><input id="bb" dir="ltr">
     <div style="margin-top:12px"><button type="button" class="primary" id="bulk">✓ המסומנות: הכל בתקן${K.groups.some(g=>g.sealed)?' וחתומות':''}</button></div>
@@ -1167,7 +1175,7 @@ function vStoreType(){
 /* The admin code is kept only in memory, so a lost phone does not carry it. Code.gs checks it on every action. */
 let admin=null, edit=null;
 const NOTE_SUMMARY='נשמר ✓ שים/י לב: בלשונית "סיכום סמים" התקנים והמיקומים מוקלדים ביד. צריך לעדכן אותם שם.';
-const CORE_KITS=['vest','aran','medic','tisp'], CORE_LOC='מחסן';
+const CORE_KITS=['vest','aran','medic','tisp'];
 
 /** Show or hide the admin tab. */
 function adminTab(){ $('#tabs [data-v=admin]').classList.toggle('hidden',!admin); $('#tabs').classList.toggle('four',!!admin); }
@@ -1352,7 +1360,7 @@ function wireKitEdit(card){
 /** Edit locations. Changes stay in memory until saved. */
 function vLocs(){
   const locs=edit.cfg.locs;
-  main.innerHTML=backBar+`<div class="card"><h2>מיקומים</h2>${locs.map((l,i)=>`<div class="rtop line"><div class="name">${esc(l)}</div>${l===CORE_LOC?'':`<button type="button" class="lx" data-i="${i}" aria-label="הסרת ${esc(l)}">✕</button>`}</div>`).join('')}
+  main.innerHTML=backBar+`<div class="card"><h2>מיקומים</h2>${locs.map((l,i)=>`<div class="rtop line"><div class="name">${esc(l)}</div>${isStore(l)?'':`<button type="button" class="lx" data-i="${i}" aria-label="הסרת ${esc(l)}">✕</button>`}</div>`).join('')}
     <div class="rtop line"><input id="nl" placeholder="מיקום חדש"><button type="button" id="la">הוספה</button></div></div>`+saveBar();
   wireSave(); $$('.lx').forEach(b=>b.onclick=()=>{locs.splice(+b.dataset.i,1);vLocs();});
   $('#la').onclick=()=>{ const l=$('#nl').value.trim(); if(!l||locs.includes(l)) return; locs.push(l); vLocs(); };

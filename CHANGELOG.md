@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 14
+
+- The place "מחסן" is now called "מחסן פלוגתי".
+
 ## Version 12
 
 - A report no longer waits behind a send that got stuck on weak reception. The app gives up after a minute and tries again.

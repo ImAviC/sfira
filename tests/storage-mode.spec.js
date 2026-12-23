@@ -11,7 +11,7 @@ test('several kits are reported from storage in one press', async ({ phone, rece
   await phone.page.fill('#be', month(24));
   await phone.page.click('#bulk');
   await expect.poll(() => receiver.log.length).toBe(2);
-  expect(receiver.log.map(r => [r.no, r.loc, r.rows[0].count, r.rows[0].status])).toEqual([[3, 'מחסן', 9, 'תקין'], [5, 'מחסן', 9, 'תקין']]);
+  expect(receiver.log.map(r => [r.no, r.loc, r.rows[0].count, r.rows[0].status])).toEqual([[3, 'מחסן פלוגתי', 9, 'תקין'], [5, 'מחסן פלוגתי', 9, 'תקין']]);
 });
 
 test('sealed boxes reported together are marked as not opened', async ({ phone, receiver }) => {

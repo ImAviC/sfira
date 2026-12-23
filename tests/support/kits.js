@@ -2,7 +2,7 @@
 // The keys vest / aran / tisp / medic are the ones index.html looks up by name.
 const config = {
   unit: 'בדיקה',
-  locs: ['אתר א', 'אתר ב', 'מחסן'],
+  locs: ['אתר א', 'אתר ב', 'מחסן פלוגתי'],
   kits: {
     vest: {
       name: 'ערכת דמה 1', label: 'דמה 1', mkt: 'TEST-1', n: 3,

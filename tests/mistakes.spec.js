@@ -140,12 +140,12 @@ async function moveTo(phone, site) { await phone.tab('setup'); await phone.page.
 
 test('a new main place applies to kits already reported', async ({ phone }) => {
   await phone.start();
-  await phone.page.selectOption('.loc', 'מחסן');
+  await phone.page.selectOption('.loc', 'מחסן פלוגתי');
   await phone.countAll();
   await phone.send();
   await expect(phone.saved()).toBeVisible();
   await phone.tab('count');
-  await expect(phone.page.locator('.loc')).toHaveValue('מחסן');
+  await expect(phone.page.locator('.loc')).toHaveValue('מחסן פלוגתי');
   await moveTo(phone, 'אתר ב');
   await expect(phone.page.locator('.loc')).toHaveValue('אתר ב');
 });
@@ -192,5 +192,5 @@ test('starting a single kit again keeps the storage place', async ({ phone }) =>
   await phone.page.click('#bk');
   await phone.page.click('.tbtn[data-k="box"]');
   await phone.page.click('.draft button');
-  await expect(phone.page.locator('.loc')).toHaveValue('מחסן');
+  await expect(phone.page.locator('.loc')).toHaveValue('מחסן פלוגתי');
 });
