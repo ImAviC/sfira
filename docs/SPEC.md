@@ -189,7 +189,7 @@ This is the part that must never lose a report.
 4. On opening, unsent reports found only in the second copy are restored. If the first copy is gone, everything up to the last full save is restored. An unfinished count has only the first copy.
 5. A report is marked as sent only when the receiver returns its id.
 6. Past 400 stored reports, only the oldest sent ones are removed. Unsent reports are never removed.
-7. What the lead decided is kept apart, under `sfira.company`, so that hearing from the sheet never rewrites an unfinished count of another open copy.
+7. What the lead decided is kept apart, under `sfira.company`, so that hearing from the sheet never rewrites an unfinished count of another open copy. The second copy holds it too, as of the last full save.
 8. The app may be open twice on one phone. Before every save and every send, and when the שליחה screen opens, the reports already stored are combined with those in memory, by id and in order of count time, so neither copy erases the other's. A report sent by either copy stays sent. Only a report whose save failed is taken back. Combining covers reports only, see gap 3 in section 9.
 9. Handover photos are too big for the first copy. They are kept only in IndexedDB, each under `photo:` and its id, and stored before the handover's report. If they cannot be stored, the handover is not saved. A photo is removed when the receiver returns its id, or after a day if the sheet does not have its handover.
 10. Signatures are part of the report until it is marked as sent, and are then removed from the phone. A handover is marked as sent only when the receiver returns its id in `hands` too.
