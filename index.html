@@ -120,13 +120,19 @@ const KEY='sfira.v3';
 let S = load();
 if(S.cfg){ KITS=S.cfg.kits; LOCS=S.cfg.locs; }
 function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) return Object.assign(blank(),s);}catch(e){} return blank(); }
-function blank(){ return {code:'',cfg:null,cfgV:'',name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null}; }
+function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
  * @returns {object[]} Its reports, or none when the copy is missing or damaged.
  */
 function recordsIn(text){ try{ return JSON.parse(text)?.records||[]; }catch(e){ return []; } }
+/**
+ * Takes the access code of another open copy when it was entered later, so that saving here does not bring the old one back.
+ * @param {string|null|undefined} text - The stored JSON.
+ * Side effects: may change S.code and S.codeAt.
+ */
+function keepNewestCode(text){ let o; try{ o=JSON.parse(text); }catch(e){ return; } if((o?.codeAt||0)>S.codeAt){ S.code=o.code; S.codeAt=o.codeAt; } }
 /* Reports taken back after a failed save. A slow write may still have stored one, and the user is told to try again, so it must not return beside the retry. */
 const dropped=new Set();
 /* Reports known to have arrived. Clearing can remove one from here while the second stored copy still has it as waiting. */
@@ -136,13 +142,14 @@ const arrived=new Set();
  * each copy rewrites the whole store, so whatever another copy saved has to be taken in before writing.
  * @param {string|null|undefined} text - The stored JSON that is about to be replaced.
  * Side effects: replaces S.records and refreshes the number on the tab. A report sent by either copy stays sent.
- * Past 400 reports the oldest sent ones go, here rather than after a send, or the other copy would bring them back.
+ * It also takes a newer access code, see keepNewestCode(). Past 400 reports the oldest sent ones go, here rather than after a send, or the other copy would bring them back.
  */
 function mergeRecords(text){
+  keepNewestCode(text);
   const byId=new Map();
   const both=[...recordsIn(text),...S.records].filter(r=>!dropped.has(r.id));
   both.forEach(r=>{ if(r.sent) arrived.add(r.id); });
-  both.forEach(r=>byId.set(r.id,arrived.has(r.id)?asSent(r):{...r,sent:false}));
+  both.forEach(r=>{ const missing=r.missing||byId.get(r.id)?.missing; byId.set(r.id,{...(arrived.has(r.id)?asSent(r):{...r,sent:false}),...(missing&&{missing})}); });
   let all=[...byId.values()];
   if(all.length>400) all=all.filter(r=>!r.sent).concat(all.filter(r=>r.sent).sort(byTime).slice(-200));
   S.records=all.sort(byTime); badge();
@@ -262,14 +269,14 @@ const WRONG_CODE='קוד כניסה שגוי'; // the receiver's words, see doPo
 /**
  * Shows or hides the note above every screen that the access code was changed, by what the receiver last said.
  * @param {boolean} wrong - True when it refused this phone's code.
- * Side effects: reads phone storage, because another open copy of the app may already have the new code.
+ * Side effects: as takeStored(), because another open copy of the app may already have the new code.
  */
 function noteCode(wrong){
-  const bar=$('#codebar');
-  if(!wrong){ bar.innerHTML=''; return; }
-  const stored=load().code; if(stored&&stored!==S.code){ S.code=stored; return; }
+  const bar=$('#codebar'), refused=S.code;
+  if(wrong) takeStored();
+  if(!wrong||S.code!==refused){ bar.innerHTML=''; return; }
   if(bar.firstChild) return;
-  bar.innerHTML='<div class="note" role="status"><span>קוד הכניסה הוחלף. הדיווחים שמורים בטלפון ויישלחו אחרי שמזינים את הקוד החדש.</span><button type="button">הזנת קוד</button></div>';
+  keepPlace(bar,()=>{ bar.innerHTML='<div class="note" role="status"><span>קוד הכניסה הוחלף. הדיווחים שמורים בטלפון ויישלחו אחרי שמזינים את הקוד החדש.</span><button type="button">הזנת קוד</button></div>'; });
   $('button',bar).onclick=()=>go('code');
 }
 /**
@@ -285,7 +292,7 @@ function vCode(){
     say.textContent='בודק…';
     let j; try{ j=await post({code,action:'config'}); }catch(e){ say.textContent='אין חיבור לגיליון. בדוק/י קליטה ונסה/י שוב.'; return; }
     if(!j.ok){ say.textContent=j.error||'הכניסה נכשלה'; return; }
-    S.code=code; noteCode(false); await save();
+    S.code=code; S.codeAt=Date.now(); noteCode(false); await save();
     if(view==='code') go('outbox');
     trySync().then(askOthers); refreshCfg(); refreshBags();
   };
@@ -300,7 +307,7 @@ function vJoin(){
     const c=$('#cd').value.trim().toUpperCase(); if(!c||!SYNC()) return;
     $('#jr').textContent='בודק…';
     try{ const j=await post({code:c,action:'config'}); if(!j.ok){ $('#jr').textContent=j.error||'הכניסה נכשלה'; return; }
-      S.code=c; S.cfg=j.config; S.cfgV=j.version||''; KITS=S.cfg.kits; LOCS=S.cfg.locs; save(); go('setup');
+      S.code=c; S.codeAt=Date.now(); S.cfg=j.config; S.cfgV=j.version||''; KITS=S.cfg.kits; LOCS=S.cfg.locs; save(); go('setup');
     }catch(e){ $('#jr').textContent='אין חיבור לגיליון. בדוק/י קליטה ונסה/י שוב.'; }
   };
 }

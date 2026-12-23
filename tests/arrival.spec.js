@@ -98,3 +98,32 @@ test('nothing is said about missing items when all have a line', async ({ phone 
   await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
   await expect(phone.page.locator('main')).not.toContainText('לא נמצא');
 });
+
+test('a second open copy that saves first does not bring the old code back', async ({ phone, receiver }) => {
+  await phone.start();
+  const other = await secondCopy(phone);
+  await expect(other.page.locator('#go')).toBeVisible();
+  receiver.code = 'NEWCODE';
+  await phone.page.evaluate(() => dispatchEvent(new Event('online')));
+  await phone.page.click('#codebar button');
+  await phone.enterCode('NEWCODE');
+  await expect(phone.page.locator('#sn')).toBeVisible();
+  await other.row('פריט א').locator('.cnt').fill('4');
+  expect((await phone.stored()).code).toBe('NEWCODE');
+});
+
+test('a second open copy keeps the names of missing items that the first one was told', async ({ phone, receiver }) => {
+  await phone.start();
+  receiver.mode = 'down';
+  await phone.countAll();
+  await phone.send();
+  await expect(phone.page.locator('#sst')).toContainText('שמור בטלפון');
+  const other = await secondCopy(phone);
+  await expect(other.page.locator('#obc')).toHaveText('1');
+  Object.assign(receiver, { mode: 'ok', missing: ['פריט א'] });
+  await phone.page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect(phone.page.locator('#obc')).toBeEmpty();
+  await other.tab('count');
+  await other.row('פריט א').locator('.cnt').fill('4');
+  expect((await phone.stored()).records[0].missing).toEqual(['פריט א']);
+});

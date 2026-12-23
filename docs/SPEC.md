@@ -39,7 +39,7 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 1. With no kits on the phone, every tab leads to the access code screen. The code is trimmed and upper-cased.
 2. A wrong code shows the receiver's error. No connection shows a message asking to check reception.
 3. After the right code, the code and the kits are stored and are not asked for again.
-4. When the receiver refuses the phone's code, a note above every screen says that the code was changed, and "הזנת קוד" asks for the new one. Settings, waiting reports and an unfinished count stay on the phone, and the reports go out after the right code. No connection never shows this note. If the app is open twice, the other copy takes the new code from the phone.
+4. When the receiver refuses the phone's code, a note above every screen says that the code was changed, and "הזנת קוד" asks for the new one. Settings, waiting reports and an unfinished count stay on the phone, and the reports go out after the right code. No connection never shows this note. If the app is open twice, the code entered last is kept, and the other copy takes it from the phone.
 5. Settings require a name, a role and a main place. A phone set up without a name is sent to settings before the next count. Reports already waiting still go out.
 
 | Role | Key | Must choose | Sees |
@@ -233,7 +233,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 - It refuses to remove a kit or drug while `סמים` still shows a quantity for it. A removed line stays, with standard 0.
 - A removed place is still accepted in reports, so a phone that was offline is not blocked.
 
-**What the user sees**: "הגיע לגיליון ✓" only after the receiver confirms. Otherwise the report is shown as waiting on the phone, and the tab shows how many are waiting. The שליחה screen updates by itself after every send. An item with no line in `סמים` is named under the confirmation, and beside the report under "נשלחו לאחרונה".
+**What the user sees**: "הגיע לגיליון ✓" only after the receiver confirms. Otherwise the report is shown as waiting on the phone, and the tab shows how many are waiting. The שליחה screen updates by itself after every send. An item with no line in `סמים` is named under the confirmation after a count, and beside the report under "נשלחו לאחרונה".
 
 ## 8. Opening with no reception, and updates
 
