@@ -163,7 +163,7 @@ This is the part that must never lose a report.
 4. On opening, unsent reports found only in the second copy are restored. If the first copy is gone, everything up to the last full save is restored. An unfinished count has only the first copy.
 5. A report is marked as sent only when the receiver returns its id.
 6. Past 400 stored reports, only the oldest sent ones are removed. Unsent reports are never removed.
-7. The app may be open twice on one phone. Before every save and every send, and when the שליחה screen opens, the reports already stored are combined with those in memory, by id and in order of count time, so neither copy erases the other's. A report sent by either copy stays sent. Only a report whose save failed is taken back. Combining covers reports only, see gap 6 in section 9.
+7. The app may be open twice on one phone. Before every save and every send, and when the שליחה screen opens, the reports already stored are combined with those in memory, by id and in order of count time, so neither copy erases the other's. A report sent by either copy stays sent. Only a report whose save failed is taken back. Combining covers reports only, see gap 5 in section 9.
 8. Handover photos are too big for the first copy. They are kept only in IndexedDB, each under `photo:` and its id, and stored before the handover's report. If they cannot be stored, the handover is not saved. A photo is removed when the receiver returns its id, or after a day if the sheet does not have its handover.
 9. Signatures are part of the report until it is marked as sent, and are then removed from the phone. A handover is marked as sent only when the receiver returns its id in `hands` too.
 10. Changing the storage key or the shape of the data needs a migration, because phones may hold unsent reports.
@@ -232,7 +232,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 - It refuses to remove a kit or drug while `סמים` still shows a quantity for it. A removed line stays, with standard 0.
 - A removed place is still accepted in reports, so a phone that was offline is not blocked.
 
-**What the user sees**: "הגיע לגיליון ✓" only after the receiver confirms. Otherwise the report is shown as waiting on the phone, and the tab shows how many are waiting.
+**What the user sees**: "הגיע לגיליון ✓" only after the receiver confirms. Otherwise the report is shown as waiting on the phone, and the tab shows how many are waiting. The שליחה screen updates by itself after every send.
 
 ## 8. Opening with no reception, and updates
 
@@ -256,13 +256,12 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 3. **Kit changes reach a phone only when the app is opened with reception.** Until then it counts against the old standards. The log shows which standard was used.
 4. **An item with no line in `סמים` is confirmed as arrived.** Only the log shows it.
-5. **The שליחה screen does not refresh after an automatic send.** The number on the tab does.
-6. **Two open copies still do not share settings, unfinished counts, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one or a bag just received can disappear, or one already reported can be offered again. A kit being counted in one can also stop showing to others as "counting now" for up to a minute. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
-7. **The same person can look like someone else.** An iPhone's Safari and the installed app do not share storage, so someone who counts in both sees a notice with their own name. The same happens after the app is deleted and installed again.
-8. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
-9. **A handover identifies people only by typed names.** The signatures are not checked against anything.
-10. **Until a handover made with no reception is sent, `סמים` and the giver's phone still show the giver.**
-11. **A handover that arrives after a newer count of the same bag** is recorded in `העברות` without a comparison, and does not change `סמים`.
+5. **Two open copies still do not share settings, unfinished counts, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one or a bag just received can disappear, or one already reported can be offered again. A kit being counted in one can also stop showing to others as "counting now" for up to a minute. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
+6. **The same person can look like someone else.** An iPhone's Safari and the installed app do not share storage, so someone who counts in both sees a notice with their own name. The same happens after the app is deleted and installed again.
+7. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
+8. **A handover identifies people only by typed names.** The signatures are not checked against anything.
+9. **Until a handover made with no reception is sent, `סמים` and the giver's phone still show the giver.**
+10. **A handover that arrives after a newer count of the same bag** is recorded in `העברות` without a comparison, and does not change `סמים`.
 
 ## 10. Planned, not built
 

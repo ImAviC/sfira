@@ -1042,7 +1042,7 @@ async function sendPhotos(){
       if((j.received||[]).includes(p.id)||orphan) await dropPhoto(p.id);
     }
   }catch(e){ /* no reception: the photos wait for the next try */ }
-  finally{ const before=photosLeft; photosLeft=(await photoKeys()).length; sendingPhotos=false; if(before!==photosLeft&&view==='outbox') vOutbox(); }
+  finally{ const before=photosLeft; photosLeft=(await photoKeys()).length; sendingPhotos=false; if(before!==photosLeft&&view==='outbox'&&!pressed) vOutbox(); }
 }
 
 /* ============ STORAGE MODE (אחראי צר״פ) ============ */
@@ -1535,22 +1535,30 @@ function showOthers(){
  */
 function vOutbox(){
   takeStored();
-  const pend=S.records.filter(r=>!r.sent), done=S.records.filter(r=>r.sent).slice(-12).reverse();
+  const pend=S.records.filter(r=>!r.sent); shownWaiting=pend.length; const done=S.records.filter(r=>r.sent).slice(-12).reverse();
   const line=r=>`${r.ho?'קבלת ':''}${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
   main.innerHTML=`<div class="card"><h2>שליחה</h2>${!SYNC()?'<div class="note">כתובת השליחה לא הוגדרה. הכל נשמר במכשיר.</div>':''}
     <p>${pend.length?pend.length+' דיווחים ממתינים':photosLeft?'כל הדיווחים נשלחו ✓':'הכל נשלח ✓'}</p>${photosLeft?`<p>${photosLeft} תמונות ממתינות</p>`:''}${Object.keys(S.draft).filter(i=>Date.now()-S.draft[i].ts<12*3600e3).map(i=>{const [k,no]=i.split('-');return `<div class="note">ספירה שהתחילה ולא נשמרה: ${esc(KITS[k]?.label||k)} ${no}. חזור/י ל"ספירה" ולחצ/י שליחה.</div>`;}).join('')}${pend.map(r=>`<div class="rec">⏳ ${line(r)}</div>`).join('')}
     <div style="margin-top:12px"><button type="button" class="primary" id="sn">שלח עכשיו</button></div><p class="sub" id="sres"></p></div>
     ${done.length?`<div class="card"><h2>נשלחו לאחרונה</h2>${done.map(r=>`<div class="rec">✓ ${line(r)}</div>`).join('')}</div>`:''}`;
-  $('#sn').onclick=async()=>{ $('#sres').textContent='שולח…'; const m=await trySync(); $('#sres').textContent=m; setTimeout(()=>view==='outbox'&&vOutbox(),900); };
+  $('#sn').onclick=async()=>{
+    const res=$('#sres'); pressed=true; res.textContent='שולח…';
+    const m=await trySync(); res.textContent=m;
+    setTimeout(()=>{ pressed=false; if(view==='outbox') vOutbox(); },900);
+  };
 }
+/* Reports that the שליחה screen shows as waiting, and whether its button is waiting for a result, which a redraw would erase. */
+let shownWaiting=0, pressed=false;
+/** Redraws the שליחה screen when the number of waiting reports changed since it was drawn. */
+function refreshOutbox(){ if(view==='outbox'&&!pressed&&S.records.filter(r=>!r.sent).length!==shownWaiting) vOutbox(); }
 let syncing=false;
 /**
  * Sends waiting reports, then the photos of handovers. Photos go last, because the sheet needs the handover first,
  * and nobody waits for them on the screen.
  * @returns {Promise<string>} The result for the reports, in words for the user.
- * Side effects: as sendReports() and sendPhotos().
+ * Side effects: as sendReports() and sendPhotos(), and may redraw the שליחה screen.
  */
-async function trySync(){ const m=await sendReports(); sendPhotos(); return m; }
+async function trySync(){ const m=await sendReports(); refreshOutbox(); sendPhotos(); return m; }
 const MAX_BATCH=40;
 /* Reports and photos that got no answer, the last one tried at the end. They go after the others, so one that never gets through does not block the rest. */
 const late=new Set();
@@ -1603,7 +1611,7 @@ async function sendBatch(list){
   // A script from before handovers confirms the count but drops the signatures, so the phone keeps them until they are recorded.
   const ok=new Set((j.received||[]).filter(i=>hands.has(i)||!list.find(r=>r.id===i)?.ho));
   S.records.forEach(r=>{ if(ok.has(r.id)) r.sent=true; });
-  save(); badge(); return {ok:j.ok,error:j.error,sent:ok.size};
+  save(); badge(); refreshOutbox(); return {ok:j.ok,error:j.error,sent:ok.size};
 }
 setInterval(()=>trySync().then(askOthers),60000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync().then(askOthers); refreshCfg(); refreshBags(); } });
