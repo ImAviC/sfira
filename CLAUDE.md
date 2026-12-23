@@ -33,6 +33,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Every request goes through `post()`, which ends it after a time limit. A request that hangs would block the next ones. The receiver may have handled it anyway, so a resend must be harmless.
 - Sending stays `text/plain`. Another content type triggers a preflight that Apps Script cannot answer.
 - Admin powers are enforced by the receiver, never only hidden in the app. The admin code is never stored on the phone or written in either repository.
+- The equipment lead's choices are checked by the receiver too. Closed counting only stops a new count: it never blocks a count under way, a saved report or a phone with no reception.
 - The receiver decides which count is newest, by the time it was made. Never let arrival order decide.
 - The same-day notices never block or delay a count or a report, and a failed request for them stays silent.
 - Every typed quantity goes through `isCount()` before it is saved.

@@ -24,4 +24,4 @@ const config = {
   },
 };
 
-module.exports = { config, CODE: 'TESTCODE', ADMIN_CODE: 'TESTADMIN' };
+module.exports = { config, CODE: 'TESTCODE', ADMIN_CODE: 'TESTADMIN', LEAD_CODE: 'TESTLEAD' };
