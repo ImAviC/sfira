@@ -83,6 +83,18 @@ With reception, the app checks for newer lists when it opens, when it comes back
 - If a single box is marked as opened, a reason is required and the contents are counted item by item. An item with no expiry of its own gets the box's.
 - A group with `kitDrug` is also reported as an item in its own right. That line is separate from its contents, so the drug totals are not counted twice.
 
+**A closed box** (a sealed group with `closed` in the lists, given whole to another team and never opened)
+- It is part of the drug count, but the app never asks for its contents, a seal or a batch. It asks "מה מצב הארגז?", with one answer out of three.
+
+| Answer | Also asked | Reported for every drug in it |
+|---|---|---|
+| "נמצא וסגור" | The expiry written on the box; a reason if it is past or near | The standard; `תקין`, or `פג תוקף` |
+| "נמסר לצוות אחר" | Nothing. The app shows the text of `closed`, which says where to get a new box | 0, `חסר` |
+| "נפתח או ניזוק" | Nothing | 0, `בבדיקה`, with a note that the contents were not counted |
+
+- The expiry is filled in from the last count, unless the box was then gone or opened, because the next one is another box.
+- Reporting several from storage mode means that all of them are there and closed.
+
 **Place**: starts as the last place reported for that kit on this phone if it is still in the list, otherwise the main place in settings. After the main place changes, it applies to every kit, including an unfinished count. Storage mode keeps each kit's own last place, unless another place was just chosen on that screen.
 
 **Status of each line**

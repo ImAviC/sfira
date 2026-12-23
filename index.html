@@ -75,6 +75,7 @@ input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;width:100%
 .toast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:12px;right:12px;z-index:9;background:#111;color:#fff;border-radius:10px;padding:12px;text-align:center;font-size:15px}
 .tabs.four{grid-template-columns:repeat(4,1fr)}
 .menu{display:grid;gap:8px;margin-top:10px}
+.menu .on{background:var(--pri);color:#fff;border-color:var(--pri)}
 .line{padding:6px 0}
 .line input[type=number]{width:76px;flex:none;text-align:center}
 .line button{flex:none}
@@ -413,7 +414,7 @@ function kitCard(k,no,opts={}){
     <div class="rtop"><div class="name"><h2>${esc(K.label)} ${K.n>1?'מס׳ '+no:''}</h2><div class="sub">${esc(K.name)} · ${K.mkt}</div></div></div>
     <div class="note others" role="status"></div>
     <label>מיקום</label><select class="loc">${LOCS.map(l=>`<option ${l===loc?'selected':''}>${l}</option>`).join('')}</select>
-    ${K.groups.map((g,gi)=> g.sealed? sealedGroup(k,no,g,gi) : openGroup(k,no,g,gi)).join('')}
+    ${K.groups.map((g,gi)=> g.closed? closedBox(k,no,g,gi) : g.sealed? sealedGroup(k,no,g,gi) : openGroup(k,no,g,gi)).join('')}
   </div>`;
 }
 /**
@@ -588,6 +589,58 @@ function sealedGroup(k,no,g,gi){
     <div class="opened hidden"><p class="sub">הערכה נפתחה: ספור/י את התוכן.</p>${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk*g.units)).join('')}</div>
   </div>`;
 }
+/* A box that is handed over whole and never opened: each answer about it, and what it reports. */
+const BOX_STATES={
+  yes:{label:'נמצא וסגור',reason:'ארגז סגור, לא נפתח'},
+  given:{label:'נמסר לצוות אחר',status:'חסר',reason:'הארגז נמסר לצוות אחר'},
+  no:{label:'נפתח או ניזוק',status:'בבדיקה',reason:'הארגז נפתח או ניזוק, התוכן לא נספר'},
+};
+/**
+ * The card part for a box that is never opened. Only its state is asked, and its expiry when it is there.
+ * @param {string} k - Kit key.
+ * @param {string|number} no - Kit number.
+ * @param {object} g - The group. `closed` says what to do after the box was given away.
+ * @param {number} gi - Its place in the kit.
+ * @returns {string} HTML.
+ */
+function closedBox(k,no,g,gi){
+  const exp=S.last[lkey(k,no,g.sub,'#seal')]?.exp||'', id=`bx-${k}-${no}-${gi}`;
+  return `<div class="sealbox" data-sg="${gi}"><h3 style="margin-top:0">מה מצב הארגז?</h3><p class="sub">ארגז סגור. לא פותחים ולא סופרים את התוכן.</p>
+    <div class="menu">${Object.entries(BOX_STATES).map(([s,b])=>`<button type="button" class="bst" data-s="${s}" aria-pressed="false">${b.label}</button>`).join('')}</div>
+    <div class="here hidden"><label for="${id}">תוקף שכתוב על הארגז</label><input id="${id}" class="sexp" type="month" value="${esc(exp)}">${flagBox('sflag')}</div>
+    <div class="note hidden" data-n="given">${esc(g.closed)}. עד אז הארגז רשום כחסר.</div>
+    <div class="note hidden" data-n="no">לא צריך לספור. אחראי/ת צר״פ יראה/תראה בגיליון שהארגז בבדיקה.</div></div>`;
+}
+/**
+ * Makes a closed box work: one answer at a time, and only what belongs to it is shown.
+ * @param {HTMLElement} sb - The group's box. Its answer is kept in `data-seal`, as for other sealed groups.
+ */
+function wireClosed(sb){
+  sb._u=()=>{
+    const state=sb.dataset.seal, ex=$('.sexp',sb).value, m=monthsTo(ex), msg=!ex||m>3?'':m<0?'פג תוקף':'תוקף קרוב';
+    $$('.bst',sb).forEach(b=>{ const on=b.dataset.s===state; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
+    $('.here',sb).classList.toggle('hidden',state!=='yes');
+    $$('.note',sb).forEach(n=>n.classList.toggle('hidden',n.dataset.n!==state));
+    $('.sflag',sb).classList.toggle('show',state==='yes'&&!!msg); $('.sflag .msg',sb).textContent=msg;
+  };
+  $$('.bst',sb).forEach(b=>b.onclick=()=>{ sb.dataset.seal=b.dataset.s; sb._u(); });
+  $('.sexp',sb).onchange=sb._u;
+}
+/**
+ * Reads a closed box. Its contents are reported whole while it is closed, and as 0 once it was given away or opened.
+ * @param {HTMLElement} sb - The group's box.
+ * @param {object} g - The group.
+ * @param {string} at - Start of every message: the kit.
+ * @returns {{rows: object[], exp: string}|{err: string, el: HTMLElement}} `exp` is empty unless the box is there.
+ */
+function readClosed(sb,g,at){
+  const state=BOX_STATES[sb.dataset.seal], here=sb.dataset.seal==='yes', fl=$('.sflag',sb);
+  if(!state) return F($('.menu',sb),`${at}מה מצב הארגז?`);
+  const exp=here?$('.sexp',sb).value:''; if(here&&!exp) return F($('.sexp',sb),`${at}חסר תוקף לארגז`);
+  const why=here?reasonIn(fl):''; if(fl.classList.contains('show')&&!why) return F(fl,`${at}לבחור או לכתוב סיבה לתוקף`);
+  const status=state.status||(monthsTo(exp)<0?'פג תוקף':'תקין'), reason=[why,state.reason].filter(Boolean).join(' · ');
+  return {exp,rows:g.rows.map(r=>({sub:g.sub,drug:r.drug,tak:r.pk,count:here?r.pk:0,batch:'',exp,status,reason}))};
+}
 /**
  * Shows the question about opened packs when some are not intact, with the most each drug can have left.
  * @param {HTMLElement} sb - The group's box.
@@ -637,7 +690,7 @@ function wireKit(k,no,opts={}){
   $$('.row',card).forEach(row=>wireLots($('.lots',row),()=>upd(row),+row.dataset.t));
   $$('.all',card).forEach(b=>b.onclick=()=>{ $$(`.row[data-g="${b.dataset.g}"]`,card).forEach(row=>fillStandard(k,no,row)); });
   $$('.sealbox',card).forEach(sb=>{
-    const g=KITS[k].groups[+sb.dataset.sg];
+    const g=KITS[k].groups[+sb.dataset.sg]; if(g.closed) return wireClosed(sb);
     const supd=()=>{ const msgs=[]; let open=false;
       if(g.units>1){ const v=lotsTotal($('.lots',sb)); if(v!==null&&v<g.units){msgs.push(`${g.units-v} ${g.unitName} לא שלמים`);} if(v!==null&&v>g.units) msgs.push('עודף'); showLoose(sb,g); }
       else { if(sb.dataset.seal==='no'){ msgs.push('חותם לא שלם'); open=true; } }
@@ -654,7 +707,7 @@ function wireKit(k,no,opts={}){
   const id=`${k}-${no}`, D=S.draft[id], f=D&&(D.cv||'')===(S.cfgV||'')&&Date.now()-D.ts<12*3600e3?draftFields(card,D):null;
   if(f){
     const place=$('.loc',card).value; f.forEach((x,i)=>x.value=D.v[i]); if(opts.pick||(ownKits()&&D.ts<S.siteAt)) $('.loc',card).value=place;
-    $$('.sealbox',card).forEach((sb,i)=>{ if(D.s[i]) $(D.s[i]==='yes'?'.sy':'.sn',sb).click(); else sb._u(); });
+    $$('.sealbox',card).forEach((sb,i)=>{ const b=D.s[i]&&($(`.bst[data-s="${D.s[i]}"]`,sb)||$(D.s[i]==='yes'?'.sy':'.sn',sb)); if(b) b.click(); else sb._u(); });
     $$('.lots',card).forEach(b=>b._wire());
     const n=document.createElement('div'); n.className='draft'; n.innerHTML=`<span>שוחזרה ספירה שלא נשלחה (${fmt(D.ts)})</span><button type="button">התחל מחדש</button>`;
     $('button',n).onclick=e=>{ e.stopPropagation(); delete S.draft[id]; saveLocal(); const w=document.createElement('div'); w.innerHTML=kitCard(k,no,opts); card.replaceWith(w.firstElementChild); wireKit(k,no,opts); askOthers(); };
@@ -738,6 +791,12 @@ function readKit(k,no){
       }
     } else {
       const sb=$(`.sealbox[data-sg="${gi}"]`,card), fl=$('.sflag',sb), name=g.label||'ערכה', at=`${K.label} ${no}: `;
+      if(g.closed){
+        const box=readClosed(sb,g,at); if(box.err) return box;
+        rows.push(...box.rows);
+        S.last[lkey(k,no,g.sub,'#seal')]=remember({batch:'',exp:box.exp}); // a box that is gone must not lend its expiry to the next one
+        continue;
+      }
       const seal=g.units>1?readLots($('.lots',sb),{count:`${at}כמה ${g.unitName} שלמים ב${name}?`,bad:`${at}מספר לא תקין ב${name}`,exp:`${at}חסר תוקף ל${name}`,at:at+name}):readSeal(sb,at,name);
       if(seal.err) return seal;
       const units=seal.count, sno=seal.batch, sexp=seal.exp;
