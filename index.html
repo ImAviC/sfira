@@ -215,12 +215,13 @@ async function idbRead(){ try{ const d=await idb(); return await new Promise((ok
  */
 async function idbWrite(){ try{ const d=await idb(); return await new Promise(ok=>{
   const x=d.transaction('s','readwrite',{durability:'strict'}), s=x.objectStore('s'), q=s.get(KEY);
-  q.onsuccess=()=>{ mergeRecords(q.result); s.put(JSON.stringify(S),KEY); };
+  q.onsuccess=()=>{ mergeRecords(q.result); s.put(JSON.stringify({...S,company:C}),KEY); }; // the second copy also restores what the lead decided
   x.oncomplete=()=>ok(true); x.onerror=x.onabort=()=>ok(false); }); }catch(e){ return false; } }
 const merged=(async()=>{ // bring back anything the second copy has and the first one lost
   const t=await within(idbRead(),3000); if(!t) return; let o; try{ o=JSON.parse(t); }catch(e){ return; }
   const have=new Set(S.records.map(r=>r.id)), lost=(o.records||[]).filter(r=>!have.has(r.id)&&!r.sent);
-  if(!S.cfg&&o.cfg){ S=Object.assign(blank(),o); KITS=S.cfg.kits; LOCS=S.cfg.locs; saveLocal(); badge(); go(S.role?'count':'setup'); trySync(); }
+  const {company,...rest}=o;
+  if(!S.cfg&&o.cfg){ S=Object.assign(blank(),rest); if(company&&C.company===null){ C=company; storeCompany(); } KITS=S.cfg.kits; LOCS=S.cfg.locs; saveLocal(); badge(); go(S.role?'count':'setup'); trySync(); refreshCompany(); }
   else if(lost.length){ S.records.push(...lost); saveLocal(); badge(); if(view==='outbox') vOutbox(); trySync(); }
 })().catch(()=>{});
 // true only when at least one copy is confirmed on the phone
