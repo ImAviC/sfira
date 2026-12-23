@@ -142,3 +142,23 @@ test('a photo that gets no answer does not keep the next ones waiting for good',
   await phone.page.clock.runFor(260_000);
   await expect.poll(() => receiver.photos.length).toBe(1);
 });
+
+test('the app opens from the stored copy when the download stops halfway', async ({ phone, app }) => {
+  await phone.start();
+  await phone.readyForOffline();
+  app.cutShort = true;
+  await phone.reopen();
+  await expect(phone.page.locator('#go')).toBeVisible({ timeout: 10_000 });
+});
+
+test('a download that stopped halfway does not damage the stored copy', async ({ phone, app }) => {
+  await phone.start();
+  await phone.readyForOffline();
+  app.cutShort = true;
+  await phone.reopen();
+  await expect(phone.page.locator('#go')).toBeVisible({ timeout: 10_000 });
+  app.cutShort = false;
+  await phone.airplane(true);
+  await phone.reopen();
+  await expect(phone.page.locator('#go')).toBeVisible();
+});

@@ -236,7 +236,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 
 ## 8. Opening with no reception, and updates
 
-- `sw.js` stores the app's files on the first visit. It asks the network first. If no answer starts within 4 seconds, it uses the stored copy.
+- `sw.js` stores the app's files on the first visit. It asks the network first. If a file has not arrived in full within 4 seconds, it uses the stored copy. A download that stops halfway does not replace the stored copy.
 - It never touches the requests that send reports.
 - On each release, a change to an app file raises both `VER` in `index.html` and `CACHE` in `sw.js`. The settings screen shows the version, which is how users confirm an update.
 
@@ -302,4 +302,5 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 17. In airplane mode, press "+ אצווה נוספת" on one drug and enter two batches with different expiries. Close the app and open it, and expect both batches. Send, and turn reception back on. In `סמים` expect a line for each batch, the standard and the gap only on the first, the gap equal to the standard minus both, and the right total in `סיכום סמים`. Do this also for the first and the last drug in the tab.
 18. Count the same drug again with one batch. Expect the second line in `סמים` to be gone, and the gap and `סיכום סמים` still right.
 19. On a real phone with weak reception, or with a hotspot whose internet is cut while Wi-Fi stays connected, save a report. Expect "שמור בטלפון" within about a minute, not an endless "שולח לגיליון…". Restore the internet and press "שלח עכשיו". Expect the report to arrive once.
-20. As the equipment lead, in airplane mode, report more than 40 kits together. Turn reception back on, and expect the number on the שליחה tab to reach zero without pressing anything, and each kit once in `ספירות`.
+20. In the same state, close the app and open it. Expect it to open within about 5 seconds.
+21. As the equipment lead, in airplane mode, report more than 40 kits together. Turn reception back on, and expect the number on the שליחה tab to reach zero without pressing anything, and each kit once in `ספירות`.

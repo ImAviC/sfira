@@ -30,11 +30,11 @@ function listen(handler) {
 /**
  * Serves the real app files, with config.js pointing at the stand-in receiver so no test reaches the sheet.
  * @param {string} syncUrl - Address of the stand-in receiver.
- * @returns {Promise<object>} The server, as described in listen().
+ * @returns {Promise<object>} The server, as described in listen(). Set `cutShort` to start every file and never finish it.
  * Side effects: reads the app files from disk and opens a local port.
  */
-function startApp(syncUrl) {
-  return listen((req, res) => {
+async function startApp(syncUrl) {
+  const app = await listen((req, res) => {
     const name = new URL(req.url, 'http://x').pathname.slice(1) || 'index.html';
     if (name === 'config.js') {
       res.writeHead(200, { 'Content-Type': TYPES['.js'] });
@@ -43,8 +43,10 @@ function startApp(syncUrl) {
     const file = path.join(ROOT, path.basename(name));
     if (!TYPES[path.extname(file)] || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] });
+    if (app.cutShort) return res.write(fs.readFileSync(file).subarray(0, 200));
     fs.createReadStream(file).pipe(res);
   });
+  return Object.assign(app, { cutShort: false });
 }
 
 /**
