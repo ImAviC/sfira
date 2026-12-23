@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 10, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 11, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -15,8 +15,8 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 |---|---|---|
 | App | `index.html`, `config.js`, `sw.js`, `manifest.webmanifest`, icons | The whole phone app, with no build step |
 | Receiver | `sfira-backend/Code.js`, deployed as an Apps Script web app | Checks the code, hands out the kits, writes to the sheet |
-| Sheet tab `ספירות` | Google Sheet | The full log: one line per item per report, never overwritten |
-| Sheet tab `סמים` | Google Sheet | The current state: one line per item per kit, updated by each report |
+| Sheet tab `ספירות` | Google Sheet | The full log: one line per item and batch per report, never overwritten |
+| Sheet tab `סמים` | Google Sheet | The current state: one line per item per kit, or one for each of its batches, updated by each report |
 | Sheet tabs `ערכות ותקנים`, `מיקומים` | Google Sheet | The kits, standards and places the phones use |
 | Sheet tab `העברות` | Google Sheet | One line per bag handed from one senior medic to another, with both signatures and a link to the photos |
 | Private folder in the owner's Google Drive | Google Drive | The photos of each handover |
@@ -53,7 +53,7 @@ The app looks up the kit keys `vest`, `aran`, `tisp` and `medic` by name, so the
 
 The admin is above every role and is not in the role list, because anyone can pick a role. "כניסת מנהל" at the bottom of settings asks for the admin code, and the receiver checks it on every admin action. The ניהול tab then appears, and the count tab shows every kit. Closing the app signs out. Admin actions need reception and a name in settings, and are never queued.
 
-- **תיקון ספירה**: shows what `סמים` holds for one numbered kit and corrects one line: count, place, batch and expiry. A reason is required. The status is worked out again by the receiver.
+- **תיקון ספירה**: shows what `סמים` holds for one numbered kit and corrects one line, which is one batch when a drug has several: count, place, batch and expiry. A reason is required. The status is worked out again by the receiver.
 - **ערכות ותקנים**: short name, number of kits, packs per kit, standards, adding and removing drugs, adding and removing kits. The four kits above cannot be removed. The full name and catalogue number of an existing kit cannot change, because they identify its lines in `סמים`.
 - **מיקומים**: adding and removing places. `מחסן` cannot be removed.
 - List edits are saved together with one reason. `סיכום סמים` has its standards and places typed in by hand, so the app reminds the admin to update it.
@@ -69,9 +69,16 @@ With reception, the app checks for newer lists when it opens, when it comes back
 - Each item needs a quantity and an expiry month. Every quantity is a whole number from 0 up; anything else is refused with a message. The batch is optional.
 - Batch and expiry are filled in from the last count on this phone. The quantity never is.
 
+**Several batches of one item**
+- "+ אצווה נוספת" adds a batch with its own quantity, number and expiry. "הסרה" removes one. With one batch left, the line looks as it always did.
+- The total is shown and compared with the standard. Warnings, the status and the reason belong to the item as a whole, by its total and its earliest expiry.
+- With several batches, each needs a quantity of at least 1 and an expiry. The number stays optional, but two batches with the same number and expiry are refused.
+- The next count on this phone starts with the same batches. "הכל בתקן" fills their quantities only when the last count had the same batches and added up to the standard. Otherwise they stay as they are, because the standard does not say how it is divided.
+
 **Sealed groups** (boxes that must not be opened to count)
 - Only the seal, the seal or batch number (optional) and the expiry are checked. The contents are reported at standard with the note "חתום, לא נפתח".
 - A group with several packs asks how many are intact, and the contents are calculated from that number. When some are not intact, it also asks what is left of each drug in the opened ones, with one button for "לא נשאר כלום". The answer is added to the count, and cannot be more than those packs hold.
+- A group with several packs can have packs of several batches, each with its own number of intact packs, number and expiry. The contents are divided the same way. What is left in opened packs is then a batch with no number and the earliest expiry, because there is no telling which batch they were from.
 - If a single box is marked as opened, a reason is required and the contents are counted item by item. An item with no expiry of its own gets the box's.
 - A group with `kitDrug` is also reported as an item in its own right. That line is separate from its contents, so the drug totals are not counted twice.
 
@@ -142,6 +149,7 @@ A notice only. It never blocks a count, and every count is still kept as in sect
 - A kit type with a single kit opens the detailed count directly.
 - For other types, the equipment lead marks any number of kits and reports them together as "all at standard, sealed kits intact".
 - An expiry is required and applies to every marked kit. A past or near one needs a reason, as in section 4. The place starts as `מחסן`. A seal or batch number is optional.
+- All batches of a drug are replaced by the one typed here. A kit with several is counted in the detailed count.
 - Each marked kit becomes its own report, with "דיווח מרוכז" in the reason.
 - Exceptions are entered through the detailed count of a single kit.
 
@@ -169,7 +177,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 - Entry and list updates: `{code, action: "config"}` returns `{ok: true, config: {unit, locs, kits}, version}`. The version changes whenever the lists do. A reply without one is ignored for updates.
 - Admin: `{code, adminCode, action, by, ...}` returns `{ok, error?, ...}`.
   - `adminLogin` returns the same as `config`.
-  - `adminRows` takes `kit`, `no` and returns `rows`: `{sub, drug, tak, count, batch, exp (MM/YYYY), loc, status}`.
+  - `adminRows` takes `kit`, `no` and returns `rows`: `{sub, drug, tak, count, batch, exp (MM/YYYY), loc, status, total?}`, one for each batch. `total` is there when the drug has several.
   - `adminCorrect` takes `id`, `kit`, `no`, `sub`, `drug`, `count`, `batch`, `exp` (`YYYY-MM`), `loc`, `reason` and `seen` (the values on the admin's screen), and returns `rows`.
   - `adminConfig` takes `id`, `version`, `config`, `reason` and returns the new lists, and `summary: true` when `סיכום סמים` needs a hand update.
 - Handover: `lastCounts` takes `kits: [{kit, no}]` and returns `kits: [{kit, no, rows: [{sub, drug, count}]}]`. `bags` takes `kits: [{kit, no, since}]`, `since` in milliseconds, and returns `moved: [{kit, no, to}]`. `photo` takes `id`, `ho` and `data` (JPEG data URL) and returns `{ok, received: [id], unknown?}`; `unknown` means its handover has not arrived. Photos are sent one by one, after the reports.
@@ -177,7 +185,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 - Reports: `{code, records: [...]}`, at most 40, returns `{ok, received: [ids], hands: [ids], error?}`. `hands` are the reports whose handover is in `העברות`.
 
 **Report**: `id`, `ts` (ISO time of the count), `by`, `role`, `kit`, `mkt`, `no`, `loc`, `rows`, and `ho` for a received bag: `id` (shared by bags received together), `from`, `signFrom` and `signTo` (PNG data URLs), `gapReason`, `photos` (ids).
-**Row**: `sub`, `drug`, `tak` (standard), `count`, `batch`, `exp` (`YYYY-MM`), `status`, `reason`, and `seal` on a `kitDrug` line.
+**Row**: `sub`, `drug`, `tak` (standard), `count`, `batch`, `exp` (`YYYY-MM`), `status`, `reason`, `seal` on a `kitDrug` line, and `lots` when there are several batches: `[{count, batch, exp}]`, at least two. `count` is then their total, `batch` all their numbers and `exp` the earliest expiry, so a receiver from before version 11 still records the right total.
 
 **What the receiver does**
 - It refuses a wrong code and stores nothing.
@@ -185,8 +193,14 @@ The app tries to send after each report, when it opens, when reception returns, 
 - It logs each id once. An id it already has is returned as received and not written again, so a lost reply is safe to resend.
 - It finds the line in `סמים` by kit, number, sub-kit and item, ignoring differences in quote marks and spaces.
 - It updates place, name, count, batch, expiry, status and notes on that line. An item with no line is still logged, marked `לא נמצאה`.
+- A drug with several batches gets a line in `סמים` for each, with the same kit, place and person. Only the first has the standard and the gap, which is the standard minus all batches. The others leave them empty, so the sums in `סיכום סמים` stay right with no change there. A shortage or a surplus is marked on the first line, and a past expiry on the batch it belongs to.
+- When the next count has fewer batches, the extra lines are removed, and text typed by hand in their notes moves to the first line. A batch keeps the line that already has its number and expiry, or else its number. Lines that have a standard of their own are never removed.
+- New lines are added so that they fall inside the fixed range of the formulas in `סיכום סמים`, also for the first and last lines of that range.
+- `ספירות` has a line for each batch, with the standard only on the first. A line that a later report of the same request removed is marked `הוסרה`.
+- Going back to a receiver from before version 11 needs the extra lines to be merged by hand first. It would update only the last one, and the total would be wrong.
+- When the batches do not add up to `count`, the report is logged and marked, and does not change `סמים`.
 - A count made before the one `סמים` already holds for that line is logged and marked in `סוג`, and does not change `סמים`. This relies on the phones' clocks. A time in the future is replaced with the time of arrival.
-- An empty batch keeps the one in `סמים` while the expiry is the same. With another expiry the batch is emptied, and the note says "אצווה לא דווחה".
+- An empty batch keeps the one in `סמים` while the expiry is the same. With another expiry, or when the drug had several batches, the batch is emptied, and the note says "אצווה לא דווחה".
 - Its part of the note starts with "אפליקציה:". Only that part is replaced, so text typed by hand stays.
 - A report without a name, possible only from an older version, writes "לא צוין שם".
 - If the sheet refuses a cell, for example a place missing from its dropdown, only that cell stays as it was. It is named in the note and in `סוג`, and all the reports are confirmed. If the sheet accepts nothing, nothing is confirmed and the phone tries again.
@@ -207,6 +221,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 
 **What the receiver does with admin actions**
 - A correction adds a line to `ספירות`, marked `תיקון מנהל`, with the old values in `לפני התיקון`. The original line is never changed. It then updates `סמים`, leaving the name of the person responsible.
+- With several batches, a correction changes the one the admin chose, found by the values on the admin's screen. A new quantity also updates the status of the first line, by the total, unless it is `בבדיקה`. A new place moves all batches of the drug, because the place belongs to the drug in that kit. A correction cannot add or remove a batch.
 - It refuses a correction if the line changed since the admin loaded it. Repeating one that went through is harmless, but the same id with other values is refused.
 - A correction counts as the newest count of its line, so an older report arriving after it does not change `סמים`.
 - A list change updates standards in `סמים` and adds lines for new kits and drugs, placed inside the existing block so the formulas in `סיכום סמים` include them.
@@ -250,7 +265,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 10. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 11. Each needs its own agreed spec before work starts.
 
 - **Daily check**: short and visual, covering kits present and sealed, devices charged, oxygen, and the ambulance.
 - **Weekly check**: thorough, item by item against the standard, with device tests and a list of what is missing.
@@ -259,7 +274,7 @@ Requested or proposed for the system, and absent from version 10. Each needs its
 
 An early prototype had versions of the first three. It is not in this repository.
 
-**Open question**: early on, role codes were proposed instead of names. Version 10 sends the typed name.
+**Open question**: early on, role codes were proposed instead of names. Version 11 sends the typed name.
 
 ## 11. Checking a change
 
@@ -283,3 +298,5 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 14. Repeat steps 12 and 13 in airplane mode, close the app before turning reception back on, then open it. Expect the handover and the photo to arrive once.
 15. On a second phone set up with the same bag, open the app after the handover arrived. Expect the bag to disappear with a message, and "לא בכוננות".
 16. With reception on two phones with different names, change one field of the same kit on the first. Open the kit on the second and expect "סופר/ת את הערכה הזאת עכשיו". Report it from the first, and within a minute expect "כבר ספר/ה" on the second. Report it from the second too, and within a minute expect "אחריך" at the top of the first.
+17. In airplane mode, press "+ אצווה נוספת" on one drug and enter two batches with different expiries. Close the app and open it, and expect both batches. Send, and turn reception back on. In `סמים` expect a line for each batch, the standard and the gap only on the first, the gap equal to the standard minus both, and the right total in `סיכום סמים`. Do this also for the first and the last drug in the tab.
+18. Count the same drug again with one batch. Expect the second line in `סמים` to be gone, and the gap and `סיכום סמים` still right.

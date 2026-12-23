@@ -2,6 +2,11 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 11
+
+- A drug can have several batches: "+ אצווה נוספת" adds one, each with its own quantity and expiry. The total is compared with the standard. The same button is there for sealed packs.
+- The next count starts with the same batches. "הכל בתקן" repeats the last split when it adds up to the standard. Otherwise each batch is typed.
+
 ## Version 10
 
 - A senior medic can receive a bag from another one: "קבלת תיק ממט״ב אחר" on the count screen. It needs photos of the drugs, a count, and both medics' signatures on the receiver's phone.

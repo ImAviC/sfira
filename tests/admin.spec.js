@@ -201,3 +201,19 @@ test('a phone with no reception keeps its lists and still counts', async ({ phon
   await expect(phone.saved()).toBeVisible();
   expect(await phone.pending()).toHaveLength(1);
 });
+
+test('each batch of a drug is shown and corrected on its own', async ({ phone, receiver }) => {
+  const line = { sub: '', drug: 'פריט א', tak: 9, loc: 'אתר א', status: 'תקין', exp: '01/2090', total: 9 };
+  receiver.rows = [{ ...line, count: '5', batch: 'T-1' }, { ...line, count: '4', batch: 'T-2' }];
+  await phone.start();
+  await signIn(phone);
+  await phone.page.click('#mf');
+  await phone.page.click('#fl');
+  const second = phone.page.locator('.fix').nth(1);
+  await expect(second).toContainText('באצווה הזאת 4, בכולן 9');
+  await second.locator('.fx').click();
+  await second.locator('.fc').fill('3');
+  await second.locator('.fw').fill('סיבת בדיקה');
+  await second.locator('.fs').click();
+  await expect.poll(() => receiver.admin.at(-1)).toMatchObject({ action: 'adminCorrect', count: 3, batch: 'T-2', seen: { count: '4', batch: 'T-2' } });
+});
