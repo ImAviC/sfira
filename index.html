@@ -140,7 +140,7 @@ const KEY='sfira.v3';
 let S = load();
 if(S.cfg){ KITS=S.cfg.kits; LOCS=S.cfg.locs; }
 function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) return Object.assign(blank(),s);}catch(e){} return blank(); }
-function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,leadCode:'',gone:null}; }
+function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,leadCode:'',gone:null,act:0,again:false}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
@@ -340,7 +340,7 @@ function vJoin(){
  */
 function vSetup(){
   const sel=(id,n,v)=>`<select id="${id}"><option value="">—</option>${Array.from({length:n},(_,i)=>`<option ${String(v)===String(i+1)?'selected':''}>${i+1}</option>`).join('')}</select>`;
-  main.innerHTML=`<div class="card"><h2>הגדרות</h2>${S.role&&S.site&&!S.name?'<div class="note">חסר שם. צריך למלא אותו לפני הספירה הבאה.</div>':''}
+  main.innerHTML=`${S.again?`<div class="note">${AT.again}</div>`:''}<div class="card"><h2>הגדרות</h2>${S.role&&S.site&&!S.name?'<div class="note">חסר שם. צריך למלא אותו לפני הספירה הבאה.</div>':''}
     <label>שם (יופיע בעמודת האחראי בגיליון)</label><input id="nm" value="${esc(S.name)}" autocomplete="name">
     <label>תפקיד</label><div class="seg" id="rl">${Object.entries(ROLES).map(([k,l])=>`<button type="button" data-r="${k}" class="${S.role===k?'on':''}">${l}</button>`).join('')}</div>
     <label>מיקום עיקרי</label><div class="seg" id="st">${LOCS.filter(l=>!isStore(l)).map(l=>`<button type="button" data-s="${l}" class="${S.site===l?'on':''}">${l}</button>`).join('')}</div>
@@ -356,7 +356,7 @@ function vSetup(){
     $('#mineBox').innerHTML = r==='mtb'? `<h3>הערכות שעליי</h3><div class="grid2">
       <div><label>ווסט מט״ב מס׳</label>${sel('mv',KITS.vest.n,m.vest)}</div><div><label>תיק אר״ן מס׳</label>${sel('ma',KITS.aran.n,m.aran)}</div>
       <div><label>ארגז שחלוף/תספוקת מס׳ (אם באמבולנס)</label>${sel('mt',KITS.tisp.n,m.tisp)}</div></div>
-      <label class="chk"><input type="checkbox" id="off" ${S.role==='mtb'&&!m.vest&&!m.aran?'checked':''}>לא בכוננות כרגע, אין עליי תיק</label>`
+      <label class="chk"><input type="checkbox" id="off" ${S.role==='mtb'&&!S.again&&!m.vest&&!m.aran?'checked':''}>לא בכוננות כרגע, אין עליי תיק</label>`
       : r==='medic'? `<h3>הערכה שעליי</h3><label>ערכת חובש מס׳</label>${sel('mm',KITS.medic.n,m.medic)}`
       : r==='q'? `<p class="sub">במסך הספירה תראה/י את כל הערכות, כולל מצב מחסן פלוגתי לסימון מהיר.</p>${S.leadCode||C.company===false?'':`<label for="lc">קוד אחראי/ת צר״פ (פעם אחת, צריך קליטה)</label><input id="lc" dir="ltr" autocapitalize="characters" autocomplete="off">`}` : '';
     const off=$('#off'); if(!off) return;
@@ -375,6 +375,7 @@ function vSetup(){
     if(r!=='q') S.leadCode='';
     if(r==='mtb'){ takeBag('vest',$('#mv').value); takeBag('aran',$('#ma').value); S.mine.tisp=$('#mt').value; }
     if(r==='medic') S.mine.medic=$('#mm').value;
+    if(!S.role) S.act=C.company?activationAt():companyNow(); S.again=false; // a phone set up now needs no choosing again
     S.role=r; if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.name=name; delete S._r; delete S._s;
     save(); go('count');
   };
@@ -1526,13 +1527,31 @@ const hasDraft=()=>Object.values(S.draft).some(d=>Date.now()-d.ts<12*3600e3);
 /** @returns {boolean} true when no count is under way that new lists could mix up */
 const canSwap=()=>!busy&&!qSel.size&&!hasDraft()&&view!=='receive';
 
-/** Ask the Sheet for newer lists. Without reception, or during a count, the phone keeps what it has. */
+/** @returns {number} When the current activation started, in milliseconds, or 0. */
+const activationAt=()=>C.company?.activation?.at||0;
+/**
+ * After a new activation, forgets what belonged to the previous one: the kits and place chosen here, and the last batch, expiry
+ * and place of each kit, because a number can now be another kit. Reports are never touched. Call only after canSwap().
+ * @returns {boolean} True when this medic has to choose kits again. The equipment lead carries none.
+ * Side effects: writes phone storage.
+ */
+function chooseAgain(){
+  if(activationAt()<=S.act||recv||freshRecv()) return false;
+  S.act=activationAt(); S.last={}; S.kitSeen={}; S.gone=null;
+  S.again=S.role==='mtb'||S.role==='medic';
+  if(S.again){ Object.keys(S.mine).forEach(k=>{ S.mine[k]=''; }); S.mineAt={}; S.site=''; delete S._s; }
+  save(); return S.again;
+}
+
+/** Ask the Sheet for newer lists, and whether kits must be chosen again. Without reception, or during a count, the phone keeps what it has. */
 async function refreshCfg(){
   if(!S.cfg||!SYNC()||!navigator.onLine) return;
   let j; try{ j=await post({action:'config'}); }catch(e){ return; }
-  if(!j.ok||!j.version||j.version===S.cfgV||!canSwap()) return;
-  useCfg(j.config,j.version);
-  if(S.role&&!S.site){ go('setup'); toast('רשימת המיקומים השתנתה. בחר/י מיקום ושמור/י.',6000); }
+  if(!j.ok||!j.version||!canSwap()) return;
+  const again=chooseAgain(), changed=j.version!==S.cfgV; if(!again&&!changed) return;
+  if(changed) useCfg(j.config,j.version);
+  if(again){ if(!$('#sst')) go('setup'); }
+  else if(S.role&&!S.site){ go('setup'); toast('רשימת המיקומים השתנתה. בחר/י מיקום ושמור/י.',6000); }
   else if(view==='count'&&!$('#sst')) go('count'); // leave the "saved" screen up
 }
 
@@ -1598,6 +1617,7 @@ async function refreshCompany(){
   askingCompany=true; redrawShut(); const j=await post({action:'company'},ASK_MS).catch(()=>null);
   askingCompany=false; reached=!!j?.ok;
   if(reached) keepCompany(j.company||false,j.now);
+  if(activationAt()>S.act) refreshCfg(); // the new lists come first, so that nobody chooses from the old ones
   redrawShut();
 }
 /**
@@ -1674,12 +1694,15 @@ async function setCompany(btn,change){
 /** The lead's screen: opening counts, planned openings and the handover. Side effects: replaces the screen. */
 function vCompany(){
   if(!isLead()) return go('setup');
+  if(start) return vStart();
   const c=C.company||{opened:0,closed:0,auto:[],handover:false}, at=openSince(c,companyNow());
   const sw=(id,on,label)=>`<button type="button" class="switch" id="${id}" role="switch" aria-checked="${on}" aria-label="${label}"><i></i></button>`;
   main.innerHTML=(at?`<div class="card"><h2 class="ok">${CT.leadOpenT}</h2><p class="sub">${CT.leadOpen(at)}</p><button type="button" id="cl" style="width:100%">${CT.close}</button><p class="sub">${CT.keeps}</p></div>`
       :`<div class="card"><h2>${CT.leadClosedT}</h2><p class="sub">${CT.leadClosed}</p><button type="button" class="primary" id="op">${CT.open}</button></div>`)
     +`<div class="card"><div class="rtop"><h2>${CT.auto}</h2>${sw('au',!!(plan||c.auto).length,CT.auto)}</div><div id="pl"></div></div>`
-    +`<div class="card"><div class="rtop"><h2>${CT.hand}</h2>${sw('ha',c.handover,CT.hand)}</div><p class="sub">${c.handover?CT.handOn:CT.handOff}</p></div>`;
+    +`<div class="card"><div class="rtop"><h2>${CT.hand}</h2>${sw('ha',c.handover,CT.hand)}</div><p class="sub">${c.handover?CT.handOn:CT.handOff}</p></div>`
+    +(c.activation?`<div class="card"><h2>${AT.title}</h2><p class="sub">${AT.about}</p><button type="button" id="ns" style="width:100%">${AT.begin}</button></div>`:'');
+  if($('#ns')) $('#ns').onclick=e=>openStart(e.currentTarget);
   if(at) $('#cl').onclick=e=>setCompany(e.currentTarget,{open:false}); else $('#op').onclick=e=>setCompany(e.currentTarget,{open:true});
   $('#ha').onclick=e=>setCompany(e.currentTarget,{handover:!c.handover});
   $('#au').onclick=e=>{
@@ -1748,6 +1771,97 @@ const nameKey=r=>r.kit+'|'+r.no;
 /** @param {string} id - Kit key and number. @returns {boolean} True while an unfinished count of it changed recently. */
 const isCounting=id=>!!S.draft[id]&&Date.now()-S.draft[id].ts<COUNTING_MS;
 /** @returns {object[]} This phone's reports of today that arrived, oldest first. */
+/* ============ A NEW ACTIVATION ============ */
+/* When forces are called up again, the equipment lead says which kits the company has and where they are. */
+const AT={
+  title:'הפעלה חדשה', about:'גויסתם שוב? כאן קובעים אילו ערכות יש לפלוגה. עושים את זה פעם אחת, בתחילת ההפעלה.', begin:'התחלת הפעלה חדשה',
+  step:n=>`שלב ${n} מתוך 3`, next:'המשך', back:'→ חזרה',
+  kitsT:'כמה ערכות יש לפלוגה?', kits:'המספרים הם מההפעלה הקודמת. משנים רק מה שהשתנה. אין ערכה כזאת? 0.', none:'אין בהפעלה הזאת', noDrugs:'בלי סמים, לא בספירת הסמים',
+  placesT:'איפה הציוד נמצא?', places:'החיילים יבחרו מהרשימה הזאת.', always:'תמיד ברשימה', newPlace:'מקום חדש', add:'הוספה', remove:'הסרה', noPlace:'צריך לפחות מקום אחד חוץ מהמחסן',
+  checkT:'הכול נכון?', placeRow:'מקומות', safe:'שום דבר לא נמחק. הנתונים של ההפעלה הקודמת נשמרים בגיליון, בלשונית נפרדת.', code:'קוד אחראי/ת צר״פ', go:'התחלת ההפעלה',
+  doneT:'ההפעלה מוכנה ✓', done:'הרשימה תתעדכן בכל טלפון כשיש קליטה. עכשיו אפשר לפתוח את הספירה.', later:'אפשר גם אחר כך, ממסך הפלוגה.',
+  summary:'הלשונית "סיכום סמים" לא התעדכנה. כדאי לעדכן את המנהל.', draft:'יש בטלפון הזה ספירה פתוחה. קודם לשלוח אותה או ללחוץ בה "התחל מחדש".',
+  again:'התחילה הפעלה חדשה. צריך לבחור שוב את הערכה שעליך.',
+};
+/* The setup being filled in, or null. Only in memory: nothing changes for the company before the last step. */
+let start=null;
+/** @param {object} o - The request. @param {number} [ms] - As for post(). @returns {Promise<object>} The reply, or an error in words when there is none. */
+const askSheet=(o,ms)=>post(o,ms).catch(()=>({ok:false,error:CT.noNet}));
+
+/**
+ * Opens the setup with the lists as the sheet holds them now.
+ * @param {HTMLButtonElement} btn - For the error beside it.
+ * Side effects: network. Replaces the screen.
+ */
+async function openStart(btn){
+  const j=await adminSave(btn,async()=>{
+    const cfg=await askSheet({action:'config'}); if(!cfg.ok) return cfg;
+    const c=await askSheet({action:'company'}); return c.ok?{...cfg,company:c.company}:c;
+  });
+  if(!j||view!=='company') return;
+  const {kits,others={},locs}=j.config, kit=(o,drugs)=>Object.entries(o).map(([k,K])=>({k,label:K.label,n:K.n,drugs}));
+  start={step:1,kits:[...kit(kits,true),...kit(others,false)],locs:locs.filter(l=>!isStore(l)),prev:j.company?.activation?.id||'',last:{}};
+  vStart();
+}
+/**
+ * Draws one step of the setup.
+ * @param {number} [step] - 1 to 3. The current one when missing.
+ * Side effects: replaces the screen.
+ */
+function vStart(step=start.step){
+  start.step=step;
+  const [title,body]=[[AT.kitsT,startKits],[AT.placesT,startPlaces],[AT.checkT,startCheck]][step-1];
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${AT.back}</button></div><div class="card"><div class="sub">${AT.step(step)}</div><h2>${title}</h2><div id="sb"></div>
+    <div style="margin-top:14px"><button type="button" class="primary" id="nx">${step===3?AT.go:AT.next}</button></div></div>`;
+  $('#bk').onclick=()=>{ if(step>1) return vStart(step-1); start=null; vCompany(); };
+  body($('#sb'),$('#nx')); scrollTo(0,0);
+}
+/** Step 1: how many kits of each type. @param {HTMLElement} box @param {HTMLButtonElement} next Side effects: fills the box and changes `start`. */
+function startKits(box,next){
+  const under=x=>[x.n===0?AT.none:'',x.drugs?'':AT.noDrugs].filter(Boolean).join(' · ');
+  box.innerHTML=`<p class="sub">${AT.kits}</p>`+start.kits.map((x,i)=>`<div class="rtop line"><div class="name">${esc(x.label)}<div class="sub un">${under(x)}</div></div>
+    <div class="step"><button type="button" class="mn" aria-label="פחות">−</button><input type="number" inputmode="numeric" min="0" value="${x.n}" data-i="${i}" aria-label="${esc(x.label)}"><button type="button" class="pl" aria-label="עוד">+</button></div></div>`).join('');
+  $$('.line',box).forEach((el,i)=>{
+    const x=start.kits[i], input=$('input',el), read=()=>{ x.n=isCount(input.value)?+input.value:null; $('.un',el).textContent=under(x); };
+    input.oninput=read;
+    [['.mn',-1],['.pl',1]].forEach(([b,d])=>{ $(b,el).onclick=()=>{ input.value=Math.max(0,(x.n||0)+d); read(); }; });
+  });
+  next.onclick=()=>{ clearErr(); const bad=start.kits.findIndex(x=>x.n===null); if(bad>=0) return errAt(next,WHOLE,$$('.step',box)[bad]); vStart(2); };
+}
+/** Step 2: the places soldiers choose from. @param {HTMLElement} box @param {HTMLButtonElement} next Side effects: fills the box and changes `start`. */
+function startPlaces(box,next){
+  box.innerHTML=`<p class="sub">${AT.places}</p>`+start.locs.map((l,i)=>`<div class="rtop line"><div class="name">${esc(l)}</div><button type="button" class="lx" data-i="${i}" aria-label="${AT.remove} ${esc(l)}">${AT.remove}</button></div>`).join('')
+    +`<div class="rtop line"><div class="name">${STORE}</div><span class="sub">${AT.always}</span></div><div class="rtop line"><input id="nl" placeholder="${AT.newPlace}" aria-label="${AT.newPlace}"><button type="button" class="soft" id="la">${AT.add}</button></div>`;
+  const take=()=>{ const l=$('#nl').value.trim(); if(l&&!isStore(l)&&!start.locs.includes(l)) start.locs.push(l); };
+  $$('.lx',box).forEach(b=>b.onclick=()=>{ start.locs.splice(+b.dataset.i,1); startPlaces(box,next); });
+  $('#la').onclick=()=>{ take(); startPlaces(box,next); };
+  next.onclick=()=>{ clearErr(); take(); if(!start.locs.length) return errAt(next,AT.noPlace,$('#nl')); vStart(3); }; // a place typed and not added would otherwise be lost
+}
+/** Step 3: everything once more, with the lead's code. @param {HTMLElement} box @param {HTMLButtonElement} next Side effects: fills the box. */
+function startCheck(box,next){
+  const row=(a,b)=>`<div class="rtop" style="padding:4px 0"><span>${esc(a)}</span><b>${esc(b)}</b></div>`;
+  box.innerHTML=start.kits.filter(x=>x.n).map(x=>row(x.label,x.n)).join('')+row(AT.placeRow,[...start.locs,STORE].join(', '))+`<div class="okmsg">${AT.safe}</div>`
+    +(admin?'':`<label for="ac">${AT.code}</label><input id="ac" type="password" dir="ltr" autocapitalize="characters" autocomplete="off">`);
+  next.onclick=()=>sendStart(next);
+}
+/**
+ * Starts the activation for the whole company. A retry after a lost reply starts nothing twice, see tryId().
+ * @param {HTMLButtonElement} btn - For the error beside it.
+ * Side effects: network. The new lists are kept on this phone. The code is asked again here because the phone remembers it.
+ */
+async function sendStart(btn){
+  clearErr(); const leadCode=admin?'':$('#ac').value.trim().toUpperCase();
+  if(!admin&&!leadCode) return errAt(btn,CT.noCode,$('#ac'));
+  if(hasDraft()) return errAt(btn,AT.draft);
+  const o={prev:start.prev,counts:Object.fromEntries(start.kits.map(x=>[x.k,x.n])),locs:[...start.locs,STORE]}, id=tryId(start.last,o);
+  const j=await adminSave(btn,()=>askSheet({action:'leadActivate',...(admin?{adminCode:admin}:{leadCode}),by:S.name,id,...o},BIG_MS)); if(!j) return;
+  start=null; if(leadCode) S.leadCode=leadCode;
+  reached=true; keepCompany(j.company,j.now); useCfg(j.config,j.version); chooseAgain();
+  if(view!=='company') return go(view);
+  main.innerHTML=`${j.summary?`<div class="note">${AT.summary}</div>`:''}<div class="card"><h2 class="ok">${AT.doneT}</h2><p class="sub">${AT.done}</p><button type="button" class="primary" id="op">${CT.open}</button><p class="sub">${AT.later}</p></div>`;
+  $('#op').onclick=e=>setCompany(e.currentTarget,{open:true}); scrollTo(0,0);
+}
+
 const mineToday=()=>S.records.filter(r=>r.sent&&!r.took&&dayOf(r.ts)===dayOf(Date.now()));
 
 /**

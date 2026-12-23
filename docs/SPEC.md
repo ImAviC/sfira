@@ -79,6 +79,18 @@ The admin is above every role and is not in the role list, because anyone can pi
 - **מיקומים**: adding and removing places. `מחסן פלוגתי` cannot be removed.
 - List edits are saved together with one reason. The receiver then rebuilds `סיכום סמים`. If that fails, the lists are still saved and the app says so.
 
+### A new activation
+
+When forces are called up again, the equipment lead sets up the company from "הפעלה חדשה" in הפלוגה. It needs reception, and nothing changes for the company before the last step.
+
+1. How many kits there are of each type, starting from the numbers of the last activation. 0 means that the company has none. Kits with no drugs are marked as outside the drug count.
+2. Which places soldiers choose from. `מחסן פלוגתי` is always there. At least one more is needed.
+3. Everything once more, and the lead's code again, because the phone remembers it. The admin is not asked for it.
+
+Then counting is closed until the lead opens it, or until the next planned opening. New kit types and standards stay with the admin.
+
+Every other phone learns of it at its next refresh with reception, together with the new lists. A medic keeps the name and role, and chooses the place and kits again. The last batch, expiry and place of each kit are forgotten, because a number can now be another kit. Waiting reports are never touched, and a count or handover under way is finished first. A phone set up for the first time during the activation is not asked again.
+
 ### List updates
 
 With reception, the app checks for newer lists when it opens, when it comes back to the screen and when reception returns. It does not switch during an open count, or while kits are marked in storage mode, because fields could then belong to the wrong item. For the same reason the admin cannot save lists while the same phone has an open count, and an unfinished count is restored only with the lists it was made with. A phone whose main place was removed is sent to settings, and a chosen kit number that no longer exists is cleared.
@@ -225,8 +237,8 @@ The app tries to send after each report, when it opens, when reception returns, 
   - `adminCorrect` takes `id`, `kit`, `no`, `sub`, `drug`, `count`, `batch`, `exp` (`YYYY-MM`), `loc`, `reason` and `seen` (the values on the admin's screen), and returns `rows`.
   - `adminConfig` takes `id`, `version`, `config`, `reason` and returns the new lists, and `summary: true` when `סיכום סמים` could not be rebuilt.
 - Handover: `lastCounts` takes `kits: [{kit, no}]` and returns `kits: [{kit, no, rows: [{sub, drug, count}]}]`. `bags` takes `kits: [{kit, no, since}]`, `since` in milliseconds, and returns `moved: [{kit, no, to}]`. `photo` takes `id`, `ho` and `data` (JPEG data URL) and returns `{ok, received: [id], unknown?}`; `unknown` means its handover has not arrived. Photos are sent one by one, after the reports.
-- The company: `{code, action: "company"}` returns `{ok, company: {opened, closed, auto: [{days, at}], handover}, now}`. `opened` and `closed` are when each was last pressed, in milliseconds. `days` are 0 to 6 from Sunday, and `at` is `HH:MM` in Israel. `now` is the receiver's time, which the phone uses here when its own clock is more than a minute off. A reply without `company` comes from a receiver before version 13.
-- The equipment lead: `{code, leadCode, action, by, ...}`, or with `adminCode`, returns `{ok, company, now}` or `{ok: false, error, wrongLead?}`. `leadLogin` changes nothing. `leadSet` takes any of `open` (true or false), `auto` and `handover`, and changes only those.
+- The company: `{code, action: "company"}` returns `{ok, company: {opened, closed, auto: [{days, at}], handover, activation: {id, at}}, now}`. `opened` and `closed` are when each was last pressed, in milliseconds. `days` are 0 to 6 from Sunday, and `at` is `HH:MM` in Israel. `now` is the receiver's time, which the phone uses here when its own clock is more than a minute off. A reply without `company` comes from a receiver before version 13.
+- The equipment lead: `{code, leadCode, action, by, ...}`, or with `adminCode`, returns `{ok, company, now}` or `{ok: false, error, wrongLead?}`. `leadLogin` changes nothing. `leadSet` takes any of `open` (true or false), `auto` and `handover`, and changes only those. `leadActivate` takes `id`, `prev` (the activation the phone knew), `counts` (`{key: number}`) and `locs`, and returns also `config`, `version` and `summary` as `adminConfig`. Repeating an `id` is harmless. When another phone started one in the meantime it is refused. A receiver before version 14 sends no `activation`, and the app then does not offer a new one.
 - Who else counted: `{code, action: "today", phone, by, kits: [{kit, no, ago?}]}`, at most 100 kits. `ago` is the milliseconds since the last change in an open count, and is missing when the phone is not counting that kit. Returns `{ok, counted: [{id, kit, no, by, at, hand?}], counting: [{kit, no, by}]}`, without the asking phone in `counting`. `hand` marks a received bag.
 - Reports: `{code, records: [...]}`, at most 40, returns `{ok, received: [ids], hands: [ids], missing: [{id, drugs}], error?}`. `hands` are the reports whose handover is in `העברות`. `missing` names the items of a report that have no line in `סמים`. A receiver from before version 12 does not send it, and then nothing is said.
 
@@ -286,6 +298,13 @@ The app tries to send after each report, when it opens, when reception returns, 
 - The storage room was called `מחסן` before version 14. The receiver writes the new name also when an older phone sends the old one, and the app knows both, because a phone can still hold the old lists.
 - A removed place is still accepted in reports, so a phone that was offline is not blocked.
 
+**What the receiver does with a new activation**
+- It copies `סמים` and `סיכום סמים` to tabs named by the date, for example `סמים עד 31.12.2030`, and only then empties the counts in `סמים`. The copied summary has numbers and no formulas. `ספירות` and `העברות` stay as they are.
+- It gives every numbered kit its lines, removes the lines of kits the company no longer has, and saves the lists. A line of a kit that is in no list was added by hand, so it stays, without its count.
+- A stop halfway is finished by a retry with the same `id`, without copying again.
+- A report counted before the start is logged, marked `נספר בהפעלה הקודמת`, and does not change `סמים`. A handover or a mark from before it is recorded in `העברות` without a comparison.
+- `setupActivation()` must run before a version with this is published. It renames the storage room, extends the lists and rebuilds `סיכום סמים`. It is safe to run again, and starts no activation.
+
 **What the user sees**: "הגיע לגיליון ✓" only after the receiver confirms. Otherwise the report is shown as waiting on the phone, and the tab shows how many are waiting. The שליחה screen updates by itself after every send. An item with no line in `סמים` is named under the confirmation after a count, and beside the report under "נשלחו לאחרונה".
 
 ## 8. Opening with no reception, and updates
@@ -311,6 +330,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 6. **A handover identifies people only by typed names.** The signatures are not checked against anything.
 7. **Until a handover made with no reception is sent, `סמים` and the giver's phone still show the giver.**
 8. **A handover that arrives after a newer count of the same bag** is recorded in `העברות` without a comparison, and does not change `סמים`.
+9. **A phone with no reception does not know that an activation started.** It can count a kit by its old number. If that is after the start, the count goes into the new activation.
 
 ## 10. Planned, not built
 
@@ -359,3 +379,6 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 26. Set an automatic opening for today, a few minutes ahead. Open the app on the second phone with reception, then put it in airplane mode. Expect the count to appear within a minute of that hour.
 27. With "קבלת תיק באפליקציה" off, press "קיבלתי תיק ממט״ב אחר" on a senior medic's phone and pick the bag of another one. In the sheet expect one line in `העברות`, the new name in `סמים` and the same quantities. On the other medic's phone expect the bag to disappear, with a note that names who took it.
 28. On a phone that has version 6 with one report waiting and a count half filled in, move to this version. Expect the count to be restored and the report to be sent.
+29. On a copy of the sheet, as the lead, press "התחלת הפעלה חדשה" in הפלוגה, change one number and one place, and enter the code. Expect two new dated tabs with the old counts, an empty `סמים` with a line for every kit, and counting closed.
+30. On a medic's phone that was set up before, with one report waiting in airplane mode, turn reception on. Expect the report in `ספירות` marked `נספר בהפעלה הקודמת`, no change in `סמים`, and the app asking to choose the kit again.
+31. Open the count of a closed box, press each of the three answers, and send "נמסר לצוות אחר". Expect 0 and `חסר` in `סמים`.

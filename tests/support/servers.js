@@ -83,6 +83,23 @@ function adminReply(r, body) {
 }
 
 /**
+ * Starts a new activation as Code.js does, as far as phones can tell. Repeating an id changes nothing.
+ * @param {object} r - The stand-in receiver.
+ * @param {object} body - The request.
+ * @returns {object} The reply.
+ * Side effects: changes `r.company` and `r.config`.
+ */
+function activate(r, body) {
+  if (r.company.activation.id !== body.id) {
+    if (r.company.activation.id !== body.prev) return { ok: false, error: 'כבר התחילה הפעלה חדשה מטלפון אחר. צריך לחזור למסך הפלוגה.' };
+    const at = Date.now(), set = kits => Object.fromEntries(Object.entries(kits || {}).map(([k, K]) => [k, { ...K, n: body.counts[k] ?? K.n }]));
+    Object.assign(r.company, { closed: at, activation: { id: body.id, at } });
+    r.config = { ...r.config, kits: set(r.config.kits), others: set(r.config.others), locs: body.locs };
+  }
+  return { ...lists(r.config), summary: r.summaryFails, company: r.company };
+}
+
+/**
  * Answers one action of the equipment lead as Code.js does, without its checks, which are tested in sfira-backend.
  * @param {object} r - The stand-in receiver.
  * @param {object} body - The request.
@@ -92,6 +109,7 @@ function adminReply(r, body) {
 function leadReply(r, body) {
   if (body.leadCode !== LEAD_CODE && body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד אחראי/ת צר״פ שגוי', wrongLead: true };
   r.lead.push(body);
+  if (body.action === 'leadActivate') return activate(r, body);
   if (typeof body.open === 'boolean') r.company[body.open ? 'opened' : 'closed'] = Date.now();
   for (const field of ['auto', 'handover']) if (field in body) r.company[field] = body[field];
   return { ok: true, company: r.company };
@@ -170,7 +188,7 @@ async function startReceiver() {
     });
   });
   return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], photos: [], asks: [], counting: [], old: false, lead: [], companyAsks: 0,
-    company: { opened: Date.now(), closed: 0, auto: [], handover: true },
+    company: { opened: Date.now(), closed: 0, auto: [], handover: true, activation: { id: '', at: 0 } },
     rows: [{ sub: '', drug: 'פריט א', tak: 9, count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א', status: 'חסר' }], release: () => {} });
 }
 

@@ -6,6 +6,7 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 
 - The place "מחסן" is now called "מחסן פלוגתי".
 - For the closed exchange box, the app asks only whether it is there and closed, was given to another team, or was opened or damaged. Its contents are never counted.
+- When a new activation starts, the equipment lead sets which kits the company has and where, in הפלוגה. Everyone then chooses their kit and place again. Counts start from nothing, and the old ones stay in the sheet.
 
 ## Version 13
 
