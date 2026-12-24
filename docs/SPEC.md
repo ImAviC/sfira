@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 16, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 17, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -19,7 +19,8 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 | Sheet tab `סמים` | Google Sheet | The current state: one line per item per kit, or one for each of its batches, updated by each report |
 | Sheet tab `סיכום סמים` | Google Sheet | Totals by kit, drug and place, rebuilt by the receiver from the lists |
 | Sheet tabs `ערכות ותקנים`, `מיקומים` | Google Sheet | The kits, standards and places the phones use |
-| Sheet tab `העברות` | Google Sheet | One line per bag handed from one senior medic to another, with both signatures and a link to the photos |
+| Sheet tab `העברות` | Google Sheet | One line for the drugs of a bag, or for a bag with its permanent equipment, handed from one senior medic to another. `מה עבר` says which. With both signatures, and a link to the photos of drugs |
+| Sheet tab `ציוד קבוע` | Google Sheet | Who has each bag now, since when, and what was missing in it |
 | Private folder in the owner's Google Drive | Google Drive | The photos of each handover |
 | Sheet tab `יומן שינויים` | Google Sheet | Every change to those lists, and every choice of the equipment lead: when, who, why, what |
 
@@ -45,7 +46,7 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 
 | Role | Key | Must choose | Sees |
 |---|---|---|---|
-| Senior medic (ambulance) | `mtb` | At least a vest or an אר״ן bag, or "לא בכוננות"; the exchange box is optional | Only the chosen kits |
+| Senior medic (ambulance) | `mtb` | At least one part of a vest or an אר״ן bag, or "לא בכוננות"; the exchange box is optional | Only the chosen kits. A bag without its drugs is listed and not counted |
 | Medic | `medic` | One kit number | Only that kit |
 | Company medical equipment lead | `q` | The lead's code, once | Every kit, in storage mode |
 
@@ -159,30 +160,43 @@ With reception, the app checks for newer lists when it opens, when it comes back
 
 **Unfinished counts** are kept on every change and restored for 12 hours, with an option to start again.
 
-### Receiving a bag from another senior medic
+### Receiving from another senior medic
 
-There are two ways, and the lead chooses which one the company sees. Both work while counting is closed.
+A bag has two parts, and each changes hands and is signed for on its own: **the drugs**, and **the bag with its permanent equipment** (items that are not used up and are paid for when lost). So the drugs can be with one medic and the bag with another. Only the medic who has the drugs is asked to count them.
 
-**Marking only**, when "קבלת תיק באפליקציה" is off. The receiver presses "קיבלתי תיק ממט״ב אחר", picks a vest, an אר״ן bag or both, and presses "קיבלתי". There is no photo, count, name to type or signature in the app, and people sign on paper. `העברות` gets a line with who gave it, taken from `סמים`, who received it and when. The name in `סמים` changes, and the numbers do not. Receiving a second bag of the same type gives the warning described below, and says when a count under way will be dropped. The giver does nothing: the bag leaves that phone as described below.
+The count screen of a senior medic opens with "מה עליי": each bag, and which parts of it are on this medic. In settings each number has two ticks, one for each part, both ticked at first.
 
-**The full handover**, when it is on. One that was already started can be finished after it is turned off.
+There are two ways to receive, and the lead chooses which one the company sees. Both start with "קבלה ממט״ב אחר" and work while counting is closed.
 
-At a duty change a bag passes, with its drugs, from the medic going off duty to the one coming on. It keeps its number. Everything happens on the receiver's phone, with both present, and works with no reception.
+**Marking only**, when "קבלת תיק באפליקציה" is off. The receiver picks numbers, leaves a tick beside each part that was received, and presses "קיבלתי". There is no photo, count, list, name to type or signature in the app, and people sign on paper. `העברות` gets a line for each part with who gave it, taken from the sheet, who received it and when. For drugs, the name in `סמים` changes and the numbers do not. For a bag, the name in `ציוד קבוע` changes and what was missing stays.
 
-1. The receiver presses "קבלת תיק ממט״ב אחר" on the count screen and picks a vest, an אר״ן bag or both.
-2. One to six photos are required.
-3. The bag is counted as in an ordinary count, with the same rules.
-4. The next screen shows the numbers, which can no longer be changed there. A line that differs from the last count in `סמים` is marked, and one reason is required for all of them. The numbers are locked while the sheet is asked. With no answer within 5 seconds the screen says there is no comparison.
-5. The giver's name is typed. It cannot be the same as the receiver's. Both sign with a finger, and a dot is not a signature. Going back to correct a number clears both signatures, so a signature always belongs to the numbers shown above it.
-6. After saving, the bag belongs to the receiver on that phone, and in `סמים` once the report arrives.
+**The full handover**, when it is on. One that was already started can be finished after it is turned off. Everything happens on the receiver's phone, with both present, and works with no reception. The receiver first chooses drugs, bag, or both. With both, the drugs come first and are saved with their own signatures before the bag starts.
 
-There is no way to save without both signatures. If the giver is absent or refuses, the receiver can only make an ordinary count.
+The drugs:
 
-The giver's phone asks the sheet about its bags when it opens, comes back to the screen or regains reception, and when the same-day check shows that one was received. A bag that someone received after this medic took it is removed, with a message. The count screen also names who took it until the end of the day. A medic left with no bag is shown as "לא בכוננות", and the exchange box is cleared too. An unfinished count of it is dropped, because sending it would make the giver responsible again.
+1. The number of the vest, the אר״ן bag or both, and one to six photos.
+2. The drugs are counted as in an ordinary count, with the same rules.
+3. The next screen shows the numbers, which can no longer be changed there. A line that differs from the last count in `סמים` is marked, and one reason is required for all of them. The numbers are locked while the sheet is asked. With no answer within 5 seconds the screen says there is no comparison.
+4. The giver's name is typed, and both sign.
 
-The phone shows one bag of each type. Receiving a second one replaces the first on the phone, with a warning that `סמים` still names this medic for the first.
+The bag:
 
-If the phone closes the app in the middle, the chosen bags, their places and the count are restored for 12 hours. Photos and signatures are not.
+1. Every item of its permanent equipment is marked "יש" or "חסר". "✓ הכול נמצא" marks all. A missing item needs a few words on what happened. No photo.
+2. The next screen shows how many were found and what is missing. The giver's name is filled in when the drugs were just signed for. Both sign once for the whole bag.
+
+The list of equipment comes from the receiver with the kits. A phone that does not have it yet cannot sign for a bag, and says so. Drugs are not affected.
+
+The giver's name cannot be the same as the receiver's. A dot is not a signature. Going back to correct something clears both signatures, so a signature always belongs to what is shown above it. There is no way to save without both signatures. If the giver is absent or refuses, the receiver can only make an ordinary count.
+
+After saving, the part belongs to the receiver on that phone, and in the sheet once the report arrives.
+
+The giver's phone asks the sheet about each part when it opens, comes back to the screen or regains reception, and when the same-day check shows that drugs were received. A part that someone received after this medic took it is removed, with a message. The count screen also names who took it until the end of the day. A medic left with nothing is shown as "לא בכוננות", and the exchange box is cleared too. An unfinished count of drugs that left is dropped, because sending it would make the giver responsible again.
+
+The phone shows one of each type: one vest's drugs, one vest's equipment, and the same for the אר״ן bag. Receiving a second one replaces the first on the phone, with a warning that the sheet still names this medic for it, and that a count under way will be dropped. When the drugs are of one number and the equipment of another, settings say so, and saving without a change keeps both.
+
+If the phone closes the app in the middle, what was chosen, the giver's name, the marks on the list and the count are restored for 12 hours. Once the drugs are saved, only the bag is left, also after going back. Photos and signatures are not restored.
+
+A phone from before version 17 is taken to have both parts of whatever bag it had.
 
 This does not replace a signature on the official forms.
 
@@ -242,19 +256,19 @@ The app tries to send after each report, when it opens, when reception returns, 
 
 **Request**: `POST` to `SYNC_URL` as `text/plain`, which avoids a CORS preflight that Apps Script cannot answer.
 
-- Entry and list updates: `{code, action: "config"}` returns `{ok: true, config: {unit, locs, kits, others}, version}`. `others` holds the kits with no drugs: `{key: {label, n}}`. A receiver from before version 14 does not send it. The version changes whenever the lists do. A reply without one is ignored for updates.
+- Entry and list updates: `{code, action: "config"}` returns `{ok: true, config: {unit, locs, kits, others, gear}, version}`. `gear` is the permanent equipment: `{vest: [{item, n}], aran: [...]}`. Item names are unique in a bag. A receiver from before version 17 does not send it. `others` holds the kits with no drugs: `{key: {label, n}}`. A receiver from before version 14 does not send it. The version changes whenever the lists do. A reply without one is ignored for updates.
 - Admin: `{code, adminCode, action, by, ...}` returns `{ok, error?, ...}`.
   - `adminLogin` returns the same as `config`.
   - `adminRows` takes `kit`, `no` and returns `rows`: `{sub, drug, tak, count, batch, exp (MM/YYYY), loc, status, total?}`, one for each batch. `total` is there when the drug has several.
   - `adminCorrect` takes `id`, `kit`, `no`, `sub`, `drug`, `count`, `batch`, `exp` (`YYYY-MM`), `loc`, `reason` and `seen` (the values on the admin's screen), and returns `rows`.
   - `adminConfig` takes `id`, `version`, `config`, `reason` and returns the new lists, and `summary: true` when `סיכום סמים` could not be rebuilt.
-- Handover: `lastCounts` takes `kits: [{kit, no}]` and returns `kits: [{kit, no, rows: [{sub, drug, count, lots: [{count, batch, exp}]}]}]`, with every batch in `lots`, also a single one, and `exp` as `YYYY-MM` or empty. Lines never counted are left out. It also fills in the next count, see section 4. A receiver from before version 16 sends no `lots`, and then the phone uses its own memory. `bags` takes `kits: [{kit, no, since}]`, `since` in milliseconds, and returns `moved: [{kit, no, to}]`. `photo` takes `id`, `ho` and `data` (JPEG data URL) and returns `{ok, received: [id], unknown?}`; `unknown` means its handover has not arrived. Photos are sent one by one, after the reports.
+- Handover: `lastCounts` takes `kits: [{kit, no}]` and returns `kits: [{kit, no, rows: [{sub, drug, count, lots: [{count, batch, exp}]}]}]`, with every batch in `lots`, also a single one, and `exp` as `YYYY-MM` or empty. Lines never counted are left out. It also fills in the next count, see section 4. A receiver from before version 16 sends no `lots`, and then the phone uses its own memory. `bags` takes `kits: [{kit, no, part, since}]`, `since` in milliseconds and `part` `drugs` or `bag`, and returns `moved: [{kit, no, part, to}]`. Without `part` it is about the drugs. `photo` takes `id`, `ho` and `data` (JPEG data URL) and returns `{ok, received: [id], unknown?}`; `unknown` means its handover has not arrived. Photos are sent one by one, after the reports.
 - The company: `{code, action: "company"}` returns `{ok, company: {opened, closed, auto: [{days, at}], handover, activation: {id, at}}, now}`. `opened` and `closed` are when each was last pressed, in milliseconds. `days` are 0 to 6 from Sunday, and `at` is `HH:MM` in Israel. `now` is the receiver's time, which the phone uses here when its own clock is more than a minute off. A reply without `company` comes from a receiver before version 13.
 - The equipment lead: `{code, leadCode, action, by, ...}`, or with `adminCode`, returns `{ok, company, now}` or `{ok: false, error, wrongLead?}`. `leadLogin` changes nothing. `leadSet` takes any of `open` (true or false), `auto` and `handover`, and changes only those. `leadActivate` takes `id`, `prev` (the activation the phone knew), `counts` (`{key: number}`) and `locs`, and returns also `config`, `version` and `summary` as `adminConfig`. Repeating an `id` is harmless. When another phone started one in the meantime it is refused. A receiver before version 14 sends no `activation`, and the app then does not offer a new one.
 - Who else counted: `{code, action: "today", phone, by, kits: [{kit, no, ago?}]}`, at most 100 kits. `ago` is the milliseconds since the last change in an open count, and is missing when the phone is not counting that kit. Returns `{ok, counted: [{id, kit, no, by, at, hand?}], counting: [{kit, no, by}]}`, without the asking phone in `counting`. `hand` marks a received bag.
 - Reports: `{code, records: [...]}`, at most 40, returns `{ok, received: [ids], hands: [ids], missing: [{id, drugs}], error?}`. `hands` are the reports whose handover is in `העברות`. `missing` names the items of a report that have no line in `סמים`. A receiver from before version 12 does not send it, and then nothing is said.
 
-**Report**: `id`, `ts` (ISO time of the count), `by`, `role`, `kit`, `mkt`, `no`, `loc`, `rows`, and `ho` for a received bag: `id` (shared by bags received together), `from`, `signFrom` and `signTo` (PNG data URLs), `gapReason`, `photos` (ids). A bag that was only marked as received has `took: true` and no rows, and is marked as sent only when its id is in `hands` too.
+**Report**: `id`, `ts` (ISO time of the count), `by`, `role`, `kit`, `mkt`, `no`, `loc`, `rows`, and `ho` for what was received with signatures: `id` (shared by the drugs of two bags received together, and never by drugs and a bag), `from`, `signFrom` and `signTo` (PNG data URLs), `gapReason`, `photos` (ids). What was only marked as received has `took: true` and no rows, and is marked as sent only when its id is in `hands` too. A bag with its permanent equipment has `part: "bag"` and no rows, and when signed also `gear: [{item, ok, why?}]`. Without `part`, `ho` and `took` are about the drugs.
 **Row**: `sub`, `drug`, `tak` (standard), `count`, `batch`, `exp` (`YYYY-MM`), `status`, `reason`, `seal` on a `kitDrug` line, and `lots` when there are several batches: `[{count, batch, exp}]`, at least two. `count` is then their total, `batch` all their numbers and `exp` the earliest expiry, so a receiver from before version 11 still records the right total.
 
 **What the receiver does**
@@ -285,13 +299,23 @@ The app tries to send after each report, when it opens, when reception returns, 
 
 **What the receiver does with a handover**
 - It handles the report as any other, and marks it `קבלת תיק` in `סוג`. `סמים` then shows the receiver as responsible.
+- These are for the drugs. A bag is described below.
 - It adds one line per bag to `העברות`: both names and signatures, what was received, the differences from `סמים` before it, the reason, and who was responsible before. A difference is marked in red, and `לא הושווה` means there was nothing to compare with. A resend adds nothing.
 - A handover that cannot be written is not confirmed, and does not hold up the reports sent with it.
 - If the sheet refuses the picture of a signature, its data is kept as text in the cell.
 - A photo goes to a folder of its own for each handover, and the line gets a link and the number that arrived.
 - `setupHandover()` must run, and Drive access be approved, before a version with this is published. Without it the script cannot answer any phone. The receiver goes live before the app: with an older receiver, handovers wait on the phone.
 
-**What the receiver does with a bag that was only marked**
+**What the receiver does with a bag and its permanent equipment**
+- It adds a line to `העברות` with `תיק וציוד קבוע` in `מה עבר`, how many items were found, what is missing, in red, and the reasons. A marked one has `על הדף` in place of the signatures. Nothing changes in `סמים` or `ספירות`.
+- It writes the new holder in `ציוד קבוע`, and what is missing when it was signed in the app. When a newer handover of that bag or a new activation is already there, only `העברות` gets a line.
+- A resend adds nothing, and does not undo what people wrote in `ציוד קבוע` since.
+- `ציוד קבוע` learns only from handovers. A holder chosen in settings is not sent, so a bag has no name there until its first handover.
+- The list of equipment is in the script, `GEAR`. Changing it needs a new version of the script, and phones get it as they get new lists.
+- An `העברות` tab from before version 17 gets the new column by itself, and its old lines count for both parts. `setupHandover()` must run again before this version is published.
+- The receiver goes live before the app. One from before version 17 does not know the two parts: it sends no list, and then the app does not let a bag be signed for or marked. Going back to it needs the column `מה עבר` deleted first.
+
+**What the receiver does with drugs that were only marked**
 - It adds one line to `העברות`, with `על הדף` in place of the signatures. A resend adds nothing. Nothing is added to `ספירות`.
 - The receiver's name goes to the lines of that kit in `סמים` that were not counted after the mark. A correction by the admin is not a count here. A check of an אר״ן bag by the lead or the admin is not one either. When a newer count or handover exists, the giver is left empty, because `סמים` no longer names that person. The same goes for who was responsible before a full handover.
 - A count made before the mark that arrives after it updates the numbers, and the name stays the receiver's.
@@ -318,7 +342,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 - A removed place is still accepted in reports, so a phone that was offline is not blocked.
 
 **What the receiver does with a new activation**
-- It copies `סמים` and `סיכום סמים` to tabs named by the date, for example `סמים עד 31.12.2030`, and only then empties the counts in `סמים`. The copied summary has numbers and no formulas. `ספירות` and `העברות` stay as they are.
+- It copies `סמים`, `סיכום סמים` and `ציוד קבוע` to tabs named by the date, for example `סמים עד 31.12.2030`, and only then empties the counts in `סמים` and the holders in `ציוד קבוע`. The copied summary has numbers and no formulas. `ספירות` and `העברות` stay as they are.
 - It gives every numbered kit its lines, removes the lines of kits the company no longer has, and saves the lists. A line of a kit that is in no list was added by hand, so it stays, without its count.
 - A start that stopped halfway is finished by the next request from any phone, before that request is handled and without copying again. Until then reports are not confirmed and wait on the phones, so no count made since the start is emptied.
 - Text typed in `סיכום סמים` stays, except the number of kits, which belongs to the last activation.
@@ -355,7 +379,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 16. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 17. Each needs its own agreed spec before work starts.
 
 - **Daily check**: short and visual, covering kits present and sealed, devices charged, oxygen, and the ambulance.
 - **Weekly check**: thorough, item by item against the standard, with device tests and a list of what is missing.
@@ -364,7 +388,7 @@ Requested or proposed for the system, and absent from version 16. Each needs its
 
 An early prototype had versions of the first three. It is not in this repository.
 
-**Open question**: early on, role codes were proposed instead of names. Version 16 sends the typed name.
+**Open question**: early on, role codes were proposed instead of names. Version 17 sends the typed name.
 
 ## 11. Checking a change
 
@@ -383,7 +407,7 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 9. Open the app twice on the same phone, both on the new version. On Android use the icon and a Chrome tab. On iPhone use two Safari tabs, because the installed app and Safari do not share storage. In airplane mode, save a report in the second copy and close it, then save one in the first. Close the first and open it again. Expect 2 reports waiting under שליחה, and both in the sheet once reception returns.
 10. In airplane mode, count a kit on one phone. Then count the same kit with other numbers on a second phone with reception. Turn reception back on for the first phone and open the app. Expect both counts in `ספירות`, the first marked in `סוג`, and the second one's numbers in `סמים`.
 11. As the equipment lead, open a kit with several packs, mark one pack as not intact, and enter what is left in it. Expect the total in `סמים` to include it.
-12. As a senior medic with no bag, press "קבלת תיק ממט״ב אחר", pick a bag, take a photo with the camera and count. Expect the camera to open, and the app to return to the same screen afterwards with the photo shown.
+12. As a senior medic with no bag, press "קבלה ממט״ב אחר" and "סמים", pick a bag, take a photo with the camera and count. Expect the camera to open, and the app to return to the same screen afterwards with the photo shown.
 13. Sign for both with a finger. Expect the page not to scroll while signing. Save, and in the sheet expect one line in `העברות` with two visible signatures and a link that opens the photo.
 14. Repeat steps 12 and 13 in airplane mode, close the app before turning reception back on, then open it. Expect the handover and the photo to arrive once.
 15. On a second phone set up with the same bag, open the app after the handover arrived. Expect the bag to disappear with a message, and "לא בכוננות".
@@ -398,7 +422,7 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 24. As the equipment lead, enter the lead's code in הגדרות and open הפלוגה. On a second phone set up as a medic, expect "הספירה עוד לא נפתחה". Press "פתיחת הספירה לפלוגה" on the first, and within a minute expect the count on the second.
 25. Close counting. Put the second phone in airplane mode, open the app and expect "אין קליטה". Press "אמרו לי שנפתחה, להתחיל", count and send. Turn reception on and expect the report in the sheet, although counting is closed.
 26. Set an automatic opening for today, a few minutes ahead. Open the app on the second phone with reception, then put it in airplane mode. Expect the count to appear within a minute of that hour.
-27. With "קבלת תיק באפליקציה" off, press "קיבלתי תיק ממט״ב אחר" on a senior medic's phone and pick the bag of another one. In the sheet expect one line in `העברות`, the new name in `סמים` and the same quantities. On the other medic's phone expect the bag to disappear, with a note that names who took it.
+27. With "קבלת תיק באפליקציה" off, press "קבלה ממט״ב אחר" on a senior medic's phone and pick the bag of another one, with both ticks. In the sheet expect two lines in `העברות`, the new name in `סמים` and in `ציוד קבוע`, and the same quantities. On the other medic's phone expect the bag to disappear, with a note that names who took it.
 28. On a phone that has version 6 with one report waiting and a count half filled in, move to this version. Expect the count to be restored and the report to be sent.
 29. On a copy of the sheet, as the lead, press "התחלת הפעלה חדשה" in הפלוגה, change one number and one place, and enter the code. Expect two new dated tabs with the old counts, an empty `סמים` with a line for every kit, and counting closed.
 30. On a medic's phone that was set up before, with one report waiting in airplane mode, turn reception on. Expect the report in `ספירות` marked `נספר בהפעלה הקודמת`, no change in `סמים`, and the app asking to choose the kit again.
@@ -406,3 +430,6 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 32. Count an אר״ן bag on a senior medic's phone, then count the same bag on the equipment lead's phone with another quantity. In `סמים` expect the new quantity, the medic's name, and a note with "נספר ע״י" and the lead's name. Repeat the lead's count in airplane mode, turn it off, and expect the same.
 33. Count a kit with a batch and an expiry on one phone, and wait for "הגיע לגיליון ✓". On a second phone set up with the same kit, open the app with reception. Expect the same batch and expiry, and empty quantities. Close it, turn on airplane mode and open it. Expect the same.
 34. On the second phone change the expiry of one drug and send. Open the first phone with reception, and expect the new expiry there.
+35. As a senior medic, press "קבלה ממט״ב אחר" and "גם סמים וגם תיק" in airplane mode. Sign for the drugs, mark one item of the bag as missing, and close the app. Open it, press "המשך הקבלה", and expect the bag with that mark and the giver's name. Sign, and turn reception on. In `העברות` expect two lines, each with its own two signatures. In `ציוד קבוע` expect the receiver's name and the missing item.
+36. On a third phone, receive only the bag. On the second phone expect a message that it left, the drugs still there, and the count still asked for. On the third expect no count.
+37. On a phone that has version 16 with a bag, move to this version. Expect both parts in "מה עליי".

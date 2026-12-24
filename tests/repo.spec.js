@@ -26,13 +26,15 @@ test('no catalogue or personal numbers in the public repo', () => {
 // Matches names, places and numbers. It cannot recognise a quantity, so quantities still need a careful read.
 test('no names, places or numbers from the private kit data are in the public repo', () => {
   test.skip(!fs.existsSync(BACKEND), 'needs sfira-backend checked out beside this repo');
-  const config = JSON.parse(fs.readFileSync(BACKEND, 'utf8').match(/^const CONFIG = (\{.*\});$/m)[1]);
+  const list = name => JSON.parse(fs.readFileSync(BACKEND, 'utf8').match(new RegExp(`^const ${name} = (\\{.*\\});$`, 'm'))[1]);
+  const config = list('CONFIG');
   const secret = new Set([config.unit, ...config.locs]);
   for (const kit of Object.values(config.kits)) {
     secret.add(kit.name).add(kit.mkt);
     for (const g of kit.groups) { secret.add(g.sub).add(g.kitDrug).add(g.closed); g.rows.forEach(r => secret.add(r.drug).add(r.drug.split(' ')[0])); }
   }
   for (const kit of Object.values(config.others || {})) secret.add(kit.label);
+  Object.values(list('GEAR')).flat().forEach(g => secret.add(g.item));
   secret.delete(''); secret.delete(undefined);
   secret.delete('מחסן פלוגתי'); // the storage location is named in the app itself
   // Report only the file, so that a failure never prints the private value.

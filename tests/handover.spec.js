@@ -12,9 +12,11 @@ async function offDuty(phone) {
   await phone.page.check('#off');
   await phone.setup({ role: null, kits: {}, name: 'מקבל' });
 }
+/** Starts receiving drugs only. @param {object} phone */
+async function startDrugs(phone) { await phone.page.click('#rc'); await phone.page.click('[data-what="drugs"]'); }
 /** Fills in the first screen for one bag with a single open group. @param {object} phone @param {string} [count] */
 async function fillBag(phone, count) {
-  await phone.page.click('#rc');
+  await startDrugs(phone);
   await phone.page.selectOption('#r-aran', '2');
   await phone.page.setInputFiles('#cam', PICTURE);
   await expect(phone.page.locator('#shots img')).toHaveCount(1);
@@ -66,7 +68,7 @@ test('a bag is received with a photo, a count and both signatures', async ({ pho
 
 test('two bags received together share one handover', async ({ phone, receiver }) => {
   await offDuty(phone);
-  await phone.page.click('#rc');
+  await startDrugs(phone);
   await phone.page.selectOption('#r-aran', '2');
   await phone.page.selectOption('#r-vest', '3');
   await phone.page.setInputFiles('#cam', PICTURE);
@@ -83,7 +85,7 @@ test('two bags received together share one handover', async ({ phone, receiver }
 
 test('nothing is accepted without a bag, a photo, a name and both signatures', async ({ phone }) => {
   await offDuty(phone);
-  await phone.page.click('#rc');
+  await startDrugs(phone);
   await phone.send();
   await expect(phone.error()).toContainText('בחר/י איזה תיק');
   await phone.page.selectOption('#r-aran', '2');
@@ -178,15 +180,16 @@ test('when the photos cannot be saved nothing is kept, and the signatures stay f
 
 test('a handover interrupted by the phone can be continued', async ({ phone }) => {
   await offDuty(phone);
-  await phone.page.click('#rc');
+  await startDrugs(phone);
   await phone.page.selectOption('#r-aran', '2');
   await phone.countAll();
   await phone.reopen();
-  await phone.page.getByRole('button', { name: 'המשך קבלת תיק' }).click();
+  await phone.page.getByRole('button', { name: 'המשך הקבלה' }).click();
   await expect(phone.page.locator('#r-aran')).toHaveValue('2');
   await expect(phone.row('פריט ב').locator('.cnt')).toHaveValue('19');
   await phone.page.click('#bk');
-  await expect(phone.page.getByRole('button', { name: 'קבלת תיק ממט״ב אחר' })).toBeVisible();
+  await phone.page.click('#bk');
+  await expect(phone.page.getByRole('button', { name: 'קבלה ממט״ב אחר' })).toBeVisible();
   expect((await phone.stored()).draft).toEqual({});
 });
 
@@ -240,7 +243,7 @@ test('saving settings that were open does not bring back a bag that moved', asyn
 
 test('the chosen place stays when another bag is added and after closing the app', async ({ phone }) => {
   await offDuty(phone);
-  await phone.page.click('#rc');
+  await startDrugs(phone);
   await phone.page.selectOption('#r-aran', '2');
   const place = phone.page.locator('.kit[data-kit="aran"] .loc');
   await place.selectOption('אתר ב');
@@ -258,7 +261,7 @@ test('numbers cannot change while they are compared with the last count', async 
     if ((route.request().postData() || '').includes('"lastCounts"')) await new Promise(go => { answer = go; });
     await route.continue();
   });
-  await phone.page.click('#rc');
+  await startDrugs(phone);
   await phone.page.selectOption('#r-aran', '2');
   await phone.page.setInputFiles('#cam', PICTURE);
   await expect(phone.page.locator('#shots img')).toHaveCount(1);
@@ -315,9 +318,9 @@ test('photos are saved even after the phone closed the database', async ({ phone
 
 test('a second bag of the same type warns about the one already carried', async ({ phone }) => {
   await phone.start(ON_DUTY);
-  await phone.page.click('#rc');
+  await startDrugs(phone);
   await phone.page.selectOption('#r-vest', '2');
-  await expect(phone.page.locator('#rk > .note')).toContainText('רשום עליך כבר דמה 1 מס׳ 1');
+  await expect(phone.page.locator('#rk > .note')).toContainText('רשומים עליך כבר סמים של דמה 1 מס׳ 1');
 });
 
 test('the medic who gave a bag gets no "counted after you" notice about it', async ({ phone, receiver }) => {
@@ -362,7 +365,7 @@ test('the same-day check takes a received bag off the phone of the medic who gav
 
 test('a senior medic can receive, count and hand on a vest without ever having the other bag', async ({ phone, receiver }) => {
   await offDuty(phone);
-  await phone.page.click('#rc');
+  await startDrugs(phone);
   await phone.page.selectOption('#r-vest', '1');
   await phone.page.setInputFiles('#cam', PICTURE);
   await expect(phone.page.locator('#shots img')).toHaveCount(1);
@@ -392,7 +395,7 @@ test('a senior medic can receive, count and hand on a vest without ever having t
 test('a bag with two batches of a drug shows each before signing, and compares their total', async ({ phone, receiver }) => {
   receiver.last = [{ sub: '', drug: 'פריט ב', count: 19 }];
   await offDuty(phone);
-  await phone.page.click('#rc');
+  await startDrugs(phone);
   await phone.page.selectOption('#r-aran', '2');
   await phone.page.setInputFiles('#cam', PICTURE);
   const row = phone.row('פריט ב');

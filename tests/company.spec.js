@@ -71,7 +71,7 @@ test('a receiver without company settings leaves everything as it was', async ({
   receiver.company = null;
   await phone.start({ role: 'mtb', kits: { mv: '1' } });
   await expect(phone.page.locator('.kit')).toHaveCount(1);
-  await expect(phone.page.locator('#rc')).toHaveText('קבלת תיק ממט״ב אחר');
+  await expect(phone.page.locator('#rc')).toHaveText('קבלה ממט״ב אחר');
 });
 
 test('a planned opening works with no reception, by Israel time, until the end of the day', async ({ phone, receiver }) => {
@@ -173,17 +173,18 @@ test('a replaced lead code is asked for again', async ({ phone, receiver }) => {
 test('with the handover off, a medic marks that a bag was received and nothing more', async ({ phone, receiver }) => {
   decide(receiver, { closed: Date.now() });
   await phone.start({ role: 'mtb', kits: { ma: '1' }, name: 'מקבל' });
-  await expect(phone.page.locator('#rc')).toHaveText('קיבלתי תיק ממט״ב אחר');
+  await expect(phone.page.locator('#rc')).toHaveText('קבלה ממט״ב אחר');
   await phone.page.click('#rc');
   await phone.page.click('#go');
   await expect(phone.error()).toContainText('בחר/י ווסט או תיק');
   await phone.page.selectOption('#t-aran', '2');
   await phone.page.click('#go');
   await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
-  expect(receiver.log).toHaveLength(1);
-  expect(receiver.log[0]).toMatchObject({ took: true, no: '2', by: 'מקבל', rows: [] });
-  const { mine, mineAt } = await phone.stored();
-  expect(mine.aran).toBe('2');
+  expect(receiver.log).toHaveLength(2);
+  for (const r of receiver.log) expect(r).toMatchObject({ took: true, no: '2', by: 'מקבל', rows: [] });
+  expect(receiver.log.map(r => r.part)).toEqual([undefined, 'bag']);
+  const { mine, mineAt, bag } = await phone.stored();
+  expect([mine.aran, bag.aran]).toEqual(['2', '2']);
   expect(mineAt.aran).toBeGreaterThan(Date.parse(receiver.log[0].ts));
 });
 
@@ -194,7 +195,7 @@ test('a bag chosen in settings can still be marked, because the sheet does not k
   await phone.page.selectOption('#t-aran', '2');
   await expect(phone.page.locator('#tw')).toBeEmpty();
   await phone.page.click('#go');
-  await expect.poll(() => receiver.log.length).toBe(1);
+  await expect.poll(() => receiver.log.length).toBe(2);
 });
 
 test('marking a second bag of the same type warns that the first one leaves, with its count', async ({ phone, receiver }) => {
@@ -203,8 +204,8 @@ test('marking a second bag of the same type warns that the first one leaves, wit
   await phone.countAll();
   await phone.page.click('#rc');
   await phone.page.selectOption('#t-aran', '2');
-  await expect(phone.page.locator('#tw')).toContainText('רשום עליך כבר דמה 2 מס׳ 1');
-  await expect(phone.page.locator('#tw')).toContainText('הספירה שהתחלת שלו לא תישמר');
+  await expect(phone.page.locator('#tw')).toContainText('רשומים עליך כבר סמים של דמה 2 מס׳ 1');
+  await expect(phone.page.locator('#tw')).toContainText('הספירה שהתחלת שלהם לא תישמר');
 });
 
 test('looking at a second open copy does not erase a count under way in the first', async ({ phone, receiver }) => {
@@ -252,7 +253,7 @@ test('a mark made with no reception waits, also for a script that does not know 
   receiver.beforeHandovers = true;
   await phone.airplane(false);
   await expect.poll(() => receiver.posts.length).toBeGreaterThan(0);
-  expect(await phone.pending()).toHaveLength(1);
+  expect(await phone.pending()).toHaveLength(2);
   receiver.beforeHandovers = false;
   await phone.tab('outbox');
   await phone.page.click('#sn');
@@ -264,7 +265,7 @@ test('the giver sees who took the bag', async ({ phone, receiver }) => {
   await phone.start({ role: 'mtb', kits: { ma: '2' } });
   receiver.moved = [{ kit: receiver.config.kits.aran.name, no: '2', to: 'מקבל', ts: Date.now() + 1000 }];
   await comeBack(phone);
-  await expect(phone.page.locator('main .note')).toHaveText('דמה 2 מס׳ 2 עבר אל מקבל');
+  await expect(phone.page.locator('main .note')).toHaveText('סמים של דמה 2 מס׳ 2 עברו אל מקבלדמה 2 מס׳ 2 וציוד קבוע עבר אל מקבל');
   await expect(phone.page.getByRole('heading', { name: 'לא בכוננות' })).toBeVisible();
   await phone.page.click('#rc');
   await phone.page.selectOption('#t-aran', '2');

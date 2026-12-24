@@ -2,6 +2,14 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 17
+
+- Drugs are signed for apart from the bag. "קבלה ממט״ב אחר" asks what was received: drugs, the bag with its permanent equipment, or both, with separate signatures for each.
+- For the bag, every item of permanent equipment is marked as there or missing, with what happened to a missing one. No photo.
+- The count screen starts with "מה עליי". Whoever has a bag without its drugs is not asked to count them.
+- Settings ask which parts of each bag you have.
+- With the handover in the app off, you tick which parts you received.
+
 ## Version 16
 
 - Batch and expiry are typed once. After that they are filled in at every count, also when the last count was made on another phone, after a bag changes hands, or after installing the app again. They stay until someone changes them. The quantity is still entered at every count.
