@@ -1,12 +1,12 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 17, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 18, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
 ## 1. Purpose and limits
 
-- Soldiers count the controlled drugs in their medical kits on their own phone, in Hebrew, right to left.
+- Soldiers count the controlled drugs in their medical kits on their own phone, in Hebrew, right to left, and check once a day that the equipment of each ambulance is there.
 - It works on iPhone (Safari) and Android (Chrome), installed to the home screen from a link. There is no app store.
 - It costs nothing to run: GitHub Pages serves the app, and Google Apps Script receives the reports into a Google Sheet.
 - Everything except the first entry works with no reception.
@@ -21,6 +21,7 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 | Sheet tabs `ערכות ותקנים`, `מיקומים` | Google Sheet | The kits, standards and places the phones use |
 | Sheet tab `העברות` | Google Sheet | One line for the drugs of a bag, or for a bag with its permanent equipment, handed from one senior medic to another. `מה עבר` says which. With both signatures, and a link to the photos of drugs |
 | Sheet tab `ציוד קבוע` | Google Sheet | Who has each bag now, since when, and what was missing in it |
+| Sheet tab `בדיקה יומית` | Google Sheet | One line for each daily check of an ambulance: who, which, and what was missing or not in order. Created with the first check |
 | Private folder in the owner's Google Drive | Google Drive | The photos of each handover |
 | Sheet tab `יומן שינויים` | Google Sheet | Every change to those lists, and every choice of the equipment lead: when, who, why, what |
 
@@ -62,6 +63,8 @@ Nobody can start a count until the equipment lead opens counting for the company
 | "סגירת הספירה עכשיו" | Closes it now. Deletes nothing, and holds against a planned opening that already passed that day |
 | "פתיחה אוטומטית" | Opens counting on chosen days at a chosen hour, until the end of the day. Several hours can be set for different days |
 | "קבלת תיק באפליקציה" | Turns the full handover on or off, see below. It starts as off |
+| "בדיקה יומית היום" | Shows which teams checked today and what has to be completed. Needs reception |
+| "ציוד שאין תמיד" | A switch for each item the company does not always have. The daily check asks about it only while it is on. It starts as off |
 
 - Changes need reception and a name, are never queued, and are logged in `יומן שינויים`.
 - The phone keeps the plan and works out by itself whether counting is open, so a planned opening also works with no reception.
@@ -221,6 +224,24 @@ A notice only. It never blocks a count, and every count is still kept as in sect
 - Nothing appears while the app is closed. There are no push notifications.
 - With a receiver from before version 9 there are no notices, and everything else works. The app then asks only once each time it is opened, because such a receiver makes reports wait while it answers.
 
+### The daily check of an ambulance
+
+The יומית tab appears when the receiver sends a list for it (`daily`). The names and standards of the equipment are private, so they come only from there. The check only sees that the equipment is there. It opens nothing and counts no drugs.
+
+1. The first screen asks for the type, BLS or ALS, then the team and the vehicle number. All three are required, are remembered on the phone, and are chosen again at each check. A new activation forgets them.
+2. A note says when the team was already checked today, by whom and at what hour, as far as the sheet or this phone knows. It never blocks. The newest check counts.
+3. A card says whether the drugs this person carries were counted today, with a button to the count when they were not. It never blocks.
+4. The list comes in parts. Items marked `als` appear only for an ALS ambulance, and items with `when` only while the lead's switch for them is on.
+5. Every item needs "יש" or "חסר". For a missing item with a standard above 1, how many there are is required: a whole number from 0 to one less than the standard. It starts empty. A reason is optional.
+6. An item can have questions, asked when at least one is there. "לא" reports it as not in order.
+7. "✓ הכול נמצא" marks as there whatever was not marked yet, so an item already marked as missing stays missing. It leaves the questions open, because their answer must be read from the equipment, and does not touch optional items.
+8. An `optional` item can be left unmarked. It is never a shortage and is not in the number of items checked. When it is there the report says so.
+9. A summary comes before sending. The report then goes the way of every other report, see sections 6 and 7.
+
+- It is open to everyone, also while counting is closed and with no reception.
+- An unfinished check is kept for 4 hours after its last change. After that it starts from nothing, because equipment moves, also when its screen stayed open. Changing the type, team or vehicle starts from nothing too.
+- A daily check does not count as a drug count anywhere: not in "כבר נספר", not in the notices, and not in what fills in batches.
+
 ## 5. Storage mode
 
 - A kit type with a single kit opens the detailed count directly.
@@ -256,19 +277,20 @@ The app tries to send after each report, when it opens, when reception returns, 
 
 **Request**: `POST` to `SYNC_URL` as `text/plain`, which avoids a CORS preflight that Apps Script cannot answer.
 
-- Entry and list updates: `{code, action: "config"}` returns `{ok: true, config: {unit, locs, kits, others, gear}, version}`. `gear` is the permanent equipment: `{vest: [{item, n}], aran: [...]}`. Item names are unique in a bag. A receiver from before version 17 does not send it. `others` holds the kits with no drugs: `{key: {label, n}}`. A receiver from before version 14 does not send it. The version changes whenever the lists do. A reply without one is ignored for updates.
+- Entry and list updates: `{code, action: "config"}` returns `{ok: true, config: {unit, locs, kits, others, gear, daily}, version}`. `daily` is the list of the daily check: `{teams, extras: [{key, label}], parts: [{title, note?, items: [{item, n, als?, when?, optional?, asks?: [{q, bad}]}]}]}`. Item names are unique in the whole list. `when` is the key of one of the `extras`, and `bad` is what a "no" means. A receiver from before version 18 does not send it, and then the tab is hidden. `gear` is the permanent equipment: `{vest: [{item, n}], aran: [...]}`. Item names are unique in a bag. A receiver from before version 17 does not send it. `others` holds the kits with no drugs: `{key: {label, n}}`. A receiver from before version 14 does not send it. The version changes whenever the lists do. A reply without one is ignored for updates.
 - Admin: `{code, adminCode, action, by, ...}` returns `{ok, error?, ...}`.
   - `adminLogin` returns the same as `config`.
   - `adminRows` takes `kit`, `no` and returns `rows`: `{sub, drug, tak, count, batch, exp (MM/YYYY), loc, status, total?}`, one for each batch. `total` is there when the drug has several.
   - `adminCorrect` takes `id`, `kit`, `no`, `sub`, `drug`, `count`, `batch`, `exp` (`YYYY-MM`), `loc`, `reason` and `seen` (the values on the admin's screen), and returns `rows`.
   - `adminConfig` takes `id`, `version`, `config`, `reason` and returns the new lists, and `summary: true` when `סיכום סמים` could not be rebuilt.
 - Handover: `lastCounts` takes `kits: [{kit, no}]` and returns `kits: [{kit, no, rows: [{sub, drug, count, lots: [{count, batch, exp}]}]}]`, with every batch in `lots`, also a single one, and `exp` as `YYYY-MM` or empty. Lines never counted are left out. It also fills in the next count, see section 4. A receiver from before version 16 sends no `lots`, and then the phone uses its own memory. `bags` takes `kits: [{kit, no, part, since}]`, `since` in milliseconds and `part` `drugs` or `bag`, and returns `moved: [{kit, no, part, to}]`. Without `part` it is about the drugs. `photo` takes `id`, `ho` and `data` (JPEG data URL) and returns `{ok, received: [id], unknown?}`; `unknown` means its handover has not arrived. Photos are sent one by one, after the reports.
-- The company: `{code, action: "company"}` returns `{ok, company: {opened, closed, auto: [{days, at}], handover, activation: {id, at}}, now}`. `opened` and `closed` are when each was last pressed, in milliseconds. `days` are 0 to 6 from Sunday, and `at` is `HH:MM` in Israel. `now` is the receiver's time, which the phone uses here when its own clock is more than a minute off. A reply without `company` comes from a receiver before version 13.
-- The equipment lead: `{code, leadCode, action, by, ...}`, or with `adminCode`, returns `{ok, company, now}` or `{ok: false, error, wrongLead?}`. `leadLogin` changes nothing. `leadSet` takes any of `open` (true or false), `auto` and `handover`, and changes only those. `leadActivate` takes `id`, `prev` (the activation the phone knew), `counts` (`{key: number}`) and `locs`, and returns also `config`, `version` and `summary` as `adminConfig`. Repeating an `id` is harmless. When another phone started one in the meantime it is refused. A receiver before version 14 sends no `activation`, and the app then does not offer a new one.
+- The company: `{code, action: "company"}` returns `{ok, company: {opened, closed, auto: [{days, at}], handover, activation: {id, at}, daily?: {key: true or false}}, now}`. `daily` says which extras the daily check asks about, and is missing until the lead chose. `opened` and `closed` are when each was last pressed, in milliseconds. `days` are 0 to 6 from Sunday, and `at` is `HH:MM` in Israel. `now` is the receiver's time, which the phone uses here when its own clock is more than a minute off. A reply without `company` comes from a receiver before version 13.
+- The equipment lead: `{code, leadCode, action, by, ...}`, or with `adminCode`, returns `{ok, company, now}` or `{ok: false, error, wrongLead?}`. `leadLogin` changes nothing. `leadSet` takes any of `open` (true or false), `auto`, `handover` and `daily` (`{key: true or false}`), and changes only those. `leadActivate` takes `id`, `prev` (the activation the phone knew), `counts` (`{key: number}`) and `locs`, and returns also `config`, `version` and `summary` as `adminConfig`. Repeating an `id` is harmless. When another phone started one in the meantime it is refused. A receiver before version 14 sends no `activation`, and the app then does not offer a new one.
 - Who else counted: `{code, action: "today", phone, by, kits: [{kit, no, ago?}]}`, at most 100 kits. `ago` is the milliseconds since the last change in an open count, and is missing when the phone is not counting that kit. Returns `{ok, counted: [{id, kit, no, by, at, hand?}], counting: [{kit, no, by}]}`, without the asking phone in `counting`. `hand` marks a received bag.
-- Reports: `{code, records: [...]}`, at most 40, returns `{ok, received: [ids], hands: [ids], missing: [{id, drugs}], error?}`. `hands` are the reports whose handover is in `העברות`. `missing` names the items of a report that have no line in `סמים`. A receiver from before version 12 does not send it, and then nothing is said.
+- Today's daily checks: `{code, action: "daily"}` returns `{ok, checks: [...]}`, the newest of each team, by the time it was made: `id`, `by`, `at` and the fields of `daily` in a report.
+- Reports: `{code, records: [...]}`, at most 40, returns `{ok, received: [ids], hands: [ids], missing: [{id, drugs}], error?}`. `hands` are the reports whose handover is in `העברות`, or whose daily check is in `בדיקה יומית`. `missing` names the items of a report that have no line in `סמים`. A receiver from before version 12 does not send it, and then nothing is said.
 
-**Report**: `id`, `ts` (ISO time of the count), `by`, `role`, `kit`, `mkt`, `no`, `loc`, `rows`, and `ho` for what was received with signatures: `id` (shared by the drugs of two bags received together, and never by drugs and a bag), `from`, `signFrom` and `signTo` (PNG data URLs), `gapReason`, `photos` (ids). What was only marked as received has `took: true` and no rows, and is marked as sent only when its id is in `hands` too. A bag with its permanent equipment has `part: "bag"` and no rows, and when signed also `gear: [{item, ok, why?}]`. Without `part`, `ho` and `took` are about the drugs.
+**Report**: `id`, `ts` (ISO time of the count), `by`, `role`, `kit`, `mkt`, `no`, `loc`, `rows`, and `ho` for what was received with signatures: `id` (shared by the drugs of two bags received together, and never by drugs and a bag), `from`, `signFrom` and `signTo` (PNG data URLs), `gapReason`, `photos` (ids). What was only marked as received has `took: true` and no rows, and is marked as sent only when its id is in `hands` too. A bag with its permanent equipment has `part: "bag"` and no rows, and when signed also `gear: [{item, ok, why?}]`. Without `part`, `ho` and `took` are about the drugs. A daily check has `part: "daily"`, no rows, the team in `no`, and `daily: {team, type, car, of, missing: [{item, n, std, why}], faults: [{item, text}], also: [item], note}`. `of` is how many items had to be there, and `also` the optional ones that were. It is marked as sent only when its id is in `hands` too, so with an older receiver it waits on the phone.
 **Row**: `sub`, `drug`, `tak` (standard), `count`, `batch`, `exp` (`YYYY-MM`), `status`, `reason`, `seal` on a `kitDrug` line, and `lots` when there are several batches: `[{count, batch, exp}]`, at least two. `count` is then their total, `batch` all their numbers and `exp` the earliest expiry, so a receiver from before version 11 still records the right total.
 
 **What the receiver does**
@@ -325,6 +347,13 @@ The app tries to send after each report, when it opens, when reception returns, 
 - Until the lead opens counting it is closed. So `setupLead()` must run, and the lead must have the code, before a receiver and an app with this go live. Otherwise only the admin can open counting.
 - It answers `company` without waiting for reports being written.
 
+**What the receiver does with a daily check**
+- It adds one line to `בדיקה יומית`, and creates the tab when it is missing. It changes nothing in `סמים`, `ספירות`, `ציוד קבוע` or `העברות`.
+- Every check stays. A resend adds nothing.
+- A check that cannot be written is not confirmed, waits on the phone, and does not hold up the reports sent with it.
+- The list is in the script, `DAILY`. Changing it needs a new version of the script, and phones get it as they get new lists.
+- The receiver goes live before the app. No setup function has to run.
+
 **What the receiver does when asked who else counted**
 - It reads today's reports from `ספירות`. It writes nothing to the sheet.
 - Who is counting now is kept only in the script's cache, for 30 minutes.
@@ -368,7 +397,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 **Can mislead**
 
 2. **Kit changes reach a phone only when the app is opened with reception.** Until then it counts against the old standards. The log shows which standard was used.
-3. **Two open copies still do not share settings, unfinished counts, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one or a bag just received can disappear, or one already reported can be offered again. A kit being counted in one can also stop showing to others as "counting now" for up to a minute. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
+3. **Two open copies still do not share settings, unfinished counts or daily checks, or the last batch, expiry and place of each kit.** The last copy to save wins, so an unfinished count in one or a bag just received can disappear, or one already reported can be offered again. A kit being counted in one can also stop showing to others as "counting now" for up to a minute. Saved reports are not affected. A copy still running version 6 can also erase reports, until it is closed.
 4. **The same person can look like someone else.** An iPhone's Safari and the installed app do not share storage, so someone who counts in both sees a notice with their own name. The same happens after the app is deleted and installed again.
 5. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
 6. **A handover identifies people only by typed names.** The signatures are not checked against anything.
@@ -379,16 +408,15 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 17. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 18. Each needs its own agreed spec before work starts.
 
-- **Daily check**: short and visual, covering kits present and sealed, devices charged, oxygen, and the ambulance.
 - **Weekly check**: thorough, item by item against the standard, with device tests and a list of what is missing.
 - **Controlled-drug log**: beyond the bag handovers of section 4, each receipt, use, transfer, breakage and expiry as its own entry, ideally confirmed by two people, with the balance calculated from the entries. The official forms remain the formal record.
 - **Blood products**: off until needed.
 
 An early prototype had versions of the first three. It is not in this repository.
 
-**Open question**: early on, role codes were proposed instead of names. Version 17 sends the typed name.
+**Open question**: early on, role codes were proposed instead of names. Version 18 sends the typed name.
 
 ## 11. Checking a change
 
@@ -433,3 +461,6 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 35. As a senior medic, press "קבלה ממט״ב אחר" and "גם סמים וגם תיק" in airplane mode. Sign for the drugs, mark one item of the bag as missing, and close the app. Open it, press "המשך הקבלה", and expect the bag with that mark and the giver's name. Sign, and turn reception on. In `העברות` expect two lines, each with its own two signatures. In `ציוד קבוע` expect the receiver's name and the missing item.
 36. On a third phone, receive only the bag. On the second phone expect a message that it left, the drugs still there, and the count still asked for. On the third expect no count.
 37. On a phone that has version 16 with a bag, move to this version. Expect both parts in "מה עליי".
+38. In airplane mode, open יומית, choose BLS, a team and a vehicle number. Press "✓ הכול נמצא" on the first part, answer the questions, and close the app fully. Open it and expect the same marks. Mark one item as missing, finish and send. Expect "שמור בטלפון", and one line in `בדיקה יומית` once reception returns.
+39. On the equipment lead's phone open הפלוגה. Expect the team in red, and the missing item under "מה צריך להשלים". Turn on the switch under "ציוד שאין תמיד", and on another phone expect that item in a new check of an ALS ambulance. Turn it off again.
+40. On a phone that has version 17 with one report waiting and a count half filled in, move to this version. Expect the count to be restored, the report to be sent, and the יומית tab to appear.

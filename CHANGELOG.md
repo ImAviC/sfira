@@ -2,6 +2,14 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 18
+
+- New tab "יומית": the daily check of an ambulance. Choose BLS or ALS, the team and the vehicle number, then mark each item as there or missing. "✓ הכול נמצא" marks the rest of a part at once.
+- A few items also ask a question, for example whether the pressure is high enough. Equipment that only some ambulances have is optional.
+- Drugs are not counted again. The check only says whether yours were counted today.
+- It works with no reception, and also while counting is closed. An unfinished check waits on the phone for 4 hours.
+- The equipment lead sees in הפלוגה which teams checked today and what has to be completed, and can add equipment the company does not always have.
+
 ## Version 17
 
 - Drugs are signed for apart from the bag. "קבלה ממט״ב אחר" asks what was received: drugs, the bag with its permanent equipment, or both, with separate signatures for each.

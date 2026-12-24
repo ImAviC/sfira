@@ -112,6 +112,7 @@ function leadReply(r, body) {
   if (body.action === 'leadActivate') return activate(r, body);
   if (typeof body.open === 'boolean') r.company[body.open ? 'opened' : 'closed'] = Date.now();
   for (const field of ['auto', 'handover']) if (field in body) r.company[field] = body[field];
+  if (body.daily) r.company.daily = { ...r.company.daily, ...body.daily };
   return { ok: true, company: r.company };
 }
 
@@ -141,8 +142,15 @@ function todayReply(r, body) {
   r.asks.push(body);
   if (r.old) return { ok: true, received: [] };
   const asked = x => body.kits.some(k => k.kit === x.kit && String(k.no) === String(x.no));
-  const counted = r.log.filter(x => x.part !== 'bag' && asked(x) && new Date(x.ts).toDateString() === new Date().toDateString());
+  const counted = r.log.filter(x => !['bag', 'daily'].includes(x.part) && asked(x) && new Date(x.ts).toDateString() === new Date().toDateString());
   return { ok: true, counted: counted.map(({ id, kit, no, by, ts, ho }) => ({ id, kit, no, by, at: ts, ...(ho && { hand: true }) })), counting: r.counting.filter(asked) };
+}
+
+/** @param {object} r - The stand-in receiver. @returns {object[]} The newest daily check of each team, as Code.js returns them. */
+function dailyReply(r) {
+  const newest = new Map(), checks = r.log.filter(x => x.part === 'daily').sort((a, b) => (a.ts < b.ts ? -1 : 1));
+  for (const x of checks) newest.set(x.daily.team, { ...x.daily, id: x.id, by: x.by, at: x.ts });
+  return [...newest.values()].sort((a, b) => a.team - b.team);
 }
 
 /**
@@ -176,6 +184,7 @@ async function startReceiver() {
       if (body.action === 'company') { r.companyAsks++; return reply({ ok: true, ...(r.company && { company: r.company }), ...(r.now && { now: r.now() }) }); }
       if (body.action?.startsWith('lead')) return reply(r.company ? leadReply(r, body) : { ok: true, received: [] });
       if (body.action === 'today') return reply(todayReply(r, body));
+      if (body.action === 'daily') return reply({ ok: true, checks: dailyReply(r) });
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
       if (body.action) return reply(handoverReply(r, body));
       r.posts.push(body.records.map(x => x.id));

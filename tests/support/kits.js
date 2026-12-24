@@ -4,6 +4,16 @@ const config = {
   unit: 'בדיקה',
   // Permanent equipment, sent with the lists since version 17.
   gear: { vest: [{ item: 'ציוד א', n: 1 }, { item: 'ציוד ב', n: 1 }], aran: [{ item: 'ציוד ג', n: 1 }, { item: 'ציוד ד', n: 2 }, { item: 'ציוד ה', n: 1 }] },
+  // The daily check, sent with the lists since version 18.
+  daily: {
+    teams: 4, extras: [{ key: 'cold', label: 'קופסה קרה' }],
+    parts: [
+      { title: 'חלק ראשון', items: [{ item: 'דבר א', n: 3, asks: [{ q: 'נקי?', bad: 'לא נקי' }] }, { item: 'דבר ב', n: 1 }] },
+      { title: 'חלק שני', note: 'לא פותחים.', items: [
+        { item: 'דבר ג', n: 1, als: true }, { item: 'דבר ד', n: 1, als: true, when: 'cold' },
+        { item: 'דבר ה', n: 1, asks: [{ q: 'מלא?', bad: 'לא מלא' }] }, { item: 'דבר ו', n: 1, optional: true }] },
+    ],
+  },
   locs: ['אתר א', 'אתר ב', 'מחסן פלוגתי'],
   kits: {
     vest: {

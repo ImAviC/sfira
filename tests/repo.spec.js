@@ -35,8 +35,13 @@ test('no names, places or numbers from the private kit data are in the public re
   }
   for (const kit of Object.values(config.others || {})) secret.add(kit.label);
   Object.values(list('GEAR')).flat().forEach(g => secret.add(g.item));
+  const daily = list('DAILY');
+  daily.extras.forEach(x => secret.add(x.label));
+  daily.parts.forEach(p => secret.add(p.title).add(p.note));
+  daily.parts.flatMap(p => p.items).forEach(g => { secret.add(g.item); (g.asks || []).forEach(a => secret.add(a.q).add(a.bad)); });
   secret.delete(''); secret.delete(undefined);
   secret.delete('מחסן פלוגתי'); // the storage location is named in the app itself
+  secret.delete('תיק אר״ן'); // so is this bag, as a choice in settings
   // Report only the file, so that a failure never prints the private value.
   const found = files().filter(f => [...secret].some(s => plain(read(f)).includes(plain(s))));
   expect(found).toEqual([]);
