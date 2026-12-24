@@ -2,6 +2,8 @@
 // The keys vest / aran / tisp / medic are the ones index.html looks up by name.
 const config = {
   unit: 'בדיקה',
+  // Permanent equipment, sent with the lists since version 17.
+  gear: { vest: [{ item: 'ציוד א', n: 1 }, { item: 'ציוד ב', n: 1 }], aran: [{ item: 'ציוד ג', n: 1 }, { item: 'ציוד ד', n: 2 }, { item: 'ציוד ה', n: 1 }] },
   locs: ['אתר א', 'אתר ב', 'מחסן פלוגתי'],
   kits: {
     vest: {

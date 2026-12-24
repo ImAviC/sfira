@@ -123,7 +123,7 @@ function leadReply(r, body) {
  * Side effects: keeps a photo in `r.photos`, once, and only after its handover arrived.
  */
 function handoverReply(r, body) {
-  if (body.action === 'bags') return { ok: true, moved: r.moved.filter(m => body.kits.some(k => k.kit === m.kit && k.no === m.no && m.ts > k.since)) };
+  if (body.action === 'bags') return { ok: true, moved: body.kits.flatMap(k => r.moved.filter(m => k.kit === m.kit && k.no === m.no && (!m.part || m.part === (k.part || 'drugs')) && m.ts > k.since).map(m => ({ kit: m.kit, no: m.no, to: m.to, ...(k.part && { part: k.part }) }))) };
   if (body.action === 'lastCounts') return { ok: true, kits: body.kits.map(k => ({ ...k, rows: r.last })) };
   if (!r.log.some(x => x.ho?.id === body.ho)) return { ok: false, unknown: true, received: [] };
   if (!r.photos.some(p => p.id === body.id)) r.photos.push(body);
@@ -141,7 +141,7 @@ function todayReply(r, body) {
   r.asks.push(body);
   if (r.old) return { ok: true, received: [] };
   const asked = x => body.kits.some(k => k.kit === x.kit && String(k.no) === String(x.no));
-  const counted = r.log.filter(x => asked(x) && new Date(x.ts).toDateString() === new Date().toDateString());
+  const counted = r.log.filter(x => x.part !== 'bag' && asked(x) && new Date(x.ts).toDateString() === new Date().toDateString());
   return { ok: true, counted: counted.map(({ id, kit, no, by, ts, ho }) => ({ id, kit, no, by, at: ts, ...(ho && { hand: true }) })), counting: r.counting.filter(asked) };
 }
 
@@ -150,7 +150,7 @@ function todayReply(r, body) {
  * returns the kits, logs each report id once and answers with the ids it received.
  * mode: 'ok' | 'down' (drops the connection) | 'loseReply' (logs, then drops the connection)
  *     | 'reject' (answers ok:false) | 'partial' (takes only the first report) | 'hold' (waits for release())
- * `last` is what the sheet holds for any kit asked about, with `lots` as from version 16, `moved` the bags received by others, and `photos` those that arrived.
+ * `last` is what the sheet holds for any kit asked about, with `lots` as from version 16, `moved` the bags received by others (both the drugs and the equipment, unless `part` names one), and `photos` those that arrived.
  * Set `beforeHandovers` to answer like a script that does not know handovers.
  * `counting` is who the receiver says is counting now, `asks` keeps the requests about others, and `old` answers them
  * as a script from before version 9 does.

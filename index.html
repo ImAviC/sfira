@@ -94,6 +94,8 @@ summary{cursor:pointer;min-height:32px}
 .hidden{display:none!important}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;color:var(--ink)}
 .chk input{width:22px;height:22px;flex:none}
+.seg button.lost{background:var(--bad);color:#fff;border-color:var(--bad)}
+.menu button{text-align:start;padding:14px}
 .snap{display:block;text-align:center;border:1px dashed #a7b3ad;border-radius:10px;padding:14px;color:var(--pri);font-weight:600;font-size:16px;cursor:pointer}
 .snap input{position:absolute;width:1px;height:1px;opacity:0}
 .shots{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
@@ -122,7 +124,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='16';
+const VER='17';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -132,15 +134,26 @@ const isStore=l=>l===STORE||l===OLD_STORE;
 const storeRoom=()=>LOCS.find(isStore);
 /** @param {string} [l] - A place remembered from an earlier count. @returns {string|undefined} Its name in the current lists. */
 const placeNow=l=>isStore(l)?storeRoom():l;
-const ROLES = {mtb:'מטפל/ת בכיר/ה (אמבולנס)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
+const ROLES = {mtb:'מט״ב (רופא/ה או פרמדיק/ית)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
 const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
 
 /* ============ STORAGE ============ */
 const KEY='sfira.v3';
 let S = load();
 if(S.cfg){ KITS=S.cfg.kits; LOCS=S.cfg.locs; }
-function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) return Object.assign(blank(),s);}catch(e){} return blank(); }
-function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,leadCode:'',gone:null,act:0,again:false}; }
+function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) return upgraded(s);}catch(e){} return blank(); }
+/**
+ * Fills in what an older version did not store. Before version 17 a bag and its drugs always went together, so whoever had one had both.
+ * @param {object} s - What was stored.
+ * @returns {object} In the shape of blank().
+ */
+function upgraded(s){
+  const out=Object.assign(blank(),s), pick=o=>({vest:o?.vest||'',aran:o?.aran||''});
+  if(!s.bag&&s.mine){ out.bag=pick(s.mine); out.bagAt=pick(s.mineAt); }
+  return out;
+}
+/* mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
+function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,leadCode:'',gone:null,act:0,again:false}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
@@ -221,7 +234,7 @@ const merged=(async()=>{ // bring back anything the second copy has and the firs
   const t=await within(idbRead(),3000); if(!t) return; let o; try{ o=JSON.parse(t); }catch(e){ return; }
   const have=new Set(S.records.map(r=>r.id)), lost=(o.records||[]).filter(r=>!have.has(r.id)&&!r.sent);
   const {company,...rest}=o;
-  if(!S.cfg&&o.cfg){ S=Object.assign(blank(),rest); if(company&&C.company===null){ C=company; storeCompany(); } KITS=S.cfg.kits; LOCS=S.cfg.locs; saveLocal(); badge(); go(S.role?'count':'setup'); trySync(); refreshCompany(); }
+  if(!S.cfg&&o.cfg){ S=upgraded(rest); if(company&&C.company===null){ C=company; storeCompany(); } KITS=S.cfg.kits; LOCS=S.cfg.locs; saveLocal(); badge(); go(S.role?'count':'setup'); trySync(); refreshCompany(); }
   else if(lost.length){ S.records.push(...lost); saveLocal(); badge(); if(view==='outbox') vOutbox(); trySync(); }
 })().catch(()=>{});
 // true only when at least one copy is confirmed on the phone
@@ -336,7 +349,7 @@ function vJoin(){
 /* ============ SETUP ============ */
 /**
  * Settings screen. A name is required, because every count in the sheet needs someone to ask about it.
- * A senior medic has at least one bag or says there is none, so that a forgotten choice is not taken for being off duty.
+ * A senior medic has at least the drugs or the equipment of one bag, or says there is none, so that a forgotten choice is not taken for being off duty.
  * Side effects: saving writes the choices to phone storage.
  */
 function vSetup(){
@@ -354,14 +367,14 @@ function vSetup(){
   const role=()=>S._r??S.role;
   function mine(){
     const r=role(), m=S.mine;
-    $('#mineBox').innerHTML = r==='mtb'? `<h3>הערכות שעליי</h3><div class="grid2">
-      <div><label>ווסט מט״ב מס׳</label>${sel('mv',KITS.vest.n,m.vest)}</div><div><label>תיק אר״ן מס׳</label>${sel('ma',KITS.aran.n,m.aran)}</div>
-      <div><label>ארגז שחלוף/תספוקת מס׳ (אם באמבולנס)</label>${sel('mt',KITS.tisp.n,m.tisp)}</div></div>
-      <label class="chk"><input type="checkbox" id="off" ${S.role==='mtb'&&!S.again&&!m.vest&&!m.aran?'checked':''}>לא בכוננות כרגע, אין עליי תיק</label>`
+    $('#mineBox').innerHTML = r==='mtb'? `<h3>${PT.mine}</h3>${BAGS.map(k=>bagPick(MINE_ID[k],k,heldNow(k))+(S.mine[k]&&S.bag[k]&&String(S.mine[k])!==String(S.bag[k])?`<p class="sub" id="${MINE_ID[k]}-apart">${PT.apart(S.mine[k],S.bag[k])}</p>`:'')).join('')}
+      <label for="mt">ארגז שחלוף/תספוקת מס׳ (אם באמבולנס)</label>${sel('mt',KITS.tisp.n,m.tisp)}
+      <label class="chk"><input type="checkbox" id="off" ${S.role==='mtb'&&!S.again&&!holdsAny()?'checked':''}>${PT.off}</label>`
       : r==='medic'? `<h3>הערכה שעליי</h3><label>ערכת חובש מס׳</label>${sel('mm',KITS.medic.n,m.medic)}`
       : r==='q'? `<p class="sub">במסך הספירה תראה/י את כל הערכות, כולל מצב מחסן פלוגתי לסימון מהיר.</p>${S.leadCode||C.company===false?'':`<label for="lc">קוד אחראי/ת צר״פ (פעם אחת, צריך קליטה)</label><input id="lc" dir="ltr" autocapitalize="characters" autocomplete="off">`}` : '';
     const off=$('#off'); if(!off) return;
-    const lock=()=>['#mv','#ma','#mt'].forEach(i=>{ $(i).disabled=off.checked; if(off.checked) $(i).value=''; });
+    BAGS.forEach(k=>wirePick(MINE_ID[k]));
+    const lock=()=>['#mv','#ma','#mt'].forEach(i=>{ $(i).disabled=off.checked; if(off.checked){ $(i).value=''; $(i).onchange?.(); } });
     off.onchange=lock; lock();
   }
   $('#rl').onclick=e=>{const k=e.target.closest('button')?.dataset.r; if(!k)return; S._r=k; $$('#rl button').forEach(b=>b.classList.toggle('on',b.dataset.r===k)); mine();};
@@ -370,11 +383,13 @@ function vSetup(){
   $('#sv').onclick=async()=>{
     const b=$('#sv'), r=role(), name=$('#nm').value.trim(); if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl'));
     const site=S._s??S.site; if(!site) return errAt(b,'בחר/י מיקום',$('#st'));
-    if(r==='mtb'&&!$('#off').checked&&!$('#mv').value&&!$('#ma').value) return errAt(b,'בחר/י לפחות ווסט או תיק אר״ן, או סמן/י "לא בכוננות"',$('#mineBox'));
+    const picks=r==='mtb'?BAGS.map(k=>[k,readPick(MINE_ID[k])]):[], blankPick=picks.find(([,p])=>p.no&&!p.drugs&&!p.bag);
+    if(r==='mtb'&&!$('#off').checked&&!picks.some(([,p])=>p.no)) return errAt(b,'בחר/י לפחות ווסט או תיק אר״ן, או סמן/י "לא בכוננות"',$('#mineBox'));
+    if(blankPick) return errAt(b,PT.noPart,$('#'+MINE_ID[blankPick[0]]));
     if(r==='medic'&&!$('#mm').value) return errAt(b,'בחר/י מספר ערכה',$('#mineBox'));
     if(r==='q'&&!await enterLead(b,$('#lc'))) return;
     if(r!=='q') S.leadCode='';
-    if(r==='mtb'){ takeBag('vest',$('#mv').value); takeBag('aran',$('#ma').value); S.mine.tisp=$('#mt').value; }
+    if(r==='mtb'){ picks.forEach(([k,p])=>keepPick(k,p)); S.mine.tisp=$('#mt').value; }
     if(r==='medic') S.mine.medic=$('#mm').value;
     if(!S.role) S.act=C.company?activationAt():companyNow(); S.again=false; // a phone set up now needs no choosing again
     S.role=r; if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.name=name; delete S._r; delete S._s;
@@ -391,20 +406,24 @@ const carried=()=>(({mtb:['vest','aran','tisp'],medic:['medic']})[S.role]||[]).f
 function vCount(){
   if(!mayCount()) return vShut();
   if(S.role==='q'||admin) return vStore();
-  const kits=carried(), senior=S.role==='mtb';
+  const kits=carried(), senior=S.role==='mtb', holds=senior&&holdsAny();
   if(!kits.length&&!senior) return go('setup');
   const take=senior?takeButton():'';
-  if(!kits.length){
-    main.innerHTML=goneNote()+`<div class="card"><h2>לא בכוננות</h2><p class="sub">אין עליך תיק כרגע. ${inFull()?'כשמקבלים תיק, מצלמים, סופרים וחותמים כאן יחד עם המט״ב שמוסר.':''}</p>${take}</div>`;
+  if(!kits.length&&!holds){
+    main.innerHTML=goneNote()+`<div class="card"><h2>לא בכוננות</h2><p class="sub">אין עליך תיק כרגע. ${inFull()?PT.offHint:''}</p>${take}</div>`;
     $('#rc').onclick=()=>go('receive'); askOthers(); return;
   }
-  main.innerHTML=goneNote()+`<div class="card"><h2>ספירה</h2><p class="sub">"הכל בתקן" ממלא את הכמויות. שנה/י רק מה שחסר. אצווה ותוקף נשמרים מהספירה הקודמת.</p>${take}</div>`+
+  const top=holds?mineCard(take):take;
+  if(!kits.length){ main.innerHTML=goneNote()+top; $('#rc').onclick=()=>go('receive'); askOthers(); return; }
+  main.innerHTML=goneNote()+(holds?top:'')+`<div class="card"><h2>ספירה</h2><p class="sub">"הכל בתקן" ממלא את הכמויות. שנה/י רק מה שחסר. אצווה ותוקף נשמרים מהספירה הקודמת.</p>${holds?'':top}</div>`+
     kits.map(([k,no])=>kitCard(k,no)).join('')+
     `<div class="card"><button type="button" class="primary" id="go">שליחת ספירה</button></div>`;
   kits.forEach(([k,no])=>wireKit(k,no));
   $('#go').onclick=()=>submitKits(kits); if(take) $('#rc').onclick=()=>go('receive'); askOthers(); refreshLast();
 }
 
+/** @param {string} k - Kit key. @returns {boolean} True on the screens of a senior medic, where a bag's card is only about its drugs. */
+const ofBag=k=>ownKits()&&BAGS.includes(k);
 /* The main place belongs to whoever carries the kits. Storage mode covers kits in many places, so it keeps each one's own. */
 const ownKits=()=>S.role!=='q'&&!admin;
 /**
@@ -428,7 +447,7 @@ function kitCard(k,no,opts={}){
   const K=KITS[k], id=`${k}-${no}`;
   const loc = placeFor(id,opts);
   return `<div class="card kit" data-kit="${k}" data-no="${no}">
-    <div class="rtop"><div class="name"><h2>${esc(K.label)} ${K.n>1?'מס׳ '+no:''}</h2><div class="sub">${esc(K.name)} · ${K.mkt}</div></div></div>
+    <div class="rtop"><div class="name"><h2>${ofBag(k)?PT.drugsOf+' ':''}${esc(K.label)} ${K.n>1?'מס׳ '+no:''}</h2><div class="sub">${esc(K.name)} · ${K.mkt}</div></div></div>
     <div class="note others" role="status"></div>
     <label>מיקום</label><select class="loc">${LOCS.map(l=>`<option ${l===loc?'selected':''}>${l}</option>`).join('')}</select>
     ${K.groups.map((g,gi)=> g.closed? closedBox(k,no,g,gi) : g.sealed? sealedGroup(k,no,g,gi) : openGroup(k,no,g,gi)).join('')}
@@ -929,11 +948,12 @@ function roleFor(r){
 }
 /**
  * Adds one report to memory. The caller saves it, and then calls allowSending(), because until then it is not sent.
- * @param {{kit: string, mkt: string, no: string|number, loc: string, rows: object[], ho?: object, took?: boolean}} r - What was counted, or a bag only marked as received.
+ * @param {{kit: string, mkt: string, no: string|number, loc: string, rows: object[], ho?: object, took?: boolean, part?: string, gear?: object[]}} r - What was
+ *   counted, or received. `part` is "bag" for a bag with its permanent equipment, and `gear` what was found in it. `took` is only marked, with no numbers.
  * @returns {string} The new report's id.
  * Side effects: changes S.records and the number on the tab.
  */
-function addRecord(r){ const id=uid(); saving.add(id); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:roleFor(r),kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,...(r.ho&&{ho:r.ho}),...(r.took&&{took:true}),sent:false}); badge(); return id; }
+function addRecord(r){ const id=uid(); saving.add(id); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:roleFor(r),kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,...(r.ho&&{ho:r.ho}),...(r.took&&{took:true}),...(r.part==='bag'&&{part:r.part,...(r.gear&&{gear:r.gear})}),sent:false}); badge(); return id; }
 
 /* ============ BATCHES AND EXPIRIES FROM THE SHEET ============ */
 /* The last count of a kit may have been made on another phone, so the sheet's batches and expiries replace the ones remembered here.
@@ -949,7 +969,7 @@ function refreshLast(){ lastSoon ||= setTimeout(()=>{ lastSoon=0; askLast(); });
  * @param {number} asked - When the sheet was asked, in milliseconds.
  * @returns {boolean} True when the sheet knows this kit at least as well as the phone: nothing waits to be sent and nothing was counted since.
  */
-const sheetKnows=(k,no,asked)=>!S.records.some(r=>!r.sent&&r.rows&&r.kit===KITS[k].name&&String(r.no)===String(no))&&!(S.kitSeen[`${k}-${no}`]?.ts>=asked)&&!(lastAsked.get(`${k}-${no}`)>asked);
+const sheetKnows=(k,no,asked)=>!S.records.some(r=>!r.sent&&r.rows&&r.part!=='bag'&&r.kit===KITS[k].name&&String(r.no)===String(no))&&!(S.kitSeen[`${k}-${no}`]?.ts>=asked)&&!(lastAsked.get(`${k}-${no}`)>asked);
 /**
  * Asks the sheet for the last batches and expiries of the kits on the screen and of those this medic carries, so that the next
  * count starts with them, also with no reception.
@@ -1053,47 +1073,142 @@ function fillCard(k,no,was){
 
 /* ============ RECEIVING A BAG FROM ANOTHER SENIOR MEDIC ============ */
 const BAGS=['vest','aran'], MAX_PHOTOS=6;
-/* The handover being filled in: chosen bags, their places and the photos. Photos stay in memory until everything is saved. */
+/* The drugs of a bag, and the bag with its permanent equipment, change hands and are signed for apart. */
+const PARTS={drugs:'סמים',bag:'תיק וציוד קבוע'};
+const PT={
+  mine:'מה עליי', off:'לא בכוננות כרגע, אין עליי כלום', noPart:'לסמן סמים, תיק וציוד קבוע, או את שניהם', drugsOf:'סמים של',
+  offHint:'כשמקבלים סמים או תיק, חותמים כאן יחד עם המט״ב שמוסר.', notMine:'הסמים אצל מט״ב אחר, ולכן לא תתבקש/י לספור אותם.',
+  apart:(drugs,bag)=>`הסמים שעליי הם של מס׳ ${drugs}, והתיק הוא מס׳ ${bag}.`,
+  start:'קבלה ממט״ב אחר', resume:'המשך הקבלה', cancel:'→ ביטול', back:'→ חזרה',
+  what:'מה קיבלת?', together:'עושים את זה יחד עם המט״ב שמוסר.',
+  menu:{drugs:['סמים','מצלמים, סופרים וחותמים'],bag:['תיק וציוד קבוע','מסמנים שהכול נמצא וחותמים'],both:['גם סמים וגם תיק','שני חלקים, וחתימה נפרדת על כל אחד']},
+  step:n=>`חלק ${n} מתוך 2`, which:'איזה תיק?', whose:'של איזה תיק?', photo:'צילום הסמים', count:'לספור ולרשום מה שיש, גם אם זה שונה ממה שהמוסר אמר.',
+  all:'✓ הכול נמצא', has:'יש', lost:'חסר', why:'מה קרה?', amount:n=>`צריך להיות: ${n}`, noList:'רשימת הציוד עוד לא הגיעה לטלפון הזה. צריך לפתוח את האפליקציה פעם אחת עם קליטה.',
+  unmarked:'לסמן "יש" או "חסר"', noWhy:'לכתוב מה קרה לפריט החסר', found:(n,all)=>`נמצאו <b>${n}</b> מתוך ${all} פריטים`,
+  next:'שמירה, והמשך לתיק', send:'שמירה ושליחה', fixList:'→ תיקון הרשימה', drugsSaved:'הסמים נשמרו ✓',
+  signed:{drugs:'את הסמים שמופיעים למעלה.',bag:'את התיק והציוד שמופיעים למעלה.'},
+};
+/** @param {string} part - A key of PARTS. @param {string} k - Kit key. @param {string|number} no @returns {string} What it is called on the screen. */
+const partName=(part,k,no)=>part==='bag'?`${KITS[k].label} מס׳ ${no} וציוד קבוע`:`${PT.drugsOf} ${KITS[k].label} מס׳ ${no}`;
+/** @param {string} part - A key of PARTS. @returns {{no: object, at: object}} The numbers this medic has of it, and since when. Both are the stored objects themselves. */
+const owned=part=>part==='bag'?{no:S.bag,at:S.bagAt}:{no:S.mine,at:S.mineAt};
+/** @returns {boolean} True when this medic has the drugs or the equipment of any bag. */
+const holdsAny=()=>BAGS.some(k=>S.mine[k]||S.bag[k]);
+/** @param {string} k - Kit key. @returns {{no: string, drugs: boolean, bag: boolean}} What this medic has of that type. */
+const heldNow=k=>({no:S.mine[k]||S.bag[k],drugs:!!S.mine[k],bag:!!S.bag[k]});
+/**
+ * The card that says what this medic is responsible for.
+ * @param {string} button - HTML of what stands under the list.
+ * @returns {string} HTML. The drugs of one number and the equipment of another are two lines.
+ */
+function mineCard(button){
+  const lines=BAGS.flatMap(k=>[...new Set([S.mine[k],S.bag[k]].filter(Boolean).map(String))].map(no=>{
+    const has=[['drugs',S.mine[k]],['bag',S.bag[k]]].filter(([,n])=>String(n)===no).map(([part])=>part);
+    return `<div class="rec"><b>${esc(KITS[k].label)} מס׳ ${no}</b><div>${has.map(part=>PARTS[part]+' ✓').join(' · ')}</div>${has.includes('drugs')?'':`<div class="sub">${PT.notMine}</div>`}</div>`;
+  }));
+  return `<div class="card" id="minecard"><h2>${PT.mine}</h2>${lines.join('')}${button}</div>`;
+}
+/* The numbers in settings keep the ids they had before the parts were split. */
+const MINE_ID={vest:'mv',aran:'ma'};
+/**
+ * Fields for choosing a bag's number and which parts of it.
+ * @param {string} id - Id of the number field.
+ * @param {string} k - Kit key.
+ * @param {{no: string, drugs: boolean, bag: boolean}} [now] - What is chosen at first.
+ * @returns {string} HTML. The two ticks appear once there is a number. Call wirePick() after drawing it.
+ */
+function bagPick(id,k,now={no:''}){
+  const tick=part=>`<label class="chk"><input type="checkbox" id="${id}-${part}" ${!now.no||now[part]?'checked':''}>${PARTS[part]}</label>`;
+  return `<label for="${id}">${esc(KITS[k].label)} מס׳</label>${numberSelect(id,k,now.no)}<div id="${id}-parts">${Object.keys(PARTS).map(tick).join('')}</div>`;
+}
+/** @param {string} id @param {string} k - Kit key. @param {string|number} no - The chosen one, or ''. @returns {string} HTML of a list of that kit's numbers. */
+const numberSelect=(id,k,no)=>`<select id="${id}"><option value="">—</option>${Array.from({length:KITS[k].n},(_,i)=>`<option ${String(no)===String(i+1)?'selected':''}>${i+1}</option>`).join('')}</select>`;
+/** Shows the ticks of a chosen number. Another choice starts with both. @param {string} id - As for bagPick(). */
+function wirePick(id){
+  const show=()=>$(`#${id}-parts`).classList.toggle('hidden',!$('#'+id).value);
+  $('#'+id).onchange=()=>{ $$(`#${id}-parts input`).forEach(t=>{ t.checked=true; }); show(); }; show();
+}
+/** @param {string} id - As for bagPick(). @returns {{no: string, drugs: boolean, bag: boolean}} */
+const readPick=id=>({no:$('#'+id).value,drugs:$(`#${id}-drugs`).checked,bag:$(`#${id}-bag`).checked});
+/**
+ * Keeps what was chosen in settings for one type of bag.
+ * @param {string} k - Kit key.
+ * @param {{no: string, drugs: boolean, bag: boolean}} p - From readPick().
+ * Side effects: changes what is on this medic. Without a change nothing is touched, because the screen shows one number, and the
+ *   drugs of one bag may be here with the equipment of another.
+ */
+function keepPick(k,p){
+  const now=heldNow(k); if(p.no===String(now.no)&&(!p.no||p.drugs===now.drugs&&p.bag===now.bag)) return;
+  Object.keys(PARTS).forEach(part=>takePart(part,k,p[part]?p.no:''));
+}
+/* The handover being filled in: what is received (`what`) and which part is on the screen, the chosen bags, their places, what was found in them and the photos. Photos stay in memory until everything is saved. */
 let recv=null;
 /** @returns {object|null} The bags chosen for a handover that the phone interrupted, for example when the camera closed the app. */
 const freshRecv=()=>S.recv&&Date.now()-S.recv.ts<12*3600e3?S.recv:null;
 /**
- * Puts a bag on this medic, or takes it off.
+ * Puts a part of a bag on this medic, or takes it off.
+ * @param {string} part - A key of PARTS.
  * @param {string} k - Kit key.
  * @param {string} no - Kit number, or '' for none.
- * Side effects: changes S.mine. The time is kept so that an older handover of the same bag does not take it off again.
+ * Side effects: changes S.mine or S.bag. The time is kept so that an older handover of the same bag does not take it off again.
  */
-function takeBag(k,no){ if(S.mine[k]!==no) S.mineAt[k]=Date.now(); S.mine[k]=no; }
+function takePart(part,k,no){ const o=owned(part); if(o.no[k]!==no) o.at[k]=Date.now(); o.no[k]=no; }
+/**
+ * Puts what was just received on this medic, after its reports were made.
+ * @param {string} part - A key of PARTS.
+ * @param {Array<[string, string]>} bags - Kit key and number of each.
+ * Side effects: changes S.mine or S.bag, forgets the note that it left, and drops an unfinished count of the drugs it replaces.
+ */
+function received(part,bags){
+  const o=owned(part);
+  bags.forEach(([k,no])=>{ if(part==='drugs'&&String(o.no[k])!==String(no)) delete S.draft[`${k}-${o.no[k]}`]; o.no[k]=String(no); o.at[k]=Date.now()+1000; }); // later than the report, or it would take the bag off this phone too
+  cameBack(bags.map(([k])=>goneKey(part,k)));
+}
+/** @returns {Function} Puts back what is on this medic as it is now, after a save that failed. */
+function rememberHeld(){
+  const was={mine:{...S.mine},mineAt:{...S.mineAt},bag:{...S.bag},bagAt:{...S.bagAt},draft:{...S.draft},gone:S.gone,recv:S.recv};
+  return ()=>Object.assign(S,was);
+}
+/** @param {string} part - A key of PARTS. @param {string} k - Kit key. @returns {string} Its key in S.gone.bags. */
+const goneKey=(part,k)=>part==='bag'?k+'-bag':k;
 /**
  * Asks the sheet whether this phone's bags were received by someone else, and stops showing those that were.
  * @returns {Promise<void>}
- * Side effects: may change S.mine, save to the phone and redraw the screen. An unfinished count of such a bag is dropped,
+ * Side effects: may change S.mine and S.bag, save to the phone and redraw the screen. An unfinished count of drugs that left is dropped,
  * because sending it would put the bag back on this medic in the sheet.
  */
 async function refreshBags(){
-  const held=BAGS.filter(k=>S.mine[k]&&KITS[k]);
+  const held=Object.keys(PARTS).flatMap(part=>BAGS.filter(k=>owned(part).no[k]&&KITS[k]).map(k=>({part,k})));
   if(S.role!=='mtb'||!held.length||!SYNC()||!navigator.onLine) return;
-  const kits=held.map(k=>({kit:KITS[k].name,no:S.mine[k],since:S.mineAt[k]||0}));
+  const kits=held.map(({part,k})=>({kit:KITS[k].name,no:owned(part).no[k],part,since:owned(part).at[k]||0}));
   let j; try{ j=await post({action:'bags',kits}); }catch(e){ return; }
   const gone=(j.moved||[]).flatMap(m=>{
-    const i=kits.findIndex(x=>x.kit===m.kit&&String(x.no)===String(m.no)), k=held[i];
-    const same=i>=0&&S.mine[k]===kits[i].no&&(S.mineAt[k]||0)===kits[i].since;
+    const i=kits.findIndex(x=>x.kit===m.kit&&String(x.no)===String(m.no)&&x.part===(m.part||'drugs')), {part,k}=held[i]||{};
+    const same=i>=0&&owned(part).no[k]===kits[i].no&&(owned(part).at[k]||0)===kits[i].since;
     if(!same||busy) return [];
-    const text=`${KITS[k].label} מס׳ ${m.no} עבר אל ${m.to}`;
-    delete S.draft[`${k}-${m.no}`]; takeBag(k,''); S.gone={day:dayOf(Date.now()),bags:{...goneToday(),[k]:text}}; return [text];
+    const text=part==='bag'?`${partName(part,k,m.no)} עבר אל ${m.to}`:`${partName(part,k,m.no)} עברו אל ${m.to}`;
+    if(part==='drugs') delete S.draft[`${k}-${m.no}`];
+    takePart(part,k,''); S.gone={day:dayOf(Date.now()),bags:{...goneToday(),[goneKey(part,k)]:text}}; dropPick(k); return [text];
   });
   if(!gone.length) return;
-  if(!BAGS.some(k=>S.mine[k])) S.mine.tisp='';
-  if(view==='setup') Object.entries({mv:'vest',ma:'aran',mt:'tisp'}).forEach(([i,k])=>{ if(!S.mine[k]&&$('#'+i)) $('#'+i).value=''; });
+  if(!holdsAny()){ S.mine.tisp=''; if(view==='setup'&&$('#mt')) $('#mt').value=''; }
   save(); if(view==='count'&&!$('#sst')) go('count'); toast(gone.join('\n'),6000);
+}
+/** Shows in settings, if they are open, what is still on this medic after a part left. The number too, because each part can have its own. @param {string} k - Kit key. */
+function dropPick(k){
+  const id=MINE_ID[k]; if(view!=='setup'||!$('#'+id)) return;
+  const now=heldNow(k); $('#'+id).value=now.no; $('#'+id).onchange(); $(`#${id}-apart`)?.remove();
+  if(now.no) Object.keys(PARTS).forEach(part=>{ $(`#${id}-${part}`).checked=now[part]; });
 }
 
 /** @returns {boolean} True when a bag is received with photos, a count and signatures. One already started can be finished. */
-const inFull=()=>fullHandover()||!!recv||!!freshRecv();
+const inFull=()=>fullHandover()||receiving();
+/** @returns {boolean} True when receiving was started and not finished. */
+const receiving=()=>!!(recv?.what||freshRecv());
 /** @returns {string} HTML of the button that starts receiving a bag, in the way the lead chose. */
-const takeButton=()=>`<div class="toolbar"><button type="button" class="soft" id="rc" data-full="${inFull()}">${recv||freshRecv()?'המשך קבלת תיק':inFull()?'קבלת תיק ממט״ב אחר':TT.start}</button></div>`;
+const takeButton=()=>`<div class="toolbar"><button type="button" class="soft" id="rc" data-full="${inFull()}">${receiving()?PT.resume:PT.start}</button></div>`;
 const TT={
-  start:'קיבלתי תיק ממט״ב אחר', which:'איזה תיק קיבלת?', note:'בלי ספירה, צילום או חתימה כאן. חותמים על הדף.', done:'קיבלתי', lost:'הספירה שהתחלת שלו לא תישמר.',
+  note:'בלי ספירה, צילום או חתימה כאן. חותמים על הדף.', done:'קיבלתי', lost:'הספירה שהתחלת שלהם לא תישמר.',
   none:'בחר/י ווסט או תיק אר״ן', saved:list=>`רשום עליך: ${list}.`,
 };
 /** @returns {string} HTML naming the bags that moved from this phone to someone else today, or nothing. */
@@ -1107,67 +1222,177 @@ const goneToday=()=>S.gone?.day===dayOf(Date.now())?S.gone.bags:{};
  */
 function cameBack(keys){ const bags={...goneToday()}; keys.forEach(k=>delete bags[k]); S.gone={day:dayOf(Date.now()),bags}; }
 /**
- * Warns that receiving a bag replaces another of the same type, because the phone shows only one of each.
+ * Warns that receiving something replaces the same part of another bag of this type, because the phone shows only one of each.
+ * @param {string} part - A key of PARTS.
  * @param {string} k - Kit key.
  * @param {string} no - The number being received, or ''.
  * @returns {string} HTML, or '' when nothing is replaced.
  */
-function otherBag(k,no){
-  if(!no||!S.mine[k]||String(S.mine[k])===no) return '';
-  const lost=S.draft[`${k}-${S.mine[k]}`]?' '+TT.lost:'';
-  return `<div class="note">רשום עליך כבר ${esc(KITS[k].label)} מס׳ ${S.mine[k]}. אחרי השמירה הוא יירד מהטלפון הזה, אבל בגיליון הוא יישאר על שמך עד שמט״ב אחר יקבל אותו.${lost}</div>`;
+function otherBag(part,k,no){
+  const now=owned(part).no[k]; if(!no||!now||String(now)===String(no)) return '';
+  if(part==='bag') return `<div class="note">רשום עליך כבר ${esc(partName(part,k,now))}. אחרי השמירה הוא יירד מהטלפון הזה, אבל בגיליון הוא יישאר על שמך עד שמט״ב אחר יקבל אותו.</div>`;
+  const lost=S.draft[`${k}-${now}`]?' '+TT.lost:'';
+  return `<div class="note">רשומים עליך כבר ${esc(partName(part,k,now))}. אחרי השמירה הם יירדו מהטלפון הזה, אבל בגיליון הם יישארו על שמך עד שמט״ב אחר יקבל אותם.${lost}</div>`;
 }
 /**
- * Lets a medic mark that a bag was received, when the lead turned the full handover off. People then sign on paper only.
+ * Lets a medic mark what was received, when the lead turned the full handover off. People then sign on paper only.
  * Side effects: replaces the screen.
  */
 function vTook(){
-  const pick=k=>`<div><label for="t-${k}">${esc(KITS[k].label)} מס׳</label><select id="t-${k}"><option value="">—</option>${Array.from({length:KITS[k].n},(_,i)=>`<option>${i+1}</option>`).join('')}</select></div>`;
-  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ ביטול</button></div>
-    <div class="card"><h2>${TT.which}</h2><div class="grid2" id="tb">${BAGS.map(pick).join('')}</div><div id="tw"></div><p class="sub">${TT.note}</p>
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.cancel}</button></div>
+    <div class="card"><h2>${PT.what}</h2><div id="tb">${BAGS.map(k=>bagPick('t-'+k,k)).join('')}</div><div id="tw"></div><p class="sub">${TT.note}</p>
       <button type="button" class="primary" id="go">${TT.done}</button></div>`;
-  $('#bk').onclick=()=>go('count'); $('#go').onclick=submitTook;
-  $('#tb').onchange=()=>{ $('#tw').innerHTML=BAGS.map(k=>otherBag(k,$('#t-'+k).value)).join(''); };
+  $('#bk').onclick=()=>go('count'); $('#go').onclick=submitTook; BAGS.forEach(k=>wirePick('t-'+k));
+  $('#tb').addEventListener('change',()=>{ $('#tw').innerHTML=tookNow().map(([part,k,no])=>otherBag(part,k,no)).join(''); });
 }
+/** @returns {Array<[string, string, string]>} Part, kit key and number of each thing ticked on the screen of vTook(). */
+const tookNow=()=>BAGS.flatMap(k=>{ const p=readPick('t-'+k); return Object.keys(PARTS).filter(part=>p.no&&p[part]).map(part=>[part,k,p.no]); });
 /**
- * Saves on the phone that bags were received, then sends it. Each bag is a report of its own, with no drug lines.
+ * Saves on the phone what was received, then sends it. The drugs and the equipment of each bag are reports of their own, with no numbers.
  * @returns {Promise<void>}
- * Side effects: writes phone storage, puts the bags on this medic, and may send to the sheet. If saving fails, nothing is kept.
+ * Side effects: writes phone storage, puts what was received on this medic, and may send to the sheet. If saving fails, nothing is kept.
  */
 async function submitTook(){
   if(busy) return; clearErr();
-  const btn=$('#go'), bags=BAGS.map(k=>[k,$('#t-'+k).value]).filter(([,no])=>no);
-  if(!bags.length) return errAt(btn,TT.none,$('#tb'));
+  const btn=$('#go'), took=tookNow(), noPart=BAGS.find(k=>$('#t-'+k).value&&!took.some(t=>t[1]===k));
+  if(noPart) return errAt(btn,PT.noPart,$('#t-'+noPart));
+  if(!took.length) return errAt(btn,TT.none,$('#tb'));
+  // Without a list the receiver is from before version 17, and would take the bag for its drugs.
+  const noList=took.find(([part,k])=>part==='bag'&&!gearOf(k).length); if(noList) return errAt(btn,PT.noList,$('#t-'+noList[1]));
   busy=true; btn.disabled=true; btn.textContent='שומר…';
-  const before={mine:{...S.mine},mineAt:{...S.mineAt},draft:{...S.draft},gone:S.gone};
-  const ids=bags.map(([k,no])=>{
-    const id=addRecord({kit:KITS[k].name,mkt:KITS[k].mkt,no,loc:S.site,rows:[],took:true});
-    if(String(S.mine[k])!==no) delete S.draft[`${k}-${S.mine[k]}`];
-    S.mine[k]=no; S.mineAt[k]=Date.now()+1000; return id; // later than the mark, or it would take the bag off this phone too
-  });
-  cameBack(bags.map(([k])=>k)); const ok=await save(); busy=false;
-  if(!ok){ dropRecords(ids); Object.assign(S,before); return notSaved(btn); }
-  await showSaved([],ids,TT.saved(bags.map(([k,no])=>`${KITS[k].label} מס׳ ${no}`).join(', ')));
+  const undo=rememberHeld();
+  const ids=took.map(([part,k,no])=>addRecord({kit:KITS[k].name,mkt:KITS[k].mkt,no,loc:S.site,rows:[],took:true,part}));
+  took.forEach(([part,k,no])=>received(part,[[k,no]])); const ok=await save(); busy=false;
+  if(!ok){ dropRecords(ids); undo(); return notSaved(btn); }
+  await showSaved([],ids,TT.saved(took.map(([part,k,no])=>partName(part,k,no)).join(', ')));
 }
 
-/**
- * First screen of a handover: which bags, photos, and the count of what was received.
- * Side effects: remembers the chosen bags on the phone.
- */
+/** Opens the screen that fits how far the handover got. */
 function vReceive(){
   if(!inFull()) return vTook();
-  recv ||= {vest:'',aran:'',loc:{},...freshRecv(),from:'',photos:[]};
-  const pick=k=>`<div><label for="r-${k}">${esc(KITS[k].label)} מס׳</label><select id="r-${k}"><option value="">—</option>${Array.from({length:KITS[k].n},(_,i)=>`<option ${recv[k]===String(i+1)?'selected':''}>${i+1}</option>`).join('')}</select></div>`;
-  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ ביטול</button></div>
-    <div class="card"><h2>קבלת תיק</h2><p class="sub">עושים את זה יחד עם המט״ב שמוסר. בסוף שניכם חותמים על הטלפון הזה.</p>
-      <h3>1. איזה תיק קיבלת?</h3><div class="grid2" id="rb">${BAGS.map(pick).join('')}</div>
-      <h3>2. צילום הסמים</h3><label class="snap" id="snap">📷 צילום<input type="file" accept="image/*" capture="environment" id="cam"></label><div class="shots" id="shots"></div>
-      <h3>3. כמה קיבלת בפועל?</h3><p class="sub">לספור ולרשום מה שיש, גם אם זה שונה ממה שהמוסר אמר.</p></div>
-    <div id="rk"></div><div class="card"><button type="button" class="primary" id="go">המשך לחתימות</button></div>`;
-  BAGS.forEach(k=>{ $('#r-'+k).onchange=e=>{ forgetCount(k); recv[k]=e.target.value; delete recv.loc[k]; keepRecv(); recvKits(); }; });
+  const kept=freshRecv();
+  // One started before version 17 was about the drugs.
+  recv ||= {vest:'',aran:'',loc:{},gear:{},from:'',...kept,what:kept?kept.what??'drugs':'',part:kept?.part||'drugs',photos:[]};
+  if(!recv.what) return vWhat();
+  if(recv.part==='bag') vGear(); else vDrugs();
+}
+/**
+ * First screen of a handover: what is received. Once the drugs were signed for, only the bag is left to choose.
+ * Side effects: remembers the choice on the phone.
+ */
+function vWhat(){
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.cancel}</button></div>
+    <div class="card"><h2>${PT.what}</h2><p class="sub">${PT.together}</p><div class="menu">${Object.entries(PT.menu).filter(([what])=>!recv.drugsDone||what==='bag').map(([what,[title,text]])=>`<button type="button" data-what="${what}"><b>${title}</b><div class="sub">${text}</div></button>`).join('')}</div></div>`;
   $('#bk').onclick=()=>{ BAGS.forEach(forgetCount); recv=null; S.recv=null; saveLocal(); go('count'); };
-  $('#cam').onchange=addPhoto; $('#go').onclick=reviewHandover;
+  $$('[data-what]').forEach(b=>b.onclick=()=>{ recv.what=b.dataset.what; recv.part=recv.what==='bag'?'bag':'drugs'; keepRecv(); vReceive(); scrollTo(0,0); });
+}
+/** Goes back to the first screen. Side effects: the phone remembers it, so that what was filled in stays until it is finished or cancelled. */
+function backToWhat(){ recv.what=''; keepRecv(); vReceive(); scrollTo(0,0); }
+/** @returns {string} HTML that says which of two parts this is, or nothing when there is one. */
+const stepLine=()=>recv.what==='both'?`<div class="sub">${PT.step(recv.part==='bag'?2:1)}</div>`:'';
+/**
+ * HTML of the fields for the numbers of the bags. Call wireBags() after drawing it.
+ * @param {string} title
+ * @returns {string}
+ */
+const bagFields=title=>`<h3>${title}</h3><div class="grid2" id="rb">${BAGS.map(k=>`<div><label for="r-${k}">${esc(KITS[k].label)} מס׳</label>${numberSelect('r-'+k,k,recv[k])}</div>`).join('')}</div>`;
+/** @param {Function} draw - Draws what depends on the numbers. Side effects: a change is remembered on the phone. */
+function wireBags(draw){ BAGS.forEach(k=>{ $('#r-'+k).onchange=e=>{ forgetCount(k); recv[k]=e.target.value; delete recv.loc[k]; keepRecv(); draw(); }; }); }
+/**
+ * The drugs of a handover: of which bags, photos, and the count of what was received.
+ * Side effects: remembers the chosen bags on the phone.
+ */
+function vDrugs(){
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.back}</button></div>
+    <div class="card">${stepLine()}<h2>${PARTS.drugs}</h2>${bagFields(PT.whose)}
+      <label class="snap" id="snap">📷 ${PT.photo}<input type="file" accept="image/*" capture="environment" id="cam"></label><div class="shots" id="shots"></div><p class="sub">${PT.count}</p></div>
+    <div id="rk"></div><div class="card"><button type="button" class="primary" id="go">המשך לחתימות</button></div>`;
+  wireBags(recvKits); $('#bk').onclick=backToWhat; $('#cam').onchange=addPhoto; $('#go').onclick=reviewHandover;
   showPhotos(); recvKits();
+}
+
+/* ---- a bag with its permanent equipment ---- */
+/** @param {string} k - Kit key. @returns {{item: string, n: number}[]} What has to be in it. Empty before the lists of version 17 arrived. */
+const gearOf=k=>S.cfg?.gear?.[k]||[];
+/** @param {string} k - Kit key. @param {string} no @returns {object} What was marked so far, by item name: {ok, why}. By name, because the list may change meanwhile. */
+const marksOf=(k,no)=>recv.gear[`${k}-${no}`]||={};
+/**
+ * The bag of a handover: every item is marked as there or missing, and only a missing one asks for more.
+ * Side effects: remembers the chosen bags on the phone.
+ */
+function vGear(){
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.back}</button></div>
+    ${recv.what==='both'?'':`<div class="card"><h2>${PARTS.bag}</h2>${bagFields(PT.which)}</div>`}
+    <div id="rk"></div><div class="card"><button type="button" class="primary" id="go">המשך לחתימות</button></div>`;
+  if(recv.what!=='both') wireBags(gearCards);
+  $('#bk').onclick=backToWhat; $('#go').onclick=reviewGear; gearCards();
+}
+/** Draws the list of each chosen bag. */
+function gearCards(){
+  $('#rk').innerHTML=recvBags().map(([k,no])=>otherBag('bag',k,no)+gearCard(k,no)).join('');
+  $$('#rk .gear').forEach(wireGear);
+}
+/** @param {string} k - Kit key. @param {string} no @returns {string} HTML. */
+function gearCard(k,no){
+  const marks=marksOf(k,no), items=gearOf(k);
+  const row=(g,i)=>{ const m=marks[g.item]||{}, on=(ok,cls)=>m.ok===ok?cls:'';
+    return `<div class="row" data-i="${i}"><div class="rtop"><div class="name">${esc(g.item)}${g.n>1?`<div class="sub">${PT.amount(g.n)}</div>`:''}</div><div class="seg"><button type="button" class="has ${on(true,'on')}" aria-pressed="${m.ok===true}">${PT.has}</button><button type="button" class="hasnt ${on(false,'lost')}" aria-pressed="${m.ok===false}">${PT.lost}</button></div></div>
+      <div class="flag ${on(false,'show')}"><label for="w-${k}-${i}">${PT.why}</label><input id="w-${k}-${i}" class="gwhy" value="${esc(m.why||'')}"></div></div>`; };
+  return `<div class="card gear" data-kit="${k}" data-no="${esc(no)}">${stepLine()}<h2>${esc(partName('bag',k,no))}</h2>
+    ${items.length?`<div class="toolbar"><button type="button" class="soft allin">${PT.all}</button></div>${items.map(row).join('')}`:`<div class="note">${PT.noList}</div>`}</div>`;
+}
+/** Wires one bag's list. Every mark is kept on the phone. @param {HTMLElement} card */
+function wireGear(card){
+  const k=card.dataset.kit, marks=marksOf(k,card.dataset.no), items=gearOf(k), rows=$$('.row',card);
+  const mark=(row,ok)=>{
+    const {item}=items[row.dataset.i]; marks[item]={...marks[item],ok};
+    [['.has',true,'on'],['.hasnt',false,'lost']].forEach(([b,is,cls])=>{ const e=$(b,row); e.classList.toggle(cls,ok===is); e.setAttribute('aria-pressed',ok===is); });
+    $('.flag',row).classList.toggle('show',!ok); clearErr();
+  };
+  const all=$('.allin',card); if(all) all.onclick=()=>{ rows.forEach(r=>mark(r,true)); keepRecv(); };
+  rows.forEach(r=>{
+    $('.has',r).onclick=()=>{ mark(r,true); keepRecv(); }; $('.hasnt',r).onclick=()=>{ mark(r,false); keepRecv(); $('.gwhy',r).focus(); };
+    $('.gwhy',r).oninput=e=>{ marks[items[r.dataset.i].item].why=e.target.value; keepRecv(); };
+  });
+}
+/** Checks that everything is marked, and opens the signatures of the bag. */
+function reviewGear(){
+  const btn=$('#go'), bags=recvBags(), out=[]; clearErr();
+  if(!bags.length) return errAt(btn,'בחר/י איזה תיק קיבלת',$('#rb'));
+  for(const [k,no] of bags){
+    const card=$(`.gear[data-kit="${k}"]`), marks=marksOf(k,no), items=gearOf(k);
+    if(!items.length) return errAt(btn,PT.noList,card);
+    const bad=items.findIndex(g=>{ const m=marks[g.item]; return !m||(!m.ok&&!m.why?.trim()); });
+    if(bad>=0) return errAt(btn,marks[items[bad].item]?PT.noWhy:PT.unmarked,$(`.row[data-i="${bad}"]`,card));
+    out.push({k,no,gear:items.map(({item})=>({item,ok:marks[item].ok,...(!marks[item].ok&&{why:marks[item].why.trim()})}))});
+  }
+  vSignGear(out);
+}
+/**
+ * What was found in the bags, and a signature of each medic on all of it. Nothing can change here, as in vSign().
+ * @param {{k: string, no: string, gear: object[]}[]} out - From reviewGear().
+ */
+function vSignGear(out){
+  const summary=({k,no,gear})=>{ const lost=gear.filter(g=>!g.ok);
+    return `<div class="card kitsum"><h2>${esc(partName('bag',k,no))}</h2><div class="rec">${PT.found(gear.length-lost.length,gear.length)}</div>${lost.map(g=>`<div class="rec bad">${PT.lost}: ${esc(g.item)} · ${esc(g.why)}</div>`).join('')}</div>`; };
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.fixList}</button></div>${out.map(summary).join('')}<div class="card">${signFields('bag',PT.send)}</div>`;
+  const pads=wireSigns(); $('#go').onclick=()=>submitGear(out,pads); scrollTo(0,0);
+}
+/**
+ * Saves the signed bags on the phone, then sends them. Each bag is a report of its own.
+ * @param {object[]} out - From reviewGear().
+ * @param {{sf: object, st2: object}} pads - The giver's and the receiver's signatures.
+ * @returns {Promise<void>}
+ * Side effects: writes phone storage, puts the bags on this medic, and may send to the sheet. If saving fails, nothing is kept.
+ */
+async function submitGear(out,pads){
+  if(busy) return; const btn=$('#go'); clearErr(); const from=checkSigns(btn,pads); if(!from) return;
+  busy=true; btn.disabled=true; btn.textContent='שומר…';
+  const undo=rememberHeld(), ho={id:uid(),from,signFrom:pads.sf.data(),signTo:pads.st2.data(),photos:[]};
+  const ids=out.map(({k,no,gear})=>addRecord({kit:KITS[k].name,mkt:KITS[k].mkt,no,loc:recv.loc[k]||S.site,rows:[],ho,part:'bag',gear}));
+  received('bag',out.map(r=>[r.k,r.no])); S.recv=null; const ok=await save(); busy=false;
+  if(!ok){ dropRecords(ids); undo(); return notSaved(btn); }
+  const before=recv.done||{out:[],ids:[]}; recv=null; await showSaved(before.out,[...before.ids,...ids],TT.saved([...before.out.map(r=>partName('drugs',r.k,r.no)),...out.map(r=>partName('bag',r.k,r.no))].join(', ')));
 }
 /**
  * Drops the unfinished count of a bag that is no longer being received, or the app would keep asking to finish it.
@@ -1177,8 +1402,10 @@ function vReceive(){
 function forgetCount(k){ if(recv[k]&&recv[k]!==S.mine[k]) delete S.draft[`${k}-${recv[k]}`]; }
 /** @returns {Array<[string, string]>} Kit key and number of each bag chosen for the handover. */
 const recvBags=()=>BAGS.filter(k=>recv[k]).map(k=>[k,recv[k]]);
-/** Remembers the chosen bags and their places on the phone, in case the camera closes the app. */
-function keepRecv(){ S.recv={vest:recv.vest,aran:recv.aran,loc:recv.loc,ts:Date.now()}; saveLocal(); }
+/** Remembers the handover on the phone, in case the camera closes the app. */
+function keepRecv(){ S.recv=recvState(); saveLocal(); }
+/** @returns {object} What the phone keeps of an unfinished handover. Photos and signatures are not in it. */
+const recvState=()=>{ const {what,part,drugsDone,vest,aran,loc,gear,from}=recv; return {what,part,drugsDone,vest,aran,loc,gear,from,ts:Date.now()}; };
 /**
  * Draws the count cards of the chosen bags. It also says what happens to another bag of the same type that this medic
  * already has, because the phone shows only one of each.
@@ -1186,7 +1413,7 @@ function keepRecv(){ S.recv={vest:recv.vest,aran:recv.aran,loc:recv.loc,ts:Date.
  */
 function recvKits(){
   const bags=recvBags(), opts=([k])=>({pick:recv.loc[k]||S.site});
-  $('#rk').innerHTML=bags.map(b=>otherBag(...b)+kitCard(...b,opts(b))).join('');
+  $('#rk').innerHTML=bags.map(b=>otherBag('drugs',...b)+kitCard(...b,opts(b))).join('');
   bags.forEach(b=>{ wireKit(...b,opts(b)); $(`#rk .kit[data-kit="${b[0]}"] .loc`).onchange=e=>{ recv.loc[b[0]]=e.target.value; keepRecv(); }; });
   askOthers(); refreshLast();
 }
@@ -1264,18 +1491,40 @@ function gapIn(last,r,x){
 function vSign(out,last){
   const gaps=out.some(r=>r.rows.some(x=>gapIn(last,r,x)!==undefined));
   const line=(r,x)=>{ const was=gapIn(last,r,x); return `<div class="rec">${x.sub?esc(x.sub)+' · ':''}${esc(x.drug)}: <b>${x.count}</b> מתוך ${x.tak}${lotsLine(x)}${was===undefined?'':`<div class="bad">בספירה האחרונה היה ${was}</div>`}</div>`; };
-  const pad=(id,title,text)=>`<h3>${title}</h3><p class="sub">${text}</p><canvas class="sign" id="${id}" width="600" height="200" aria-label="${title}"></canvas><button type="button" class="quiet" data-c="${id}">ניקוי החתימה</button>`;
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ תיקון הכמויות</button></div>
-    ${out.map(r=>`<div class="card kitsum"><h2>${esc(KITS[r.k].label)} מס׳ ${esc(r.no)}</h2><div class="sub">${esc(r.loc)}</div>${r.rows.map(x=>line(r,x)).join('')}</div>`).join('')}
+    ${out.map(r=>`<div class="card kitsum"><h2>${esc(partName('drugs',r.k,r.no))}</h2><div class="sub">${esc(r.loc)}</div>${r.rows.map(x=>line(r,x)).join('')}</div>`).join('')}
     <div class="card">${gaps?`<div class="flag show" id="gapBox"><span class="msg">יש הבדל מהספירה האחרונה. מה הסיבה?</span><input id="gw" placeholder="לכתוב כאן"></div>`:''}
       ${last?'':'<div class="note">לא התקבלה השוואה לספירה האחרונה. הגיליון ישווה כשהדיווח יגיע אליו.</div>'}
-      <label for="gf">שם המט״ב שמוסר</label><input id="gf" value="${esc(recv.from)}" autocomplete="off">
-      ${pad('sf','חתימת המוסר/ת','מסרתי את הסמים שמופיעים למעלה.')}${pad('st2','חתימת המקבל/ת: '+esc(S.name),'קיבלתי את הסמים שמופיעים למעלה.')}
-      <button type="button" class="primary" id="go">שמירה ושליחה</button></div>`;
+      ${signFields('drugs',recv.what==='both'?PT.next:PT.send)}</div>`;
+  const pads=wireSigns(); $('#go').onclick=()=>submitHandover(out,pads,gaps); scrollTo(0,0);
+}
+/**
+ * The giver's name, both signature boxes and the button that saves. Call wireSigns() after drawing it.
+ * @param {string} part - A key of PARTS: what is signed for.
+ * @param {string} button
+ * @returns {string} HTML.
+ */
+function signFields(part,button){
+  const pad=(id,title,text)=>`<h3>${title}</h3><p class="sub">${text} ${PT.signed[part]}</p><canvas class="sign" id="${id}" width="600" height="200" aria-label="${title}"></canvas><button type="button" class="quiet" data-c="${id}">ניקוי החתימה</button>`;
+  return `<label for="gf">שם המט״ב שמוסר</label><input id="gf" value="${esc(recv.from)}" autocomplete="off">
+      ${pad('sf','חתימת המוסר/ת','מסרתי')}${pad('st2','חתימת המקבל/ת: '+esc(S.name),'קיבלתי')}
+      <button type="button" class="primary" id="go">${button}</button>`;
+}
+/** Wires signFields() and the way back, which clears the signatures. @returns {{sf: object, st2: object}} The giver's and the receiver's boxes, from signPad(). */
+function wireSigns(){
   const pads={sf:signPad($('#sf')),st2:signPad($('#st2'))};
   $$('[data-c]').forEach(b=>b.onclick=()=>pads[b.dataset.c].clear());
   $('#gf').oninput=e=>{ recv.from=e.target.value; };
-  $('#bk').onclick=()=>go('receive'); $('#go').onclick=()=>submitHandover(out,pads,gaps); scrollTo(0,0);
+  $('#bk').onclick=()=>go('receive'); return pads;
+}
+/** @param {HTMLElement} btn @param {{sf: object, st2: object}} pads @returns {string} The giver's name, or '' after showing what is missing. */
+function checkSigns(btn,pads){
+  const from=$('#gf').value.trim(), bad=(text,el)=>{ errAt(btn,text,$(el)); return ''; };
+  if(!from) return bad('חסר שם המט״ב שמוסר','#gf');
+  if(from===S.name) return bad('שם המוסר זהה לשם שלך. אם זה לא אותו אדם, להוסיף שם משפחה.','#gf');
+  if(!pads.sf.signed()) return bad('חסרה חתימה של המוסר/ת','#sf');
+  if(!pads.st2.signed()) return bad('חסרה חתימה של המקבל/ת','#st2');
+  return from;
 }
 /**
  * Lets a finger draw on a canvas.
@@ -1312,23 +1561,24 @@ function signatureData(c){
  * @param {{sf: object, st2: object}} pads - The giver's and the receiver's signatures.
  * @param {boolean} gaps - True when something differs from the last count, which needs a reason.
  * @returns {Promise<void>}
- * Side effects: writes phone storage, puts the bags on this medic, and may send to the sheet. If saving fails, nothing is kept.
+ * Side effects: writes phone storage, puts the drugs on this medic, may send to the sheet, and opens the second part when there is one.
+ * If saving fails, nothing is kept.
  */
 async function submitHandover(out,pads,gaps){
-  if(busy) return; const btn=$('#go'), from=$('#gf').value.trim(), gapReason=gaps?$('#gw').value.trim():''; clearErr();
+  if(busy) return; const btn=$('#go'), gapReason=gaps?$('#gw').value.trim():''; clearErr();
   if(gaps&&!gapReason) return errAt(btn,'לכתוב סיבה להבדל מהספירה האחרונה',$('#gapBox'));
-  if(!from) return errAt(btn,'חסר שם המט״ב שמוסר',$('#gf'));
-  if(from===S.name) return errAt(btn,'שם המוסר זהה לשם שלך. אם זה לא אותו אדם, להוסיף שם משפחה.',$('#gf'));
-  if(!pads.sf.signed()) return errAt(btn,'חסרה חתימה של המוסר/ת',$('#sf'));
-  if(!pads.st2.signed()) return errAt(btn,'חסרה חתימה של המקבל/ת',$('#st2'));
+  const from=checkSigns(btn,pads); if(!from) return;
   busy=true; btn.disabled=true; btn.textContent='שומר…';
   const ho={id:uid(),from,signFrom:pads.sf.data(),signTo:pads.st2.data(),gapReason,photos:recv.photos.map(p=>p.id)};
-  const photos=recv.photos.map(p=>({...p,ho:ho.id,ts:Date.now()})), mine={...S.mine}, mineAt={...S.mineAt}, started=S.recv, gone=S.gone;
+  const photos=recv.photos.map(p=>({...p,ho:ho.id,ts:Date.now()})), undo=rememberHeld(), more=recv.what==='both';
   let ok=await putPhotos(photos), kept=null;
-  if(ok){ kept=keepCounts(out,ho); cameBack(out.map(r=>r.k)); out.forEach(r=>{ if(S.mine[r.k]!==String(r.no)) delete S.draft[`${r.k}-${S.mine[r.k]}`]; }); out.forEach(r=>{ S.mine[r.k]=String(r.no); S.mineAt[r.k]=Date.now()+1000; }); S.recv=null; ok=await save(); }
+  // In the same save as the reports, so an app that closes right after it opens on the second part and never offers the drugs again.
+  if(ok){ kept=keepCounts(out,ho); received('drugs',out.map(r=>[r.k,r.no])); S.recv=more?{...recvState(),part:'bag',drugsDone:true,from}:null; ok=await save(); }
   busy=false;
-  if(!ok){ if(kept){ kept.undo(); Object.assign(S,{mine,mineAt,recv:started,gone}); } photos.forEach(p=>dropPhoto(p.id)); return notSaved(btn); }
-  recv=null; await showSaved(out,kept.ids);
+  if(!ok){ if(kept){ kept.undo(); undo(); } photos.forEach(p=>dropPhoto(p.id)); return notSaved(btn); }
+  if(!more){ recv=null; return showSaved(out,kept.ids); }
+  Object.assign(recv,{part:'bag',drugsDone:true,from,photos:[],done:{out,ids:kept.ids}});
+  allowSending(kept.ids); trySync(); toast(PT.drugsSaved); vReceive(); scrollTo(0,0);
 }
 
 /* ---- photos waiting on the phone ---- */
@@ -1652,9 +1902,9 @@ function vLocs(){
  */
 function useCfg(cfg,version){
   S.cfg=cfg; S.cfgV=version; KITS=cfg.kits; LOCS=cfg.locs;
-  Object.keys(S.mine).forEach(k=>{ if(+S.mine[k]>KITS[k].n) S.mine[k]=''; });
+  [S.mine,S.bag].forEach(held=>Object.keys(held).forEach(k=>{ if(+held[k]>KITS[k].n) held[k]=''; }));
   if(!LOCS.includes(S.site)) S.site='';
-  delete S._s; qType=null; qSel=new Set();
+  delete S._s; qType=null; qSel=new Set(); if(!receiving()) recv=null; // numbers chosen before a cancelled handover may be gone
   save();
 }
 
@@ -1672,10 +1922,10 @@ const activationAt=()=>C.company?.activation?.at||0;
  * Side effects: writes phone storage.
  */
 function chooseAgain(){
-  if(activationAt()<=S.act||recv||freshRecv()) return false;
+  if(activationAt()<=S.act||receiving()) return false;
   S.act=activationAt(); S.last={}; S.kitSeen={}; S.gone=null;
   S.again=S.role==='mtb'||S.role==='medic';
-  if(S.again){ Object.keys(S.mine).forEach(k=>{ S.mine[k]=''; }); S.mineAt={}; S.site=''; delete S._s; }
+  if(S.again){ Object.keys(S.mine).forEach(k=>{ S.mine[k]=''; }); S.mineAt={}; S.bag={vest:'',aran:''}; S.bagAt={}; S.site=''; delete S._s; }
   save(); return S.again;
 }
 
@@ -1998,7 +2248,7 @@ async function sendStart(btn){
   $('#op').onclick=e=>setCompany(e.currentTarget,{open:true}); scrollTo(0,0);
 }
 
-const mineToday=()=>S.records.filter(r=>r.sent&&!r.took&&dayOf(r.ts)===dayOf(Date.now()));
+const mineToday=()=>S.records.filter(r=>r.sent&&!r.took&&r.part!=='bag'&&dayOf(r.ts)===dayOf(Date.now()));
 
 /**
  * A random id for this phone, so that it is not told about its own count. It has its own storage key, or two
@@ -2165,7 +2415,7 @@ function showOthers(){
 function vOutbox(){
   takeStored();
   const pend=S.records.filter(r=>!r.sent); shownWaiting=pend.length; const done=S.records.filter(r=>r.sent).slice(-12).reverse();
-  const line=r=>`${r.ho||r.took?'קבלת ':''}${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
+  const line=r=>`${r.ho||r.took?`קבלת ${PARTS[r.part||'drugs']}: `:''}${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
   main.innerHTML=`<div class="card"><h2>שליחה</h2>${!SYNC()?'<div class="note">כתובת השליחה לא הוגדרה. הכל נשמר במכשיר.</div>':''}
     <p>${pend.length?pend.length+' דיווחים ממתינים':photosLeft?'כל הדיווחים נשלחו ✓':'הכל נשלח ✓'}</p>${photosLeft?`<p>${photosLeft} תמונות ממתינות</p>`:''}${Object.keys(S.draft).filter(i=>Date.now()-S.draft[i].ts<12*3600e3).map(i=>{const [k,no]=i.split('-');return `<div class="note">ספירה שהתחילה ולא נשמרה: ${esc(KITS[k]?.label||k)} ${no}. חזור/י ל"ספירה" ולחצ/י שליחה.</div>`;}).join('')}${pend.map(r=>`<div class="rec">⏳ ${line(r)}</div>`).join('')}
     <div style="margin-top:12px"><button type="button" class="primary" id="sn">שלח עכשיו</button></div><p class="sub" id="sres"></p></div>

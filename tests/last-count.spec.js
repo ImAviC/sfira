@@ -199,6 +199,7 @@ test('a bag being received starts with the batches of the medic who gave it', as
   receiver.last = [held([lot(19, 'T-5', FAR)], 'פריט ב')];
   await phone.start({ role: 'mtb', kits: { mv: '1' } });
   await phone.page.click('#rc');
+  await phone.page.click('[data-what="drugs"]');
   await phone.page.locator('#rb select').nth(1).selectOption('2');
   await expectLots(phone.page.locator('.kit[data-kit="aran"] .row'), [['T-5', FAR]]);
 });
