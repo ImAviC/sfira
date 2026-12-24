@@ -337,7 +337,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 5. **A retry can be logged twice when the app is open twice.** This needs a save reported as failed that was in fact stored late, and another copy that saves before the retry.
 6. **A handover identifies people only by typed names.** The signatures are not checked against anything.
 7. **Until a handover made with no reception is sent, `סמים` and the giver's phone still show the giver.**
-8. **A handover that arrives after a newer count of the same bag** is recorded in `העברות` without a comparison, and does not change `סמים`.
+8. **A handover that arrives after a newer count of the same bag** is recorded in `העברות` without a comparison, and does not change `סמים`. For an אר״ן bag that only the lead or the admin counted since, the receiver's name is still written.
 9. **A phone with no reception does not know that an activation started.** It can count a kit by its old number. A count sent after the start goes into the new activation, also when it was filled in before it.
 
 ## 10. Planned, not built
@@ -390,3 +390,4 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 29. On a copy of the sheet, as the lead, press "התחלת הפעלה חדשה" in הפלוגה, change one number and one place, and enter the code. Expect two new dated tabs with the old counts, an empty `סמים` with a line for every kit, and counting closed.
 30. On a medic's phone that was set up before, with one report waiting in airplane mode, turn reception on. Expect the report in `ספירות` marked `נספר בהפעלה הקודמת`, no change in `סמים`, and the app asking to choose the kit again.
 31. Open the count of a closed box, press each of the three answers, and send "נמסר לצוות אחר". Expect 0 and `חסר` in `סמים`.
+32. Count an אר״ן bag on a senior medic's phone, then count the same bag on the equipment lead's phone with another quantity. In `סמים` expect the new quantity, the medic's name, and a note with "נספר ע״י" and the lead's name. Repeat the lead's count in airplane mode, turn it off, and expect the same.
