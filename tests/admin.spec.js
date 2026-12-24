@@ -249,3 +249,21 @@ test('the admin is told when the summary tab could not be updated', async ({ pho
   await phone.page.click('#es');
   await expect(phone.page.locator('.note')).toContainText('"סיכום סמים" לא התעדכנה');
 });
+
+test('the admin is not sent as the holder of a bag, except of the one this medic carries', async ({ phone, receiver }) => {
+  await phone.start({ role: 'mtb', kits: { ma: '1' } });
+  await signIn(phone);
+  await expect(adminTab(phone)).toBeVisible();
+  for (const no of ['2', '1']) {
+    await phone.tab('count');
+    if (await phone.page.locator('.tbtn[data-k="aran"]').isVisible()) await phone.page.click('.tbtn[data-k="aran"]');
+    await phone.page.click('#sc');
+    await phone.page.click(`#ch button[data-i="${no}"]`);
+    await phone.page.click('#one');
+    await phone.countAll();
+    await phone.send();
+    await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
+    await phone.page.click('#back');
+  }
+  expect(receiver.log.map(r => [String(r.no), r.role])).toEqual([['2', 'admin'], ['1', 'mtb']]);
+});

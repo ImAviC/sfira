@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 14, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 15, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -257,12 +257,19 @@ The app tries to send after each report, when it opens, when reception returns, 
 - `ספירות` has a line for each batch, with the standard only on the first. A line that a later report of the same request removed is marked `הוסרה`.
 - Going back to a receiver from before version 11 needs the extra lines to be merged by hand first. It would update only the last one, and the total would be wrong.
 - When the batches do not add up to `count`, the report is logged and marked, and does not change `סמים`.
-- A count made before the one `סמים` already holds for that line is logged and marked in `סוג`, and does not change `סמים`. This relies on the phones' clocks. A time in the future is replaced with the time of arrival.
+- A count made before the one `סמים` already holds for that line is logged and marked in `סוג`, and does not change `סמים`, except the name of an אר״ן bag's holder, as described below. This relies on the phones' clocks. A time in the future is replaced with the time of arrival.
 - An empty batch keeps the one in `סמים` while the expiry is the same. With another expiry, or when the drug had several batches, the batch is emptied, and the note says "אצווה לא דווחה".
 - Its part of the note starts with "אפליקציה:". Only that part is replaced, so text typed by hand stays.
 - A report without a name, possible only from an older version, writes "לא צוין שם".
 - If the sheet refuses a cell, for example a place missing from its dropdown, only that cell stays as it was. It is named in the note and in `סוג`, and all the reports are confirmed. If the sheet accepts nothing, nothing is confirmed and the phone tries again.
 - A quantity that is not a whole number from 0 up, possible only from an older version, is logged and marked, and does not change `סמים`.
+
+**Who is responsible for an אר״ן bag**
+- Only the senior medic (a doctor or a paramedic) who has its drugs. So a count of it by the equipment lead or the admin updates the numbers and leaves the name in `סמים`. The note says "נספר ע״י" and who counted, and `ספירות` has the count as usual.
+- This is so in the storage room too, because the lead's count starts on that place even when a medic has the bag. A medic who returned a bag stays named until another medic counts or receives it. If no medic counted or received it yet, the name stays empty.
+- When the holder's own count arrives after a newer one by the lead or the admin, the newer numbers stay and the holder's name is written.
+- This is only for the אר״ן bag. For other kits, whoever counted last is written.
+- The app sends the role `admin` for a count made in admin mode, unless it is a bag this medic carries. Before version 15 it sent the role from settings, so an admin set up as a senior medic was written as the holder.
 
 **What the receiver does with a handover**
 - It handles the report as any other, and marks it `קבלת תיק` in `סוג`. `סמים` then shows the receiver as responsible.
@@ -274,7 +281,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 
 **What the receiver does with a bag that was only marked**
 - It adds one line to `העברות`, with `על הדף` in place of the signatures. A resend adds nothing. Nothing is added to `ספירות`.
-- The receiver's name goes to the lines of that kit in `סמים` that were not counted after the mark. A correction by the admin is not a count here. When a newer count or handover exists, the giver is left empty, because `סמים` no longer names that person. The same goes for who was responsible before a full handover.
+- The receiver's name goes to the lines of that kit in `סמים` that were not counted after the mark. A correction by the admin is not a count here. A check of an אר״ן bag by the lead or the admin is not one either. When a newer count or handover exists, the giver is left empty, because `סמים` no longer names that person. The same goes for who was responsible before a full handover.
 - A count made before the mark that arrives after it updates the numbers, and the name stays the receiver's.
 
 **What the receiver does for the equipment lead**
@@ -335,7 +342,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 14. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 15. Each needs its own agreed spec before work starts.
 
 - **Daily check**: short and visual, covering kits present and sealed, devices charged, oxygen, and the ambulance.
 - **Weekly check**: thorough, item by item against the standard, with device tests and a list of what is missing.
@@ -344,7 +351,7 @@ Requested or proposed for the system, and absent from version 14. Each needs its
 
 An early prototype had versions of the first three. It is not in this repository.
 
-**Open question**: early on, role codes were proposed instead of names. Version 14 sends the typed name.
+**Open question**: early on, role codes were proposed instead of names. Version 15 sends the typed name.
 
 ## 11. Checking a change
 

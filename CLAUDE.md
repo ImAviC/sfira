@@ -40,6 +40,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - A drug may have several batches (`lots`). `count` is always their total, and `exp` the earliest. Read quantities through `readLots()` or `lotsTotal()`, never from a single `.cnt` field.
 - A closed box (`closed` in the lists) is never counted by its contents. The text of what to do after giving it away comes from the lists, never from this repository.
 - A new activation never touches stored reports. What it clears on a phone goes through `chooseAgain()`, after the new lists and never during a count.
+- Only a senior medic is ever written as responsible for an אר״ן bag. A count by the lead or the admin keeps the name, so every report takes its role from `roleFor()`.
 - Handover photos live only in IndexedDB and are stored before their report. A signature must belong to the numbers shown with it, so any way back to the numbers clears it.
 - Never switch to new kit lists during an open count: see "List updates" in the spec.
 - If the request or reply changes, update the stand-in in `tests/support/servers.js` and section 7 of the spec.

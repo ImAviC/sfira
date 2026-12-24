@@ -122,7 +122,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='14';
+const VER='15';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -909,12 +909,22 @@ async function showSaved(out,ids,fine='הכל תקין.'){
  */
 const missingText=drugs=>`${drugs.length===1?'פריט אחד לא נמצא בלשונית סמים, ולכן הכמות שלו לא התעדכנה שם':`${drugs.length} פריטים לא נמצאו בלשונית סמים, ולכן הכמויות שלהם לא התעדכנו שם`}: ${drugs.join(', ')}. כדאי לעדכן את אחראי/ת הצר״פ.`;
 /**
+ * The role a report is sent with. The admin counts kits that others hold, so the sheet must not take the admin for the holder,
+ * unless the kit is one this medic carries or is receiving.
+ * @param {{kit: string, no: string|number, ho?: object, took?: boolean}} r - As for addRecord().
+ * @returns {string} A key of ROLES, or 'admin'.
+ */
+function roleFor(r){
+  const carried=S.role==='mtb'&&BAGS.some(k=>KITS[k]?.name===r.kit&&String(S.mine[k])===String(r.no));
+  return admin&&!carried&&!r.ho&&!r.took?'admin':S.role;
+}
+/**
  * Adds one report to memory. The caller saves it, and then calls allowSending(), because until then it is not sent.
  * @param {{kit: string, mkt: string, no: string|number, loc: string, rows: object[], ho?: object, took?: boolean}} r - What was counted, or a bag only marked as received.
  * @returns {string} The new report's id.
  * Side effects: changes S.records and the number on the tab.
  */
-function addRecord(r){ const id=uid(); saving.add(id); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:S.role,kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,...(r.ho&&{ho:r.ho}),...(r.took&&{took:true}),sent:false}); badge(); return id; }
+function addRecord(r){ const id=uid(); saving.add(id); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:roleFor(r),kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,...(r.ho&&{ho:r.ho}),...(r.took&&{took:true}),sent:false}); badge(); return id; }
 
 /* ============ RECEIVING A BAG FROM ANOTHER SENIOR MEDIC ============ */
 const BAGS=['vest','aran'], MAX_PHOTOS=6;
