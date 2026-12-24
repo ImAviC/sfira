@@ -293,17 +293,18 @@ The app tries to send after each report, when it opens, when reception returns, 
 - It refuses a correction if the line changed since the admin loaded it. Repeating one that went through is harmless, but the same id with other values is refused.
 - A correction counts as the newest count of its line, so an older report arriving after it does not change `סמים`.
 - A list change updates standards in `סמים` and adds lines for new kits and drugs, placed inside the existing block so the formulas in `סיכום סמים` include them.
-- After every list change it rebuilds `סיכום סמים` from the lists, with formulas over `סמים`: for each kit and drug the standard and the count, and for each drug the standard and the count in each place and what was not counted yet. Text people typed in it is kept.
+- After every list change it rebuilds `סיכום סמים` from the lists, with formulas over `סמים`: for each kit and drug the standard and the count, and for each drug the standard and the count in each place, in any other place and what was not counted yet. The formulas need exact names, so names in `סמים` that differ only in quote marks or spaces are corrected to those in the lists. Text people typed in it is kept.
 - It refuses to remove a kit or drug while `סמים` still shows a quantity for it. A removed line stays, with standard 0.
-- The storage room was called `מחסן` before version 14. The receiver writes the new name also when an older phone sends the old one, and the app knows both, because a phone can still hold the old lists.
+- The storage room was called `מחסן` before version 14. The receiver writes the new name also when an older phone sends the old one, and the app knows both, because a phone can still hold the old lists. The receiver sends this place first, because version 13 and earlier look for the old name and otherwise start from the first place in the list.
 - A removed place is still accepted in reports, so a phone that was offline is not blocked.
 
 **What the receiver does with a new activation**
 - It copies `סמים` and `סיכום סמים` to tabs named by the date, for example `סמים עד 31.12.2030`, and only then empties the counts in `סמים`. The copied summary has numbers and no formulas. `ספירות` and `העברות` stay as they are.
 - It gives every numbered kit its lines, removes the lines of kits the company no longer has, and saves the lists. A line of a kit that is in no list was added by hand, so it stays, without its count.
-- A stop halfway is finished by a retry with the same `id`, without copying again.
+- A start that stopped halfway is finished by the next request from any phone, before that request is handled and without copying again. Until then reports are not confirmed and wait on the phones, so no count made since the start is emptied.
+- Text typed in `סיכום סמים` stays, except the number of kits, which belongs to the last activation.
 - A report counted before the start is logged, marked `נספר בהפעלה הקודמת`, and does not change `סמים`. A handover or a mark from before it is recorded in `העברות` without a comparison.
-- `setupActivation()` must run before a version with this is published. It renames the storage room, extends the lists and rebuilds `סיכום סמים`. It is safe to run again, and starts no activation.
+- `setupActivation()` must run right before a version with this is published. The script of version 13 does not accept the new lists, so new entries and admin actions fail in between, and going back to it needs the storage room renamed to `מחסן` and the rows of kits with no drugs removed from the list tabs. It keeps a copy of `סיכום סמים` in the tab `סיכום סמים לפני גרסה 14`, renames the storage room, extends the lists and rebuilds `סיכום סמים`. It is safe to run again, and starts no activation.
 
 **What the user sees**: "הגיע לגיליון ✓" only after the receiver confirms. Otherwise the report is shown as waiting on the phone, and the tab shows how many are waiting. The שליחה screen updates by itself after every send. An item with no line in `סמים` is named under the confirmation after a count, and beside the report under "נשלחו לאחרונה".
 
@@ -330,7 +331,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 6. **A handover identifies people only by typed names.** The signatures are not checked against anything.
 7. **Until a handover made with no reception is sent, `סמים` and the giver's phone still show the giver.**
 8. **A handover that arrives after a newer count of the same bag** is recorded in `העברות` without a comparison, and does not change `סמים`.
-9. **A phone with no reception does not know that an activation started.** It can count a kit by its old number. If that is after the start, the count goes into the new activation.
+9. **A phone with no reception does not know that an activation started.** It can count a kit by its old number. A count sent after the start goes into the new activation, also when it was filled in before it.
 
 ## 10. Planned, not built
 
