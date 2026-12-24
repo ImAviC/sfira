@@ -122,7 +122,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='15';
+const VER='16';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -247,7 +247,7 @@ function monthsTo(ym){ if(!ym) return 99; const [y,m]=ym.split('-').map(Number);
 const lkey=(k,no,sub,drug)=>[k,no,sub,drug].join('|');
 function badge(){ const n=S.records.filter(r=>!r.sent).length; $('#obc').innerHTML=n?'<span class="badge">'+n+'</span>':''; }
 function net(){ const on=navigator.onLine, el=$('#net'); el.textContent=on?'מחובר':'ללא קליטה, נשמר במכשיר'; el.classList.toggle('off',!on); }
-addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refreshBags();refreshCompany();}); addEventListener('offline',()=>{net();reached=false;redrawShut();});
+addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refreshBags();refreshCompany();refreshLast();}); addEventListener('offline',()=>{net();reached=false;redrawShut();});
 
 /* ============ NAV ============ */
 let view='count';
@@ -315,7 +315,7 @@ function vCode(){
     if(!j.ok){ say.textContent=j.error||'הכניסה נכשלה'; return; }
     S.code=code; S.codeAt=Date.now(); noteCode(false); await save();
     if(view==='code') go('outbox');
-    trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany();
+    trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast();
   };
 }
 function vJoin(){
@@ -383,14 +383,15 @@ function vSetup(){
 }
 
 /* ============ COUNT ============ */
+/** @returns {Array<[string, string]>} Kit key and number of each kit this medic carries. The equipment lead carries none. */
+const carried=()=>(({mtb:['vest','aran','tisp'],medic:['medic']})[S.role]||[]).filter(k=>S.mine[k]).map(k=>[k,S.mine[k]]);
 /**
  * The count screen of whoever carries kits, or the storage screen. A senior medic also starts receiving a bag here.
  */
 function vCount(){
   if(!mayCount()) return vShut();
   if(S.role==='q'||admin) return vStore();
-  const list = S.role==='mtb'? [['vest',S.mine.vest],['aran',S.mine.aran],['tisp',S.mine.tisp]] : [['medic',S.mine.medic]];
-  const kits=list.filter(([k,no])=>no), senior=S.role==='mtb';
+  const kits=carried(), senior=S.role==='mtb';
   if(!kits.length&&!senior) return go('setup');
   const take=senior?takeButton():'';
   if(!kits.length){
@@ -401,7 +402,7 @@ function vCount(){
     kits.map(([k,no])=>kitCard(k,no)).join('')+
     `<div class="card"><button type="button" class="primary" id="go">שליחת ספירה</button></div>`;
   kits.forEach(([k,no])=>wireKit(k,no));
-  $('#go').onclick=()=>submitKits(kits); if(take) $('#rc').onclick=()=>go('receive'); askOthers();
+  $('#go').onclick=()=>submitKits(kits); if(take) $('#rc').onclick=()=>go('receive'); askOthers(); refreshLast();
 }
 
 /* The main place belongs to whoever carries the kits. Storage mode covers kits in many places, so it keeps each one's own. */
@@ -544,7 +545,7 @@ function joinLots(lots){
  */
 const remember=x=>({batch:x.batch,exp:x.exp,...(x.lots&&{lots:x.lots})});
 /**
- * The batches to show in an empty card: those of the last count on this phone, without their quantities.
+ * The batches to show in an empty card: those of the last count, without their quantities.
  * @param {object} [L] - From remember().
  * @returns {object[]} At least one.
  */
@@ -725,6 +726,7 @@ function wireKit(k,no,opts={}){
     const place=$('.loc',card).value; f.forEach((x,i)=>x.value=D.v[i]); if(opts.pick||(ownKits()&&D.ts<S.siteAt)) $('.loc',card).value=place;
     $$('.sealbox',card).forEach((sb,i)=>{ const b=D.s[i]&&($(`.bst[data-s="${D.s[i]}"]`,sb)||$(D.s[i]==='yes'?'.sy':'.sn',sb)); if(b) b.click(); else sb._u(); });
     $$('.lots',card).forEach(b=>b._wire());
+    fillCard(k,no,D.f||{}); // the sheet may have answered while this card was not on the screen
     const n=document.createElement('div'); n.className='draft'; n.innerHTML=`<span>שוחזרה ספירה שלא נשלחה (${fmt(D.ts)})</span><button type="button">התחל מחדש</button>`;
     $('button',n).onclick=e=>{ e.stopPropagation(); delete S.draft[id]; saveLocal(); const w=document.createElement('div'); w.innerHTML=kitCard(k,no,opts); card.replaceWith(w.firstElementChild); wireKit(k,no,opts); askOthers(); };
     $('.rtop',card).after(n);
@@ -751,7 +753,14 @@ function draftFields(card,D){
  */
 function keepDraft(e){ if(busy) return; const c=e.target.closest?.('.kit'); if(!c||!c.isConnected) return;
   const id=`${c.dataset.kit}-${c.dataset.no}`; if(!isCounting(id)) setTimeout(askOthers);
-  S.draft[id]={v:fields(c).map(x=>x.value),s:$$('.sealbox',c).map(b=>b.dataset.seal||''),l:$$('.lots',c).map(b=>lotsIn(b).length),ts:Date.now(),cv:S.cfgV}; saveLocal(); }
+  S.draft[id]=draftOf(c,Date.now()); saveLocal(); }
+/**
+ * An open count as it is kept on the phone, see draftFields().
+ * @param {HTMLElement} c - The kit card.
+ * @param {number} ts - When a person last changed it.
+ * @returns {object} `f` is what its batches and expiries were filled in from, to tell them later from what was typed.
+ */
+const draftOf=(c,ts)=>({v:fields(c).map(x=>x.value),s:$$('.sealbox',c).map(b=>b.dataset.seal||''),l:$$('.lots',c).map(b=>lotsIn(b).length),ts,cv:S.cfgV,f:Object.fromEntries(Object.entries(S.last).filter(([at])=>at.startsWith(lkey(c.dataset.kit,c.dataset.no,''))))});
 ['input','change','click'].forEach(t=>main.addEventListener(t,e=>{ if(t!=='click'||(e.isTrusted&&e.target.closest('button'))) keepDraft(e); })); // restoring a count clicks its seal button, and that is not a change
 
 /**
@@ -926,6 +935,122 @@ function roleFor(r){
  */
 function addRecord(r){ const id=uid(); saving.add(id); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:roleFor(r),kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,...(r.ho&&{ho:r.ho}),...(r.took&&{took:true}),sent:false}); badge(); return id; }
 
+/* ============ BATCHES AND EXPIRIES FROM THE SHEET ============ */
+/* The last count of a kit may have been made on another phone, so the sheet's batches and expiries replace the ones remembered here.
+   Quantities are never filled in: typing them is the count. */
+/* When the newest answer used for each kit was asked for, so that a slow older one does not replace it. */
+const lastAsked=new Map();
+let lastSoon=0;
+/** Asks for the last batches and expiries once, however many screens and events call it together. Side effects: as askLast(). */
+function refreshLast(){ lastSoon ||= setTimeout(()=>{ lastSoon=0; askLast(); }); }
+/**
+ * @param {string} k - Kit key.
+ * @param {string|number} no - Kit number.
+ * @param {number} asked - When the sheet was asked, in milliseconds.
+ * @returns {boolean} True when the sheet knows this kit at least as well as the phone: nothing waits to be sent and nothing was counted since.
+ */
+const sheetKnows=(k,no,asked)=>!S.records.some(r=>!r.sent&&r.rows&&r.kit===KITS[k].name&&String(r.no)===String(no))&&!(S.kitSeen[`${k}-${no}`]?.ts>=asked)&&!(lastAsked.get(`${k}-${no}`)>asked);
+/**
+ * Asks the sheet for the last batches and expiries of the kits on the screen and of those this medic carries, so that the next
+ * count starts with them, also with no reception.
+ * @returns {Promise<void>}
+ * Side effects: network, phone storage and empty fields on the screen. A failure is silent, because the phone's own memory is enough to count.
+ */
+async function askLast(){
+  if(!S.cfg||!SYNC()||!navigator.onLine) return;
+  const asked=Date.now(), act=S.act, ids=new Map([...$$('.kit').map(c=>[c.dataset.kit,c.dataset.no]),...carried()].map(x=>[x.join('-'),x]));
+  const kits=[...ids.values()].filter(([k,no])=>KITS[k]&&sheetKnows(k,no,asked)); if(!kits.length) return;
+  let j; try{ j=await post({action:'lastCounts',kits:kits.map(([k,no])=>({kit:KITS[k].name,no}))},20000); }catch(e){ return; }
+  if(!j.ok||!Array.isArray(j.kits)||busy||act!==S.act) return; // a new activation started meanwhile, so these belong to the previous one
+  const was=S.last, news={};
+  const fresh=kits.filter(([k,no])=>{
+    const got=KITS[k]&&j.kits.find(x=>x.kit===KITS[k].name&&String(x.no)===String(no)); if(!got||!sheetKnows(k,no,asked)) return false;
+    lastAsked.set(`${k}-${no}`,asked); Object.assign(news,lastFrom(k,no,got.rows)); return true;
+  });
+  if(Object.keys(news).every(at=>JSON.stringify(was[at])===JSON.stringify(news[at]))) return;
+  S.last={...was,...news}; patchStored(o=>{ o.last={...o.last,...news}; }); fresh.forEach(([k,no])=>fillCard(k,no,was));
+}
+/**
+ * Turns the sheet's lines of one kit into what the phone remembers from a last count.
+ * @param {string} k - Kit key.
+ * @param {string|number} no - Kit number.
+ * @param {object[]} rows - From the receiver: sub, drug, count and lots. One from before version 16 sends no lots, and then nothing changes.
+ * @returns {object} Parts of S.last, only for lines whose expiry the sheet knows.
+ */
+function lastFrom(k,no,rows){
+  const out={}, line=(g,drug)=>rows.find(x=>x.lots?.length&&plainName(x.sub)===plainName(g.sub)&&plainName(x.drug)===plainName(drug));
+  KITS[k].groups.forEach(g=>{
+    g.rows.forEach(r=>{ const x=line(g,r.drug); if(x?.lots.some(l=>l.exp)) out[lkey(k,no,g.sub,r.drug)]=remember(joinLots(x.lots)); });
+    const seal=g.sealed&&sealFrom(g,line); if(seal) out[lkey(k,no,g.sub,'#seal')]=remember(joinLots(seal));
+  });
+  return out;
+}
+/**
+ * The seal numbers and expiries of a sealed group, which the sheet holds only on the lines of its contents.
+ * @param {object} g - The group.
+ * @param {Function} line - Finds the sheet's line of an item in it.
+ * @returns {object[]|null} Batches, or null when they cannot be told, for example after a box was opened and its contents counted.
+ */
+function sealFrom(g,line){
+  if(g.kitDrug){ const lots=line(g,g.kitDrug)?.lots; return lots?.some(l=>l.exp)?lots:null; }
+  const items=g.rows.map(r=>line(g,r.drug)); if(!items.every(Boolean)) return null;
+  if(g.closed) return [{batch:'',exp:items.every(x=>x.count>0)?items[0].lots[0].exp:''}]; // a box that is gone must not lend its expiry to the next one
+  const packs=items.map(x=>x.lots.length>1?x.lots.filter(l=>l.batch):x.lots), loose=items.map(x=>x.lots.length>1?x.lots.filter(l=>!l.batch):[]);
+  if(loose.some(l=>l.length)){ // what was left in opened packs is a batch with no number, see packedLots(), but an intact pack can have none too
+    const full=loose.map((l,i)=>(l[0]?.count||0)/g.rows[i].pk), wholePacks=full.every(n=>Number.isInteger(n)&&n===full[0]);
+    if(wholePacks||loose.some(l=>l.length>1)) return null;
+  }
+  const text=lots=>lots.map(l=>`${l.batch}|${l.exp}`).sort().join();
+  return packs[0]?.some(l=>l.exp)&&packs.every(l=>text(l)===text(packs[0]))?packs[0]:null;
+}
+/**
+ * Changes one part of what is stored. saveLocal() would write everything this copy of the app holds, and so erase an unfinished
+ * count that another open copy stored since.
+ * @param {Function} change - Gets the stored object and changes it.
+ * Side effects: writes phone storage. A failure is silent, because the sheet is asked again.
+ */
+function patchStored(change){ try{ const o=JSON.parse(localStorage.getItem(KEY)); if(o){ change(o); localStorage.setItem(KEY,JSON.stringify(o)); } }catch(e){} }
+/**
+ * Whether batches on the screen may be replaced. What a person typed never is.
+ * @param {object[]} now - On the screen.
+ * @param {object[]} old - What was filled in before.
+ * @param {object[]} next - What the sheet holds.
+ * @param {boolean} begun - True when this item was already counted. Then only an empty expiry and batch are filled in, because a
+ *   person may have just compared the others with the box.
+ * @returns {boolean}
+ */
+function mayFill(now,old,next,begun){
+  const text=lots=>JSON.stringify(lots.map(l=>[l.batch||'',l.exp||''])), empty=text([{}]);
+  return text(now)!==text(next)&&(begun?text(now)===empty&&next.length===1:text(now)===text(old));
+}
+/**
+ * Fills the card of a kit that is on the screen with the batches and expiries that just arrived.
+ * @param {string} k - Kit key.
+ * @param {string|number} no - Kit number.
+ * @param {object} was - What the fields were filled in from before, in the shape of S.last.
+ * Side effects: changes fields, and with them an unfinished count of this kit on the phone. It keeps its time, because nobody counted now.
+ */
+function fillCard(k,no,was){
+  const card=$(`.kit[data-kit="${k}"][data-no="${no}"]`), id=`${k}-${no}`; if(!card) return;
+  let changed=false; const groups=KITS[k].groups, key=(gi,ri)=>lkey(k,no,groups[gi].sub,ri===undefined?'#seal':groups[gi].rows[ri].drug);
+  $$('.lots',card).forEach(box=>{
+    const row=box.closest('.row'), at=row?key(row.dataset.g,row.dataset.r):key(box.closest('.sealbox').dataset.sg);
+    if(box.closest('.opened')&&box.closest('.sealbox').dataset.seal) return; // empty fields here take the seal on the screen, which may be of a new box
+    const c=LOT[box.dataset.kind], now=lotsIn(box), next=lastLots(S.last[at]);
+    if(!mayFill(now,lastLots(was[at]),next,now.some(l=>l.count!==''))) return;
+    changed=true;
+    if(now.length!==next.length) return drawLots(box,next);
+    now.forEach((l,i)=>{ $('.'+c.batch,l.el).value=next[i].batch||''; $('.'+c.exp,l.el).value=next[i].exp||''; }); box._wire(); // in place, so the keyboard stays open
+  });
+  $$('.sealbox',card).filter(sb=>groups[sb.dataset.sg].units===1||groups[sb.dataset.sg].closed).forEach(sb=>{
+    const at=key(sb.dataset.sg), sealNo=$('.sealno',sb), exp=$('.sexp',sb), next=lastLots(S.last[at]);
+    if(!mayFill([{batch:sealNo?.value.trim(),exp:exp.value}],lastLots(was[at]),next,!!sb.dataset.seal)) return;
+    changed=true; if(sealNo) sealNo.value=next[0].batch||''; exp.value=next[0].exp||''; sb._u();
+  });
+  const D=S.draft[id]; if(!changed||!D||(D.cv||'')!==(S.cfgV||'')) return;
+  S.draft[id]=draftOf(card,D.ts); patchStored(o=>{ if(o.draft?.[id]?.ts===D.ts) o.draft[id]=S.draft[id]; });
+}
+
 /* ============ RECEIVING A BAG FROM ANOTHER SENIOR MEDIC ============ */
 const BAGS=['vest','aran'], MAX_PHOTOS=6;
 /* The handover being filled in: chosen bags, their places and the photos. Photos stay in memory until everything is saved. */
@@ -1063,7 +1188,7 @@ function recvKits(){
   const bags=recvBags(), opts=([k])=>({pick:recv.loc[k]||S.site});
   $('#rk').innerHTML=bags.map(b=>otherBag(...b)+kitCard(...b,opts(b))).join('');
   bags.forEach(b=>{ wireKit(...b,opts(b)); $(`#rk .kit[data-kit="${b[0]}"] .loc`).onchange=e=>{ recv.loc[b[0]]=e.target.value; keepRecv(); }; });
-  askOthers();
+  askOthers(); refreshLast();
 }
 /**
  * Makes a photo small enough to send on weak reception. Redrawing it also drops the location a phone stores in photos.
@@ -1279,7 +1404,7 @@ function vStoreType(){
   const K=KITS[qType], k=qType;
   if(K.n===1){
     main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>`+kitCard(k,1,{loc:storeRoom()})+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
-    wireKit(k,1,{loc:storeRoom()}); $('#bk').onclick=()=>{qType=null;vStore();}; $('#go').onclick=()=>submitKits([[k,1]]); askOthers(); return;
+    wireKit(k,1,{loc:storeRoom()}); $('#bk').onclick=()=>{qType=null;vStore();}; $('#go').onclick=()=>submitKits([[k,1]]); askOthers(); refreshLast(); return;
   }
   const chip=i=>{const s=S.kitSeen[`${k}-${i}`]; return `<button type="button" data-i="${i}" class="${qSel.has(i)?'on':''}">${i}<small>${s?esc(placeNow(s.loc)||''):''}</small></button>`;};
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>
@@ -1316,7 +1441,7 @@ function vStoreType(){
     const opts={pick,loc:$('#bl').value};
     if(qSel.size!==1) return errAt($('#one'),'סמן/י ערכה אחת בדיוק'); const no=[...qSel][0];
     main.innerHTML=`<div class="toolbar"><button type="button" id="bk2">→ חזרה</button></div>`+kitCard(k,no,opts)+`<div class="card"><button type="button" class="primary" id="go">שליחה</button></div>`;
-    wireKit(k,no,opts); $('#bk2').onclick=()=>vStoreType(); $('#go').onclick=()=>submitKits([[k,no]]); askOthers();
+    wireKit(k,no,opts); $('#bk2').onclick=()=>vStoreType(); $('#go').onclick=()=>submitKits([[k,no]]); askOthers(); refreshLast();
   };
 }
 
@@ -2125,9 +2250,9 @@ async function sendBatch(list){
   save(); badge(); refreshOutbox(); return {ok:j.ok,error:j.error,sent:ok.size};
 }
 setInterval(()=>{ trySync().then(askOthers); if($('#shut')) refreshCompany(); },60000);
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); } });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); } });
 
-net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany();
+net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast();
 }
 </script>
 </body>

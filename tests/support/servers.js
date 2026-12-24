@@ -150,7 +150,7 @@ function todayReply(r, body) {
  * returns the kits, logs each report id once and answers with the ids it received.
  * mode: 'ok' | 'down' (drops the connection) | 'loseReply' (logs, then drops the connection)
  *     | 'reject' (answers ok:false) | 'partial' (takes only the first report) | 'hold' (waits for release())
- * `last` is what the sheet holds for a received bag, `moved` the bags received by others, and `photos` those that arrived.
+ * `last` is what the sheet holds for any kit asked about, with `lots` as from version 16, `moved` the bags received by others, and `photos` those that arrived.
  * Set `beforeHandovers` to answer like a script that does not know handovers.
  * `counting` is who the receiver says is counting now, `asks` keeps the requests about others, and `old` answers them
  * as a script from before version 9 does.
