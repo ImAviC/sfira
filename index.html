@@ -2160,7 +2160,7 @@ const DT={
   old:'עבר זמן מאז שהבדיקה התחילה. צריך להתחיל מחדש.', already:(c,own)=>`צוות ${c.team} כבר נבדק היום ב-${hourOf(c.at)}${own?' מהטלפון הזה':`, על ידי ${c.by}`}. בדיקה נוספת תחליף אותה.`,
   today:'בדיקה יומית היום', did:(n,all)=>`${n} מתוך ${all} צוותים בדקו`, ok:'תקין', none:'לא בדק', todo:n=>`${n} לטיפול`, fix:'מה צריך להשלים', nothing:'אין חוסרים בבדיקות של היום.',
   short:n=>n===1?'חסר 1':`חסרים ${n}`, broken:'לא תקין', noteOf:'הערה', asking:'בודק…', noNet:'אין חיבור לגיליון. צריך קליטה כדי לראות את הבדיקות.',
-  extras:'ציוד שאין תמיד', extrasAbout:'הבדיקה שואלת עליו רק כשהוא פועל כאן.', inAll:'מופיע בכל אמבולנס ALS', inNone:'כבוי: לא מופיע לאף אחד', hasnt:'אין', optional:'לא חובה. לא נמצא בכל אמבולנס.', also:'ציוד נוסף שנמצא',
+  extras:'ציוד שאין תמיד', extrasAbout:'הבדיקה שואלת עליו רק כשהוא פועל כאן.', inAll:'מופיע בכל אמבולנס ALS', inNone:'כבוי: לא מופיע לאף אחד', hasnt:'אין', optional:'לא חובה. אם אין, זה לא חוסר.', also:'ציוד נוסף שנמצא',
 };
 const CHECK_MS=4*3600e3; // an older unfinished check says nothing about what is in the ambulance now
 /** @returns {object|null} The check under way: ts, step, team, type, car, extras (which ones were on when it started), marks by item name, and note. */
