@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 15
+
+- When the equipment lead or the admin counts an אר״ן bag, the sheet keeps the senior medic as responsible and notes who counted.
+
 ## Version 14
 
 - The place "מחסן" is now called "מחסן פלוגתי".
