@@ -38,6 +38,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - The same-day notices never block or delay a count or a report, and a failed request for them stays silent.
 - Every typed quantity goes through `isCount()` before it is saved.
 - A drug may have several batches (`lots`). `count` is always their total, and `exp` the earliest. Read quantities through `readLots()` or `lotsTotal()`, never from a single `.cnt` field.
+- Batches and expiries are filled in from the last count (`S.last`), and the sheet's are newer unless a report waits on the phone. Never fill in a quantity, and never replace what a person typed.
 - A closed box (`closed` in the lists) is never counted by its contents. The text of what to do after giving it away comes from the lists, never from this repository.
 - A new activation never touches stored reports. What it clears on a phone goes through `chooseAgain()`, after the new lists and never during a count.
 - Only a senior medic is ever written as responsible for an אר״ן bag. A count by the lead or the admin keeps the name, so every report takes its role from `roleFor()`.

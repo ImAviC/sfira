@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 16
+
+- Batch and expiry are typed once. After that they are filled in at every count, also when the last count was made on another phone, after a bag changes hands, or after installing the app again. They stay until someone changes them. The quantity is still entered at every count.
+
 ## Version 15
 
 - When the equipment lead or the admin counts an אר״ן bag, the sheet keeps the senior medic as responsible and notes who counted.
