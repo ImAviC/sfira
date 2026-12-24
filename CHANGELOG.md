@@ -2,6 +2,17 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 19
+
+- The tab "יומית" is now called "בדיקות", with a choice between יומית and שבועית.
+- New weekly check: each kit of an ambulance is checked on its own, so several people can share the work, each from their own phone. The list shows which kits were checked this week, when and by whom.
+- Sealed kits are only marked as closed, open or missing. An open one is then counted item by item.
+- Permanent equipment is marked item by item, and a missing item needs a reason. Everything else is counted against the standard, with "✓ השאר לפי התקן" for what was not typed.
+- One question for each part asks about items that expired or expire within a month, and only those are written down.
+- It works with no reception, and also while counting is closed. An unfinished kit waits on the phone for 4 hours.
+- The equipment lead sees in הפלוגה what each team checked this week, what to order, which permanent equipment was not found, what is not in order and what is about to expire.
+- New screen "כמויות תקן" for the equipment lead and the admin: how many of each item the checks expect, and what is optional. The changes are shown before they are saved for the whole company.
+
 ## Version 18
 
 - New tab "יומית": the daily check of an ambulance. Choose BLS or ALS, the team and the vehicle number, then mark each item as there or missing. "✓ הכול נמצא" marks the rest of a part at once.

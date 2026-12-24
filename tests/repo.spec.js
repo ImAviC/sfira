@@ -39,6 +39,13 @@ test('no names, places or numbers from the private kit data are in the public re
   daily.extras.forEach(x => secret.add(x.label));
   daily.parts.forEach(p => secret.add(p.title).add(p.note));
   daily.parts.flatMap(p => p.items).forEach(g => { secret.add(g.item); (g.asks || []).forEach(a => secret.add(a.q).add(a.bad)); });
+  const weekly = list('WEEKLY'), asked = a => secret.add(a.q).add(a.bad);
+  for (const box of Object.values(weekly.boxes)) { secret.add(box.label); box.items.forEach(g => secret.add(g.item)); }
+  for (const kit of weekly.kits) {
+    secret.add(kit.label);
+    kit.parts.forEach(p => { (p.items || []).forEach(g => { secret.add(g.item); (g.asks || []).forEach(asked); }); (p.asks || []).forEach(asked); });
+  }
+  for (const word of ['תקין?', 'לא תקין']) secret.delete(word); // ordinary words, also in the app's own text
   secret.delete(''); secret.delete(undefined);
   secret.delete('מחסן פלוגתי'); // the storage location is named in the app itself
   secret.delete('תיק אר״ן'); // so is this bag, as a choice in settings

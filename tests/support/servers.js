@@ -100,6 +100,18 @@ function activate(r, body) {
 }
 
 /**
+ * Changes standards as Code.js does, without its checks, which are tested in sfira-backend.
+ * @param {object} config - The lists. @param {object[]} changes - See section 7 of the spec.
+ * Side effects: changes `config`.
+ */
+function setStandards({ daily, weekly }, changes) {
+  const lists = { '': daily.parts.flatMap(p => p.items) };
+  for (const k of weekly.kits) lists[k.label] = k.parts.flatMap(p => p.items || []);
+  for (const b of Object.values(weekly.boxes)) lists[b.label] = b.items;
+  for (const c of changes) Object.assign(lists[c.kit].find(g => g.item === c.item), { n: c.n, optional: c.optional || undefined });
+}
+
+/**
  * Answers one action of the equipment lead as Code.js does, without its checks, which are tested in sfira-backend.
  * @param {object} r - The stand-in receiver.
  * @param {object} body - The request.
@@ -110,6 +122,7 @@ function leadReply(r, body) {
   if (body.leadCode !== LEAD_CODE && body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד אחראי/ת צר״פ שגוי', wrongLead: true };
   r.lead.push(body);
   if (body.action === 'leadActivate') return activate(r, body);
+  if (body.action === 'leadStandards') { setStandards(r.config, body.changes); return lists(r.config); }
   if (typeof body.open === 'boolean') r.company[body.open ? 'opened' : 'closed'] = Date.now();
   for (const field of ['auto', 'handover']) if (field in body) r.company[field] = body[field];
   if (body.daily) r.company.daily = { ...r.company.daily, ...body.daily };
@@ -142,14 +155,14 @@ function todayReply(r, body) {
   r.asks.push(body);
   if (r.old) return { ok: true, received: [] };
   const asked = x => body.kits.some(k => k.kit === x.kit && String(k.no) === String(x.no));
-  const counted = r.log.filter(x => !['bag', 'daily'].includes(x.part) && asked(x) && new Date(x.ts).toDateString() === new Date().toDateString());
+  const counted = r.log.filter(x => !['bag', 'daily', 'weekly'].includes(x.part) && asked(x) && new Date(x.ts).toDateString() === new Date().toDateString());
   return { ok: true, counted: counted.map(({ id, kit, no, by, ts, ho }) => ({ id, kit, no, by, at: ts, ...(ho && { hand: true }) })), counting: r.counting.filter(asked) };
 }
 
-/** @param {object} r - The stand-in receiver. @returns {object[]} The newest daily check of each team, as Code.js returns them. */
-function dailyReply(r) {
-  const newest = new Map(), checks = r.log.filter(x => x.part === 'daily').sort((a, b) => (a.ts < b.ts ? -1 : 1));
-  for (const x of checks) newest.set(x.daily.team, { ...x.daily, id: x.id, by: x.by, at: x.ts });
+/** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @returns {object[]} The newest check of each team, or of each kit of a team, as Code.js returns them. */
+function checksReply(r, part) {
+  const newest = new Map(), checks = r.log.filter(x => x.part === part).sort((a, b) => (a.ts < b.ts ? -1 : 1));
+  for (const x of checks) newest.set([x[part].team, x[part].kit, x[part].copy].join('|'), { ...x[part], id: x.id, by: x.by, at: x.ts });
   return [...newest.values()].sort((a, b) => a.team - b.team);
 }
 
@@ -184,7 +197,7 @@ async function startReceiver() {
       if (body.action === 'company') { r.companyAsks++; return reply({ ok: true, ...(r.company && { company: r.company }), ...(r.now && { now: r.now() }) }); }
       if (body.action?.startsWith('lead')) return reply(r.company ? leadReply(r, body) : { ok: true, received: [] });
       if (body.action === 'today') return reply(todayReply(r, body));
-      if (body.action === 'daily') return reply({ ok: true, checks: dailyReply(r) });
+      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action) });
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
       if (body.action) return reply(handoverReply(r, body));
       r.posts.push(body.records.map(x => x.id));

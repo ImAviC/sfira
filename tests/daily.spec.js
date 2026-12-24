@@ -256,3 +256,18 @@ test('a late answer from the sheet does not show an earlier choice', async ({ ph
   await phone.page.waitForTimeout(300);
   await expect(phone.page.locator('#dm .on')).toHaveText('3');
 });
+
+test('a fault of an optional item is reported and does not lower the number found', async ({ phone, receiver }) => {
+  receiver.config.daily.parts[1].items[2].optional = true;
+  await phone.start();
+  await openDaily(phone);
+  await begin(phone);
+  await allThere(phone, 'דבר א');
+  await mark(phone, 'דבר ה', true);
+  await answer(phone, 'דבר ה', false);
+  await phone.page.click('#go');
+  await expect(phone.page.locator('#ds')).toContainText('2 פריטים נמצאו');
+  await phone.send();
+  await expect.poll(() => receiver.log.length).toBe(1);
+  expect(receiver.log[0].daily).toMatchObject({ of: 2, also: ['דבר ה'], faults: [{ item: 'דבר ה', text: 'לא מלא' }] });
+});
