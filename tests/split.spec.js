@@ -162,6 +162,13 @@ test('drugs that someone else received leave this phone, and the bag stays', asy
   await expect(phone.page.getByRole('heading', { name: 'לא בכוננות' })).toBeVisible();
 });
 
+test('the role of a doctor or a paramedic is named so that both find it', async ({ phone }) => {
+  await senior(phone, { ma: '2' });
+  await expect(phone.page.locator('#hdr')).toHaveText(/· מט״ב$/);
+  await phone.tab('setup');
+  await expect(phone.page.locator('#rl button.on')).toHaveText('מט״ב (רופא/ה או פרמדיק/ית)');
+});
+
 test('settings ask which parts are on this medic, both ticked at first', async ({ phone }) => {
   await senior(phone, { ma: '2' });
   await phone.tab('setup');

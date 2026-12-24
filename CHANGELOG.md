@@ -16,6 +16,7 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 - For the bag, every item of permanent equipment is marked as there or missing, with what happened to a missing one. No photo.
 - The count screen starts with "מה עליי". Whoever has a bag without its drugs is not asked to count them.
 - Settings ask which parts of each bag you have.
+- The role "מטפל/ת בכיר/ה (אמבולנס)" is now called "מט״ב (רופא/ה או פרמדיק/ית)". Nobody has to choose again.
 - With the handover in the app off, you tick which parts you received.
 
 ## Version 16

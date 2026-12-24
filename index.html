@@ -150,7 +150,7 @@ const isStore=l=>l===STORE||l===OLD_STORE;
 const storeRoom=()=>LOCS.find(isStore);
 /** @param {string} [l] - A place remembered from an earlier count. @returns {string|undefined} Its name in the current lists. */
 const placeNow=l=>isStore(l)?storeRoom():l;
-const ROLES = {mtb:'מטפל/ת בכיר/ה (אמבולנס)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
+const ROLES = {mtb:'מט״ב (רופא/ה או פרמדיק/ית)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
 const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
 
 /* ============ STORAGE ============ */

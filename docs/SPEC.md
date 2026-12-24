@@ -47,7 +47,7 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 
 | Role | Key | Must choose | Sees |
 |---|---|---|---|
-| Senior medic (ambulance) | `mtb` | At least one part of a vest or an אר״ן bag, or "לא בכוננות"; the exchange box is optional | Only the chosen kits. A bag without its drugs is listed and not counted |
+| Senior medic, a doctor or a paramedic ("מט״ב (רופא/ה או פרמדיק/ית)") | `mtb` | At least one part of a vest or an אר״ן bag, or "לא בכוננות"; the exchange box is optional | Only the chosen kits. A bag without its drugs is listed and not counted |
 | Medic | `medic` | One kit number | Only that kit |
 | Company medical equipment lead | `q` | The lead's code, once | Every kit, in storage mode |
 
