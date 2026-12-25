@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 20, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 21, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -118,7 +118,7 @@ With reception, the app checks for newer lists when it opens, when it comes back
 - The next count starts with the same batches, on any phone. "הכל בתקן" fills their quantities only when the last count had the same batches and added up to the standard. Otherwise they stay as they are, because the standard does not say how it is divided.
 
 **Sealed groups** (boxes that must not be opened to count)
-- Only the seal, the seal or batch number (optional) and the expiry are checked. The contents are reported at standard with the note "חתום, לא נפתח".
+- Only the seal, the seal or batch number (optional) and the expiry are checked. The contents are reported at standard with the note "סגור בפלומבה או בשקית". Soldiers never see the word "חתום" for this, because it may not be understood: it is always "בפלומבה או בשקית".
 - A group with several packs asks how many are intact, and the contents are calculated from that number. When some are not intact, it also asks what is left of each drug in the opened ones, with one button for "לא נשאר כלום". The answer is added to the count, and cannot be more than those packs hold.
 - A group with several packs can have packs of several batches, each with its own number of intact packs, number and expiry. The contents are divided the same way. What is left in opened packs is then a batch with no number and the earliest expiry, because there is no telling which batch they were from.
 - If a single box is marked as opened, a reason is required and the contents are counted item by item. An item with no expiry of its own gets the box's.
@@ -447,7 +447,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 20. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 21. Each needs its own agreed spec before work starts.
 
 - **More kits in the weekly check**, as their lists arrive.
 - **Controlled-drug log**: beyond the bag handovers of section 4, each receipt, use, transfer, breakage and expiry as its own entry, ideally confirmed by two people, with the balance calculated from the entries. The official forms remain the formal record.

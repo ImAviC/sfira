@@ -35,13 +35,13 @@ const config = {
       name: 'ערכת דמה 1', label: 'דמה 1', mkt: 'TEST-1', n: 3,
       groups: [
         { sub: '', rows: [{ drug: 'פריט א', pk: 11 }, { drug: 'פריט ב', pk: 13 }] },
-        { sub: 'תת ערכה', label: 'תת ערכה חתומה', sealed: true, units: 1, unitName: 'ערכה', kitDrug: 'תת ערכה שלמה', rows: [{ drug: 'פריט ב', pk: 17 }] },
+        { sub: 'תת ערכה', label: 'תת ערכה סגורה', sealed: true, units: 1, unitName: 'ערכה', kitDrug: 'תת ערכה שלמה', rows: [{ drug: 'פריט ב', pk: 17 }] },
       ],
     },
     aran: { name: 'ערכת דמה 2', label: 'דמה 2', mkt: 'TEST-2', n: 3, groups: [{ sub: '', rows: [{ drug: 'פריט ב', pk: 19 }] }] },
     tisp: {
       name: 'ערכת דמה 3', label: 'דמה 3', mkt: 'TEST-3', n: 3,
-      groups: [{ sub: '', label: 'ארגז חתום', sealed: true, units: 1, unitName: 'ארגז', rows: [{ drug: 'פריט ג', pk: 23 }] }],
+      groups: [{ sub: '', label: 'ארגז סגור', sealed: true, units: 1, unitName: 'ארגז', rows: [{ drug: 'פריט ג', pk: 23 }] }],
     },
     medic: { name: 'ערכת דמה 4', label: 'דמה 4', mkt: 'TEST-4', n: 6, groups: [{ sub: '', rows: [{ drug: 'פריט א', pk: 9 }] }] },
     box: {

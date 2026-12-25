@@ -161,7 +161,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='20';
+const VER='21';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -172,7 +172,7 @@ const storeRoom=()=>LOCS.find(isStore);
 /** @param {string} [l] - A place remembered from an earlier count. @returns {string|undefined} Its name in the current lists. */
 const placeNow=l=>isStore(l)?storeRoom():l;
 const ROLES = {mtb:'מט״ב (רופא/ה או פרמדיק/ית)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
-const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
+const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','הפלומבה או השקית נפתחה','אחר'];
 
 /* ============ STORAGE ============ */
 const KEY='sfira.v3';
@@ -507,7 +507,7 @@ function reasonIn(flag){ if(!flag.classList.contains('show')) return ''; return 
 /** The fields of a batch: class names, what is asked, and the title of a sealed set's quantity. */
 const LOT={
   drug:{cnt:'cnt',batch:'batch',exp:'exp',hint:'אצווה',expName:'תוקף',numeric:'inputmode="numeric"'},
-  pack:{cnt:'units',batch:'sealno',exp:'sexp',hint:'מס׳ חותם / אצווה',expName:'תוקף הערכה',numeric:''},
+  pack:{cnt:'units',batch:'sealno',exp:'sexp',hint:'מס׳ פלומבה / אצווה',expName:'תוקף הערכה',numeric:''},
 };
 /* Said once in a card, above the first batch that was filled in. Without a batch number only the expiry was. */
 const FROM_LAST={both:'האצווה והתוקף מולאו מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.',exp:'התוקף מולא מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.'};
@@ -665,6 +665,8 @@ function looseBox(g){
     <div class="toolbar"><button type="button" class="soft none">לא נשאר כלום</button></div>
     ${g.rows.map((r,ri)=>`<div class="rtop line"><div class="name">${esc(r.drug)}<div class="sub max"></div></div><div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" class="left" data-r="${ri}" value="" aria-label="נשאר ${esc(r.drug)}"><button type="button" class="pl">+</button></div></div>`).join('')}</div>`;
 }
+/* How a sealed kit is said to be sealed. Soldiers know the seal and the bag, and may not understand "חתום". */
+const SEAL={by:'בפלומבה או בשקית',ask:'הפלומבה או השקית סגורה ושלמה?',opened:'הפלומבה או השקית נפתחה',whole:'סגור בפלומבה או בשקית'};
 /**
  * The card part for boxes that must not be opened to count.
  * @param {string} k - Kit key.
@@ -677,10 +679,10 @@ function sealedGroup(k,no,g,gi){
   const last=S.last[lkey(k,no,g.sub,'#seal')], L=last||{};
   const multi=g.units>1;
   return `<div class="sealbox" data-sg="${gi}">
-    <h3 style="margin-top:0">${esc(g.label||g.sub)} <span class="sub">(חתום, לא לפתוח)</span></h3>
-    ${multi?`<div class="lots" data-kind="pack">${lotsHtml('pack',`${esc(g.unitName)} שלמים וחתומים מתוך ${g.units}`,lastLots(last))}</div>`
-    :`<div class="rtop"><div class="name">חותם שלם?</div><div class="seg"><button type="button" class="sy">כן</button><button type="button" class="sn">לא / נפתח</button></div></div>
-    <div class="grid2"><input class="sealno" dir="ltr" placeholder="מס׳ חותם / אצווה" value="${esc(L.batch||'')}"><input class="sexp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף הערכה"></div>`}
+    <h3 style="margin-top:0">${esc(g.label||g.sub)} <span class="sub">(${SEAL.by}, לא לפתוח)</span></h3>
+    ${multi?`<div class="lots" data-kind="pack">${lotsHtml('pack',`${esc(g.unitName)} סגורים ${SEAL.by}, מתוך ${g.units}`,lastLots(last))}</div>`
+    :`<div class="rtop"><div class="name">${SEAL.ask}</div><div class="seg"><button type="button" class="sy">כן</button><button type="button" class="sn">לא / נפתח</button></div></div>
+    <div class="grid2"><input class="sealno" dir="ltr" placeholder="מס׳ פלומבה / אצווה" value="${esc(L.batch||'')}"><input class="sexp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף הערכה"></div>`}
     ${flagBox('sflag')}${multi?looseBox(g):''}
     <div class="opened hidden"><p class="sub">הערכה נפתחה: ספור/י את התוכן.</p>${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk*g.units)).join('')}</div>
   </div>`;
@@ -701,7 +703,7 @@ const BOX_STATES={
  */
 function closedBox(k,no,g,gi){
   const exp=S.last[lkey(k,no,g.sub,'#seal')]?.exp||'', id=`bx-${k}-${no}-${gi}`;
-  return `<div class="sealbox" data-sg="${gi}"><h3 style="margin-top:0">מה מצב הארגז?</h3><p class="sub">ארגז סגור. לא פותחים ולא סופרים את התוכן.</p>
+  return `<div class="sealbox" data-sg="${gi}"><h3 style="margin-top:0">מה מצב הארגז?</h3><p class="sub">ארגז סגור ${SEAL.by}. לא פותחים ולא סופרים את התוכן.</p>
     <div class="menu">${Object.entries(BOX_STATES).map(([s,b])=>`<button type="button" class="bst" data-s="${s}" aria-pressed="false">${b.label}</button>`).join('')}</div>
     <div class="here hidden"><label for="${id}">תוקף שכתוב על הארגז</label><input id="${id}" class="sexp" type="month" value="${esc(exp)}">${flagBox('sflag')}</div>
     <div class="note hidden" data-n="given">${esc(g.closed)}. עד אז הארגז רשום כחסר.</div>
@@ -789,7 +791,7 @@ function wireKit(k,no,opts={}){
     const g=KITS[k].groups[+sb.dataset.sg]; if(g.closed) return wireClosed(sb);
     const supd=()=>{ const msgs=[]; let open=false;
       if(g.units>1){ const v=lotsTotal($('.lots',sb)); if(v!==null&&v<g.units){msgs.push(`${g.units-v} ${g.unitName} לא שלמים`);} if(v!==null&&v>g.units) msgs.push('עודף'); showLoose(sb,g); }
-      else { if(sb.dataset.seal==='no'){ msgs.push('חותם לא שלם'); open=true; } }
+      else { if(sb.dataset.seal==='no'){ msgs.push(SEAL.opened); open=true; } }
       const ex=g.units>1?firstExp($('.lots',sb)):$('.sexp',sb).value, m=monthsTo(ex); if(ex&&m<0) msgs.push('פג תוקף'); else if(ex&&m<=3) msgs.push('תוקף קרוב');
       $('.sflag',sb).classList.toggle('show',msgs.length>0); $('.sflag .msg',sb).textContent=msgs.join(' · ');
       $('.opened',sb).classList.toggle('hidden',!open); showFromLast(card);
@@ -858,7 +860,7 @@ const WHOLE='רק מספר שלם, בלי מינוס';
  * @returns {{count: number, batch: string, exp: string}|{err: string, el: HTMLElement}} `count` is 1 when the seal is intact.
  */
 function readSeal(sb,at,name){
-  if(!sb.dataset.seal) return F($('.seg',sb),`${at}סמן/י אם החותם שלם (${name})`);
+  if(!sb.dataset.seal) return F($('.seg',sb),`${at}סמן/י אם הפלומבה או השקית סגורה ושלמה (${name})`);
   const exp=$('.sexp',sb).value; if(!exp) return F($('.sexp',sb),`${at}חסר תוקף ל${name}`);
   return {count:sb.dataset.seal==='yes'?1:0,batch:$('.sealno',sb).value.trim(),exp};
 }
@@ -914,7 +916,7 @@ function readKit(k,no){
         if(!isCount(e.value)||+e.value>max) return F(e.closest('.step'),`${K.label} ${no}: ב${r.drug} יכולים להישאר לכל היותר ${max}. ${WHOLE}`);
         left[ri]=+e.value;
       }
-      const sealNote = opened? `חותם נפתח${sno?' (#'+sno+')':''}` : (units<g.units?`${units} מתוך ${g.units} חתומים`:'חתום, לא נפתח')+(sno?' · חותם/אצווה '+sno:'');
+      const sealNote = opened? `${SEAL.opened}${sno?' (#'+sno+')':''}` : (units<g.units?`${units} מתוך ${g.units} סגורים ${SEAL.by}`:SEAL.whole)+(sno?' · פלומבה/אצווה '+sno:'');
       if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:g.units,...seal,status:units<g.units?'חסר':status(units,g.units,sexp),reason:[rs,sealNote].filter(Boolean).join(' · '),seal:true});
       for(const [ri,r] of g.rows.entries()){
         const t=r.pk*g.units;
@@ -1728,8 +1730,8 @@ function vStoreType(){
     <div class="chips" id="ch">${Array.from({length:K.n},(_,i)=>chip(i+1)).join('')}</div><div class="note others" id="bo" role="status"></div></div>
     <div class="card"><label>מיקום לערכות המסומנות</label><select id="bl">${LOCS.map(l=>`<option ${isStore(l)?'selected':''}>${l}</option>`).join('')}</select>
     <label>תוקף מוקדם ביותר בערכות המסומנות (חובה)</label><input type="month" id="be">${flagBox('bflag')}
-    <label>חותם / אצווה (לא חובה)</label><input id="bb" dir="ltr">
-    <div style="margin-top:12px"><button type="button" class="primary" id="bulk">✓ המסומנות: הכל בתקן${K.groups.some(g=>g.sealed)?' וחתומות':''}</button></div>
+    <label>פלומבה / אצווה (לא חובה)</label><input id="bb" dir="ltr">
+    <div style="margin-top:12px"><button type="button" class="primary" id="bulk">✓ המסומנות: הכל בתקן${K.groups.some(g=>g.sealed)?`, סגור ${SEAL.by}`:''}</button></div>
     <div style="margin-top:8px"><button type="button" id="one" style="width:100%">ספירה מפורטת לערכה אחת (לחריגים)</button></div></div>`;
   const refresh=()=>{ $$('#ch button').forEach(b=>b.classList.toggle('on',qSel.has(+b.dataset.i))); showOthers(); askOthers(); };
   $('#ch').onclick=e=>{const b=e.target.closest('button'); if(!b)return; const i=+b.dataset.i; qSel.has(i)?qSel.delete(i):qSel.add(i); refresh();};
@@ -1745,8 +1747,8 @@ function vStoreType(){
     const loc=$('#bl').value, b=$('#bb').value.trim(), st=monthsTo(ex)<0?'פג תוקף':'תקין';
     const ids=[...qSel].sort((a,b)=>a-b).map(no=>{
       const rows=[]; K.groups.forEach(g=>{ const u=g.units||1;
-        if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:u,count:u,batch:b,exp:ex,status:st,reason:why('חתום, לא נפתח'),seal:true});
-        g.rows.forEach(r=>rows.push({sub:g.sub,drug:r.drug,tak:r.pk*u,count:r.pk*u,batch:b,exp:ex,status:st,reason:why(g.sealed?'חתום, לא נפתח':'הכל בתקן')})); });
+        if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:u,count:u,batch:b,exp:ex,status:st,reason:why(SEAL.whole),seal:true});
+        g.rows.forEach(r=>rows.push({sub:g.sub,drug:r.drug,tak:r.pk*u,count:r.pk*u,batch:b,exp:ex,status:st,reason:why(g.sealed?SEAL.whole:'הכל בתקן')})); });
       markTold(K.name,no); S.kitSeen[`${k}-${no}`]={loc,ts:Date.now()}; return addRecord({kit:K.name,mkt:K.mkt,no,loc,rows});
     });
     const ok=await save(); busy=false; if(!ok){ dropRecords(ids); return errAt(btn,'הטלפון לא הצליח לשמור. נסה/י שוב.'); }
@@ -2502,7 +2504,7 @@ const WT={
   todo:n=>n===1?'דבר אחד להשלמה':`${n} דברים להשלמה`, drugs:'נבדקים רק בספירת הסמים, לא כאן.', when:(at,by)=>`${dayOf(at)===dayOf(Date.now())?'היום':`יום ${WEEK[new Date(dayOf(at)+'T12:00:00Z').getUTCDay()]}`} ב-${hourOf(at)}${by?`, ${by}`:''}`,
   which:'איזה מהם?', whichAbout:n=>`יש ${n} באמבולנס. כל אחד מקבל מספר, ומי שמתחלק בוחר מספר אחר.`, started:'התחיל',
   step:(kit,n,all,c)=>`${kit} · שלב ${n} מתוך ${all} · צוות ${c.team}`, already:c=>`כבר נבדק השבוע: ${WT.when(c.at,c.own?'מהטלפון הזה':c.by)}. בדיקה נוספת תחליף אותה.`,
-  sealedAbout:'סגורה בפלומבה ושלמה? לא סופרים מה שבפנים.', closed:'סגורה', open:'פתוחה', gone:'חסרה', closedExp:'התוקף שכתוב עליה (אם כתוב)', later:'כשהיא פתוחה, האפליקציה תשאל בהמשך על כל פריט שבה.', reseal:'פתוחה, צריך לסגור אותה',
+  sealedAbout:'סגורה בפלומבה או בשקית, ושלמה? לא סופרים מה שבפנים.', closed:'סגורה', open:'פתוחה', gone:'חסרה', closedExp:'התוקף שכתוב עליה (אם כתוב)', later:'כשהיא פתוחה, האפליקציה תשאל בהמשך על כל פריט שבה.', reseal:'פתוחה, צריך לסגור בפלומבה או בשקית',
   gearAbout:'לא מתכלה, ואם הוא אובד משלמים עליו. לכן אין כאן "הכול נמצא".', why:'מה קרה? (חובה)', whys:['לא נמצא, מחפשים','אבד','נשבר / נפגם','בתיקון','הועבר לערכה אחרת','אחר'],
   fill:'✓ השאר לפי התקן', std:n=>`תקן ${n}`, soon:'יש כאן פריט שפג תוקפו, או שיפוג בחודש הקרוב?', is:'יש', isnt:'אין', item:'איזה פריט?', exp:'תוקף', more:'+ עוד פריט', less:'הסרה', broken:'מה לא תקין? (לא חובה)',
   noState:i=>`לסמן "סגורה", "פתוחה" או "חסרה": ${i}`, noWhy:i=>`לבחור מה קרה: ${i}`, noCount:i=>`לכתוב כמה יש: ${i}`, noSoon:'לענות אם יש פריט שתוקפו עבר או קרוב', noItem:'לבחור פריט ותוקף', notSoon:i=>`התוקף של ${i} לא קרוב. לתקן אותו או להסיר את הפריט`, noAnswer:q=>`לענות על השאלה: ${q}`,

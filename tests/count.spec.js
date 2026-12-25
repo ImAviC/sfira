@@ -72,7 +72,7 @@ test('an intact sealed box is reported by seal and expiry only', async ({ phone,
   await phone.countAll();
   await expect(phone.page.locator('.opened')).toBeHidden();
   await phone.send();
-  await expect(phone.error()).toContainText('סמן/י אם החותם שלם');
+  await expect(phone.error()).toContainText('סמן/י אם הפלומבה או השקית סגורה ושלמה');
   await phone.page.click('.sy');
   await phone.page.fill('.sexp', month(3));
   await phone.send();
@@ -84,7 +84,7 @@ test('an intact sealed box is reported by seal and expiry only', async ({ phone,
   expect(rows.map(r => [r.drug, r.count, r.status])).toEqual([
     ['פריט א', 11, 'תקין'], ['פריט ב', 13, 'תקין'], ['תת ערכה שלמה', 1, 'תקין'], ['פריט ב', 17, 'תקין'],
   ]);
-  expect(rows[3].reason).toContain('חתום, לא נפתח');
+  expect(rows[3].reason).toContain('סגור בפלומבה או בשקית');
 });
 
 test('an opened seal needs a reason and a count of the contents', async ({ phone, receiver }) => {
@@ -103,5 +103,5 @@ test('an opened seal needs a reason and a count of the contents', async ({ phone
   const { rows } = await sent(receiver);
   expect(rows[2]).toMatchObject({ drug: 'תת ערכה שלמה', count: 0, status: 'חסר' });
   expect(rows[3]).toMatchObject({ drug: 'פריט ב', count: 17, status: 'בבדיקה', exp: month(24) });
-  expect(rows[3].reason).toContain('חותם נפתח');
+  expect(rows[3].reason).toContain('הפלומבה או השקית נפתחה');
 });

@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 21
+
+- The app no longer says "חתום" about closed kits and boxes. It says "סגור בפלומבה או בשקית" everywhere.
+
 ## Version 20
 
 - When the batch and the expiry were filled in from the last count, a line above them says so and asks to check them against the box and enter a quantity.

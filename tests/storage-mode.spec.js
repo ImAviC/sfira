@@ -20,7 +20,7 @@ test('sealed boxes reported together are marked as not opened', async ({ phone, 
   await phone.page.fill('#be', month(24));
   await phone.page.click('#bulk');
   await expect.poll(() => receiver.log.length).toBe(3);
-  for (const r of receiver.log) expect(r.rows[0]).toMatchObject({ count: 23, reason: 'דיווח מרוכז: חתום, לא נפתח' });
+  for (const r of receiver.log) expect(r.rows[0]).toMatchObject({ count: 23, reason: 'דיווח מרוכז: סגור בפלומבה או בשקית' });
 });
 
 test('kits past their expiry are reported as expired', async ({ phone, receiver }) => {

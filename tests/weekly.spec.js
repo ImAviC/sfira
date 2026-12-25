@@ -88,7 +88,7 @@ test('what is missing, open, broken or about to expire reaches the report', asyn
       { item: 'אריזה ב', box: '', n: 0, std: 1, why: 'אבד', gear: true }, { item: 'מלאי ב', box: 'אריזה א 2', n: 1, std: 3, why: '', gear: false },
       { item: 'כלי ג', box: 'אריזה א 2', n: 0, std: 1, why: 'בתיקון', gear: true }, { item: 'כלי ב', box: '', n: 1, std: 2, why: 'לא נמצא, מחפשים', gear: true },
       { item: 'מלאי א', box: '', n: 3, std: 4, why: '', gear: false }],
-    faults: [{ item: 'אריזה א 2', text: 'פתוחה, צריך לסגור אותה' }, { item: 'כלי א', text: 'לא חד' }],
+    faults: [{ item: 'אריזה א 2', text: 'פתוחה, צריך לסגור בפלומבה או בשקית' }, { item: 'כלי א', text: 'לא חד' }],
     expiring: [{ item: 'אריזה א 1', box: '', exp: month(1) }, { item: 'מלאי א', box: '', exp: month(0) }] });
 });
 
