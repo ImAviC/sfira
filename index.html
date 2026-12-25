@@ -166,7 +166,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='21';
+const VER='22';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -177,6 +177,7 @@ const storeRoom=()=>LOCS.find(isStore);
 /** @param {string} [l] - A place remembered from an earlier count. @returns {string|undefined} Its name in the current lists. */
 const placeNow=l=>isStore(l)?storeRoom():l;
 const ROLES = {mtb:'מט״ב (רופא/ה או פרמדיק/ית)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
+const NAME_LABEL = 'שם (יופיע בעמודת האחראי בגיליון)';
 const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','הפלומבה או השקית נפתחה','אחר'];
 
 /* ============ STORAGE ============ */
@@ -310,14 +311,19 @@ addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refr
 let view='count';
 $$('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 /**
+ * Whether settings hold what this person needs. The admin sees every kit and carries none, so a name is enough.
+ * @returns {boolean}
+ */
+const isSetUp=()=>!!S.name&&(!!admin||(!!S.role&&!!S.site));
+/**
  * Opens a screen, or the first step still missing: the access code, then settings.
  * @param {'count'|'receive'|'daily'|'outbox'|'setup'|'company'|'admin'|'code'} v
  */
 function go(v){
-  if(!S.cfg) v='join'; else if((!S.role||!S.site||!S.name)&&v!=='admin'&&v!=='code') v='setup';
+  if(!S.cfg) v='join'; else if(!isSetUp()&&v!=='admin'&&v!=='code') v='setup';
   view=v; showTabs();
   $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===({receive:'count',code:'outbox'}[v]||v)));
-  $('#hdr').textContent = S.cfg&&S.role? 'ספירה '+S.cfg.unit+' · '+ROLES[S.role].split(' ')[0] : 'ספירת ציוד';
+  $('#hdr').textContent = S.cfg&&(admin||S.role)? 'ספירה '+S.cfg.unit+' · '+(admin?'מנהל':ROLES[S.role].split(' ')[0]) : 'ספירת ציוד';
   ({join:vJoin, count:vCount, receive:vReceive, daily:vDaily, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
   scrollTo(0,0);
 }
@@ -397,9 +403,10 @@ function vJoin(){
  * Side effects: saving writes the choices to phone storage.
  */
 function vSetup(){
+  if(admin) return vAdminSetup();
   const sel=(id,n,v)=>`<select id="${id}"><option value="">—</option>${Array.from({length:n},(_,i)=>`<option ${String(v)===String(i+1)?'selected':''}>${i+1}</option>`).join('')}</select>`;
   main.innerHTML=`${S.again?`<div class="note">${AT.again}</div>`:''}<div class="card"><h2>הגדרות</h2>${S.role&&S.site&&!S.name?'<div class="note">חסר שם. צריך למלא אותו לפני הספירה הבאה.</div>':''}
-    <label>שם (יופיע בעמודת האחראי בגיליון)</label><input id="nm" value="${esc(S.name)}" autocomplete="name">
+    <label>${NAME_LABEL}</label><input id="nm" value="${esc(S.name)}" autocomplete="name">
     <label>תפקיד</label><div class="seg" id="rl">${Object.entries(ROLES).map(([k,l])=>`<button type="button" data-r="${k}" class="${S.role===k?'on':''}">${l}</button>`).join('')}</div>
     <label>מיקום עיקרי</label><div class="seg" id="st">${LOCS.filter(l=>!isStore(l)).map(l=>`<button type="button" data-s="${l}" class="${S.site===l?'on':''}">${l}</button>`).join('')}</div>
     <div id="mineBox"></div>
@@ -435,7 +442,7 @@ function vSetup(){
     if(r!=='q') S.leadCode='';
     if(r==='mtb'){ picks.forEach(([k,p])=>keepPick(k,p)); S.mine.tisp=$('#mt').value; }
     if(r==='medic') S.mine.medic=$('#mm').value;
-    if(!S.role) S.act=C.company?activationAt():companyNow(); S.again=false; // a phone set up now needs no choosing again
+    if(!S.role) joinActivation(); S.again=false; // a phone set up now needs no choosing again
     S.role=r; if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.name=name; delete S._r; delete S._s;
     save(); go('count');
   };
@@ -1813,16 +1820,29 @@ async function adminSave(btn,send){
  */
 function tryId(last,o){ const text=JSON.stringify(o); if(last.text!==text){ last.id=uid(); last.text=text; } return last.id; }
 
-/** Admin sign-in screen. Needs reception. */
+/** Settings of the admin: only the name. A role, a place and kits chosen here before stay as they are, for after the admin signs out. Side effects: replaces the screen. Saving writes phone storage. */
+function vAdminSetup(){
+  main.innerHTML=`<div class="card"><h2>הגדרות</h2><label for="nm">${NAME_LABEL}</label><input id="nm" value="${esc(S.name)}" autocomplete="name">
+    <p class="sub">במצב מנהל לא צריך תפקיד, מיקום או ערכה.</p>
+    <div style="margin-top:14px"><button type="button" class="primary" id="sv">שמירה</button></div></div><p class="sub">גרסה ${VER}</p>`;
+  $('#sv').onclick=()=>{
+    const name=$('#nm').value.trim(); if(!name) return errAt($('#sv'),'מלא/י שם',$('#nm'));
+    S.name=name; save(); go('count');
+  };
+}
+
+/** Admin sign-in screen. Needs reception. Asks for a name when the phone has none, because every change is logged with it. Side effects: replaces the screen. Signing in may write the name to phone storage. */
 function vAdminLogin(){
   main.innerHTML=`<div class="card"><h2>כניסת מנהל</h2><p class="sub">צריך קליטה. הקוד לא נשמר בטלפון, ויש להזין אותו שוב אחרי סגירת האפליקציה.</p>
+    ${S.name?'':`<label for="nm">${NAME_LABEL}</label><input id="nm" autocomplete="name">`}
     <label for="ac">קוד מנהל</label><input id="ac" type="password" dir="ltr" autocapitalize="characters" autocomplete="off">
     <div style="margin-top:14px"><button type="button" class="primary" id="al">כניסה</button></div></div>`;
   $('#al').onclick=async()=>{
-    const b=$('#al'), c=$('#ac').value.trim().toUpperCase(); if(!c) return;
-    if(!S.name) return errAt(b,'קודם למלא שם בהגדרות. הוא נרשם ליד כל שינוי.');
-    admin=c; const j=await adminSave(b,()=>adminPost('adminLogin'));
-    if(!j){ admin=null; return; }
+    const b=$('#al'), c=$('#ac').value.trim().toUpperCase(), typed=$('#nm'), name=typed?typed.value.trim():S.name;
+    if(!name) return errAt(b,'מלא/י שם. הוא נרשם ליד כל שינוי.',typed); if(!c) return;
+    // Only a confirmed code opens admin mode. Until then a count could be sent from a phone that has no role.
+    const j=await adminSave(b,()=>adminPost('adminLogin',{adminCode:c,by:name})); if(!j) return;
+    admin=c; S.name=name; if(!S.role&&!S.act&&!S.records.length) joinActivation(); save();
     showTabs(); go('admin');
   };
 }
@@ -1989,6 +2009,18 @@ const canSwap=()=>!busy&&!qSel.size&&!hasDraft()&&view!=='receive'&&view!=='dail
 
 /** @returns {number} When the current activation started, in milliseconds, or 0. */
 const activationAt=()=>C.company?.activation?.at||0;
+/** Drop what the phone remembers from an earlier activation: last batches and expiries, places and open checks. Reports stay. Changes memory only. */
+function forgetOld(){ S.last={}; S.kitSeen={}; S.gone=null; S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={}; }
+
+/**
+ * Count a phone with no role as part of the current activation, so that it is not asked to choose again. An admin may have
+ * counted on it before, in an earlier activation, and that is forgotten first. Changes memory only.
+ */
+function joinActivation(){
+  if(activationAt()>S.act&&(S.act||S.records.length)) forgetOld();
+  S.act=C.company?activationAt():companyNow();
+}
+
 /**
  * After a new activation, forgets what belonged to the previous one: the kits and place chosen here, and the ambulance and the unfinished checks, and the last batch, expiry
  * and place of each kit, because a number can now be another kit. Reports are never touched. Call only after canSwap().
@@ -1997,7 +2029,7 @@ const activationAt=()=>C.company?.activation?.at||0;
  */
 function chooseAgain(){
   if(activationAt()<=S.act||receiving()) return false;
-  S.act=activationAt(); S.last={}; S.kitSeen={}; S.gone=null; S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={};
+  forgetOld(); S.act=activationAt();
   S.again=S.role==='mtb'||S.role==='medic';
   if(S.again){ Object.keys(S.mine).forEach(k=>{ S.mine[k]=''; }); S.mineAt={}; S.bag={vest:'',aran:''}; S.bagAt={}; S.site=''; delete S._s; }
   save(); return S.again;
@@ -2010,8 +2042,8 @@ async function refreshCfg(){
   if(!j.ok||!j.version||!canSwap()) return;
   const again=chooseAgain(), changed=S.cfgOld||j.version!==S.cfgV; if(!again&&!changed) return;
   if(changed) useCfg(j.config,j.version);
-  if(again){ if(!$('#sst')) go('setup'); }
-  else if(S.role&&!S.site){ go('setup'); toast('רשימת המיקומים השתנתה. בחר/י מיקום ושמור/י.',6000); }
+  if(again&&!admin){ if(!$('#sst')) go('setup'); } // the admin carries no kit to choose again
+  else if(!admin&&S.role&&!S.site){ go('setup'); toast('רשימת המיקומים השתנתה. בחר/י מיקום ושמור/י.',6000); }
   else if(view==='count'&&!$('#sst')) go('count'); // leave the "saved" screen up
 }
 

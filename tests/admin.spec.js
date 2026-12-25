@@ -28,6 +28,120 @@ test('admin is not a role, and its tab is hidden until the right code', async ({
   await expect(adminTab(phone)).toBeVisible();
 });
 
+test('on a new phone the admin needs a name and the code, not a role, a place or a kit', async ({ phone, receiver }) => {
+  await phone.open();
+  await phone.join();
+  await phone.page.click('#adm');
+  await phone.page.fill('#ac', ADMIN_CODE);
+  await phone.page.click('#al');
+  await expect(phone.error()).toContainText('מלא/י שם');
+  await phone.page.fill('#nm', 'בודק');
+  await phone.page.click('#al');
+  await expect(phone.page.locator('#mf')).toBeVisible();
+  await expect(phone.page.locator('#hdr')).toContainText('מנהל');
+  await phone.tab('company');
+  await expect(phone.page.locator('#sv')).toBeHidden();
+  await phone.tab('count');
+  await phone.page.click('.tbtn[data-k="medic"]');
+  await phone.page.click('#ch button[data-i="3"]');
+  await phone.page.click('#one');
+  await phone.countAll();
+  await phone.send();
+  await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
+  expect(receiver.log.map(r => [r.by, String(r.no), r.role])).toEqual([['בודק', '3', 'admin']]);
+  await phone.reopen();
+  await expect(phone.page.locator('#rl')).toBeVisible();
+});
+
+/** Opens the admin sign-in on a phone with only the access code. @param {object} phone @param {string} name @param {string} code */
+async function firstSignIn(phone, name, code) {
+  await phone.open();
+  await phone.join();
+  await phone.page.click('#adm');
+  await phone.page.fill('#nm', name);
+  await phone.page.fill('#ac', code);
+  await phone.page.click('#al');
+}
+/** Opens the count of one medic kit from the storage screen. @param {object} phone @param {number} no */
+async function openMedicKit(phone, no) {
+  const kit = phone.page.locator('.tbtn[data-k="medic"]'), number = phone.page.locator(`#ch button[data-i="${no}"]`);
+  await expect(kit.or(number)).toBeVisible(); // the numbers of the last kind stay open
+  if (await kit.isVisible()) await kit.click();
+  await phone.page.click('#sc'); // the last number is still marked
+  await number.click();
+  await phone.page.click('#one');
+}
+
+test('a name corrected after a wrong admin code is the one that is kept', async ({ phone, receiver }) => {
+  await firstSignIn(phone, 'שם שגוי', 'WRONG');
+  await expect(phone.error()).toContainText('קוד מנהל שגוי');
+  await phone.page.fill('#nm', 'בודק');
+  await phone.page.fill('#ac', ADMIN_CODE);
+  await phone.page.click('#al');
+  await expect(phone.page.locator('#mf')).toBeVisible();
+  expect((await phone.stored()).name).toBe('בודק');
+  expect(receiver.admin.at(-1).by).toBe('בודק');
+});
+
+test('nothing opens to a phone without a role until the admin code is confirmed', async ({ phone }) => {
+  await phone.open();
+  await phone.join();
+  await phone.page.click('#adm');
+  await phone.page.fill('#nm', 'בודק');
+  await phone.page.fill('#ac', 'WRONG');
+  await phone.page.route('**', route => (route.request().postData() || '').includes('adminLogin') || route.continue()); // no answer comes
+  await phone.page.click('#al');
+  await expect(phone.page.locator('#al')).toBeDisabled();
+  await phone.tab('count');
+  await expect(phone.page.locator('#rl')).toBeVisible();
+  await expect(phone.page.locator('.tbtn')).toHaveCount(0);
+});
+
+test('a role chosen after admin use does not bring back batches of an earlier activation', async ({ phone, receiver }) => {
+  receiver.company = { ...receiver.company, activation: { id: 'first', at: Date.now() - 1000 } };
+  await firstSignIn(phone, 'בודק', ADMIN_CODE);
+  await expect(phone.page.locator('#mf')).toBeVisible();
+  await phone.tab('count');
+  await openMedicKit(phone, 3);
+  await phone.countAll();
+  await phone.send();
+  await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
+  expect(Object.keys((await phone.stored()).last)).not.toEqual([]);
+  await phone.tab('count');
+  await openMedicKit(phone, 4);
+  await phone.page.locator('.cnt').first().fill('1');
+  receiver.company = { ...receiver.company, activation: { id: 'next', at: Date.now() + 1000 } };
+  await phone.reopen();
+  await phone.setup({ kits: { mm: '3' } });
+  const { last, records, role } = await phone.stored();
+  expect([role, Object.keys(last), records.length]).toEqual(['medic', [], 1]);
+});
+
+test('settings of the admin ask only for a name and keep what the medic chose', async ({ phone }) => {
+  await phone.start({ kits: { mm: '2' } });
+  await signIn(phone);
+  await phone.tab('setup');
+  await expect(phone.page.locator('#rl, #st, #mm')).toHaveCount(0);
+  await phone.page.fill('#nm', 'בודק אחר');
+  await phone.page.click('#sv');
+  await expect(phone.page.locator('.tbtn').first()).toBeVisible();
+  const { name, role, site, mine } = await phone.stored();
+  expect([name, role, site, mine.medic]).toEqual(['בודק אחר', 'medic', 'אתר א', '2']);
+});
+
+test('a new activation does not send the admin to choose a kit, only after signing out', async ({ phone, receiver }) => {
+  await phone.start({ kits: { mm: '2' } });
+  await signIn(phone);
+  await phone.tab('count');
+  receiver.company = { ...receiver.company, activation: { id: 'next', at: Date.now() + 1000 } };
+  await comeBack(phone);
+  await expect.poll(async () => (await phone.stored()).mine.medic).toBe('');
+  await expect(phone.page.locator('.tbtn').first()).toBeVisible();
+  await phone.tab('admin');
+  await phone.page.click('#mx');
+  await expect(phone.page.locator('#rl')).toBeVisible();
+});
+
 test('the admin code is never stored, so reopening the app signs out', async ({ phone }) => {
   await phone.start();
   await signIn(phone);
