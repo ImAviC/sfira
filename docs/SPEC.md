@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 19, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 20, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -146,6 +146,7 @@ With reception, the app checks for newer lists when it opens, when it comes back
 - Items of an opened box are not filled in from the sheet once the seal question was answered, because empty ones take the seal and expiry on the screen.
 - Kits reported together in storage mode replace the batch and expiry of every drug in them, so the next count of such a kit starts from those.
 - With no reception on a phone that never heard about a kit, the fields are empty and are typed once.
+- Batches that are still as they were filled in say so: "האצווה והתוקף מולאו מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.", or only "התוקף מולא…" when there is no batch number. The line stands once in a card, above the first such drug or set of packs. Its text leaves when they are changed, not when a quantity is typed, and its place stays empty, so that nothing moves under the finger. It does not move on to another drug until the card is drawn again. A single seal and a closed box have no such line.
 
 **Place**: starts as the last place reported for that kit on this phone if it is still in the list, otherwise the main place in settings. After the main place changes, it applies to every kit, including an unfinished count. Storage mode keeps each kit's own last place, unless another place was just chosen on that screen.
 
@@ -446,7 +447,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 19. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 20. Each needs its own agreed spec before work starts.
 
 - **More kits in the weekly check**, as their lists arrive.
 - **Controlled-drug log**: beyond the bag handovers of section 4, each receipt, use, transfer, breakage and expiry as its own entry, ideally confirmed by two people, with the balance calculated from the entries. The official forms remain the formal record.
@@ -454,7 +455,7 @@ Requested or proposed for the system, and absent from version 19. Each needs its
 
 An early prototype had versions of some of these. It is not in this repository.
 
-**Open question**: early on, role codes were proposed instead of names. Version 19 sends the typed name.
+**Open question**: early on, role codes were proposed instead of names. Version 20 sends the typed name.
 
 ## 11. Checking a change
 
@@ -494,7 +495,7 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 30. On a medic's phone that was set up before, with one report waiting in airplane mode, turn reception on. Expect the report in `ספירות` marked `נספר בהפעלה הקודמת`, no change in `סמים`, and the app asking to choose the kit again.
 31. Open the count of a closed box, press each of the three answers, and send "נמסר לצוות אחר". Expect 0 and `חסר` in `סמים`.
 32. Count an אר״ן bag on a senior medic's phone, then count the same bag on the equipment lead's phone with another quantity. In `סמים` expect the new quantity, the medic's name, and a note with "נספר ע״י" and the lead's name. Repeat the lead's count in airplane mode, turn it off, and expect the same.
-33. Count a kit with a batch and an expiry on one phone, and wait for "הגיע לגיליון ✓". On a second phone set up with the same kit, open the app with reception. Expect the same batch and expiry, and empty quantities. Close it, turn on airplane mode and open it. Expect the same.
+33. Count a kit with a batch and an expiry on one phone, and wait for "הגיע לגיליון ✓". On a second phone set up with the same kit, open the app with reception. Expect the same batch and expiry, empty quantities, and a line that says they came from the last count. Close it, turn on airplane mode and open it. Expect the same.
 34. On the second phone change the expiry of one drug and send. Open the first phone with reception, and expect the new expiry there.
 35. As a senior medic, press "קבלה ממט״ב אחר" and "גם סמים וגם תיק" in airplane mode. Sign for the drugs, mark one item of the bag as missing, and close the app. Open it, press "המשך הקבלה", and expect the bag with that mark and the giver's name. Sign, and turn reception on. In `העברות` expect two lines, each with its own two signatures. In `ציוד קבוע` expect the receiver's name and the missing item.
 36. On a third phone, receive only the bag. On the second phone expect a message that it left, the drugs still there, and the count still asked for. On the third expect no count.

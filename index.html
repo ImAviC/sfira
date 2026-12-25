@@ -46,6 +46,7 @@ label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 .lot{border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:8px}
 .lotdel{border:0;background:none;color:var(--muted);text-decoration:underline;padding:0;font-size:14px;min-height:44px}
 .lotadd{margin-top:8px}
+.fromlast{background:#eff6ff;border-radius:8px;padding:8px 10px;margin-top:8px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{padding:8px 12px;min-height:42px}
 .seg button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
@@ -160,7 +161,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='19';
+const VER='20';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -508,6 +509,8 @@ const LOT={
   drug:{cnt:'cnt',batch:'batch',exp:'exp',hint:'אצווה',expName:'תוקף',numeric:'inputmode="numeric"'},
   pack:{cnt:'units',batch:'sealno',exp:'sexp',hint:'מס׳ חותם / אצווה',expName:'תוקף הערכה',numeric:''},
 };
+/* Said once in a card, above the first batch that was filled in. Without a batch number only the expiry was. */
+const FROM_LAST={both:'האצווה והתוקף מולאו מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.',exp:'התוקף מולא מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.'};
 /**
  * The quantity, batch and expiry fields of a drug or a sealed set: one group of fields for each batch.
  * @param {'drug'|'pack'} kind - See LOT.
@@ -516,11 +519,11 @@ const LOT={
  * @returns {string} HTML. With one batch the fields stand beside the title. With more, each has its own frame.
  */
 function lotsHtml(kind,title,lots){
-  const c=LOT[kind], many=lots.length>1;
+  const c=LOT[kind], many=lots.length>1, note='<div class="sub fromlast hidden"></div>';
   const step=l=>`<div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" class="${c.cnt}" value="${esc(l.count??'')}"><button type="button" class="pl">+</button></div>`;
   const rest=l=>`<div class="grid2"><input class="${c.batch}" dir="ltr" placeholder="${c.hint}" ${c.numeric} value="${esc(l.batch||'')}"><input class="${c.exp}" type="month" value="${esc(l.exp||'')}" aria-label="${c.expName}"></div>`;
-  const one=(l,i)=>`<div class="${many?'lot':'only'}" data-lot><div class="rtop"><div class="name">${many?`אצווה ${i+1}<div><button type="button" class="lotdel" aria-label="הסרת אצווה ${i+1}">הסרה</button></div>`:title}</div>${step(l)}</div>${rest(l)}</div>`;
-  return `${many?`<div class="rtop"><div class="name">${title}</div><b class="lotsum"></b></div>`:''}${lots.map(one).join('')}<button type="button" class="soft lotadd">+ אצווה נוספת</button>`;
+  const one=(l,i)=>`<div class="${many?'lot':'only'}" data-lot><div class="rtop"><div class="name">${many?`אצווה ${i+1}<div><button type="button" class="lotdel" aria-label="הסרת אצווה ${i+1}">הסרה</button></div>`:title}</div>${step(l)}</div>${many?'':note}${rest(l)}</div>`;
+  return `${many?`<div class="rtop"><div class="name">${title}</div><b class="lotsum"></b></div>${note}`:''}${lots.map(one).join('')}<button type="button" class="soft lotadd">+ אצווה נוספת</button>`;
 }
 /**
  * The batches as they are on the screen.
@@ -546,7 +549,7 @@ function drawLots(box,lots){ box.innerHTML=lotsHtml(box.dataset.kind,box._title,
  * Side effects: adding or removing a batch keeps the open count on the phone.
  */
 function wireLots(box,changed,std){
-  const c=LOT[box.dataset.kind]; box._title ??= $('.name',box).innerHTML;
+  const c=LOT[box.dataset.kind]; box._title ??= $('.name',box).innerHTML; box._from=lotsText(lotsIn(box));
   const redraw=lots=>{ drawLots(box,lots); keepDraft({target:box}); };
   box._wire=()=>{
     const all=$$('[data-lot]',box), start=all.length>1?0:std;
@@ -554,14 +557,35 @@ function wireLots(box,changed,std){
       // An empty sealed set starts from the standard and goes down. An empty drug has always started from 0.
       $('.mn',el).onclick=()=>{ n.value=Math.max(0,(n.value===''&&c.cnt==='units'?start:+n.value||0)-1); update(); };
       $('.pl',el).onclick=()=>{ n.value=n.value===''?start||1:+n.value+1; update(); };
-      n.oninput=$('.'+c.exp,el).onchange=update;
+      n.oninput=$('.'+c.batch,el).onchange=$('.'+c.exp,el).onchange=update;
       if(all.length>1) $('.lotdel',el).onclick=()=>redraw(lotsIn(box).filter((_,at)=>at!==i));
     });
     $('.lotadd',box).onclick=()=>{ redraw([...lotsIn(box),{}]); $$('.'+c.cnt,box).at(-1).focus(); };
     update();
   };
-  const update=()=>{ const sum=$('.lotsum',box); if(sum) sum.textContent=`סה״כ ${lotsTotal(box)??0}`; changed(); };
+  const update=()=>{ const sum=$('.lotsum',box); if(sum) sum.textContent=`סה״כ ${lotsTotal(box)??0}`; changed(); showFromLast(box.closest('.kit')); };
   box._wire();
+}
+/** @param {HTMLElement} box - As in lotsIn(), inside a kit card. @returns {string} Where its last count is kept in S.last. */
+function lastKey(box){
+  const {kit,no}=box.closest('.kit').dataset, row=box.closest('.row'), g=KITS[kit].groups[+(row?row.dataset.g:box.closest('.sealbox').dataset.sg)];
+  return lkey(kit,no,g.sub,row?g.rows[+row.dataset.r].drug:'#seal');
+}
+/** @param {object[]} lots @returns {string} Their batch numbers and expiries, to compare. */
+const lotsText=lots=>JSON.stringify(lots.map(l=>[l.batch||'',l.exp||'']));
+/**
+ * Says that batches were filled in from the last count, so that nobody takes them for new ones or sends them unchecked.
+ * Once shown, the line keeps its place while the card is filled in, also after the batches were changed and its text is gone:
+ * if the buttons below moved when a field loses focus, the tap that took the focus would miss them.
+ * @param {HTMLElement} card - A kit card. Each `.lots` in it has `_from`: the batches it was filled in from, as lotsText().
+ * Side effects: shows the line above the first batches on the screen that are still as filled in.
+ */
+function showFromLast(card){
+  const boxes=$$('.lots',card).filter(box=>!box.closest('.hidden')), line=box=>$('.fromlast',box), now=box=>lotsText(lotsIn(box));
+  const filled=box=>now(box)!==lotsText([{}])&&now(box)===box._from;
+  const box=boxes.find(b=>!line(b).classList.contains('hidden'))||boxes.find(filled); if(!box) return;
+  line(box).classList.remove('hidden'); line(box).style.visibility=filled(box)?'':'hidden';
+  if(filled(box)) line(box).textContent=FROM_LAST[lotsIn(box).some(l=>l.batch)?'both':'exp'];
 }
 /**
  * Reads and checks the batches of a drug or a sealed set.
@@ -768,7 +792,7 @@ function wireKit(k,no,opts={}){
       else { if(sb.dataset.seal==='no'){ msgs.push('חותם לא שלם'); open=true; } }
       const ex=g.units>1?firstExp($('.lots',sb)):$('.sexp',sb).value, m=monthsTo(ex); if(ex&&m<0) msgs.push('פג תוקף'); else if(ex&&m<=3) msgs.push('תוקף קרוב');
       $('.sflag',sb).classList.toggle('show',msgs.length>0); $('.sflag .msg',sb).textContent=msgs.join(' · ');
-      $('.opened',sb).classList.toggle('hidden',!open);
+      $('.opened',sb).classList.toggle('hidden',!open); showFromLast(card);
     };
     if(g.units>1){ wireLots($('.lots',sb),supd,g.units); wireLoose(sb); }
     else { $('.sy',sb).onclick=()=>{sb.dataset.seal='yes';$('.sy',sb).classList.add('on');$('.sn',sb).classList.remove('on');supd();};
@@ -779,6 +803,7 @@ function wireKit(k,no,opts={}){
   const id=`${k}-${no}`, D=S.draft[id], f=D&&(D.cv||'')===(S.cfgV||'')&&Date.now()-D.ts<12*3600e3?draftFields(card,D):null;
   if(f){
     const place=$('.loc',card).value; f.forEach((x,i)=>x.value=D.v[i]); if(opts.pick||(ownKits()&&D.ts<S.siteAt)) $('.loc',card).value=place;
+    $$('.lots',card).forEach((b,i)=>{ b._from=D.b?.[i]??lotsText(lastLots(D.f?.[lastKey(b)])); $('.fromlast',b).classList.add('hidden'); });
     $$('.sealbox',card).forEach((sb,i)=>{ const b=D.s[i]&&($(`.bst[data-s="${D.s[i]}"]`,sb)||$(D.s[i]==='yes'?'.sy':'.sn',sb)); if(b) b.click(); else sb._u(); });
     $$('.lots',card).forEach(b=>b._wire());
     fillCard(k,no,D.f||{}); // the sheet may have answered while this card was not on the screen
@@ -813,9 +838,10 @@ function keepDraft(e){ if(busy) return; const c=e.target.closest?.('.kit'); if(!
  * An open count as it is kept on the phone, see draftFields().
  * @param {HTMLElement} c - The kit card.
  * @param {number} ts - When a person last changed it.
- * @returns {object} `f` is what its batches and expiries were filled in from, to tell them later from what was typed.
+ * @returns {object} `f` is what is remembered of this kit, to tell later what was typed from what was filled in. `b` is what each
+ *   line's batches were filled in from: a send that was refused may already have changed what is remembered.
  */
-const draftOf=(c,ts)=>({v:fields(c).map(x=>x.value),s:$$('.sealbox',c).map(b=>b.dataset.seal||''),l:$$('.lots',c).map(b=>lotsIn(b).length),ts,cv:S.cfgV,f:Object.fromEntries(Object.entries(S.last).filter(([at])=>at.startsWith(lkey(c.dataset.kit,c.dataset.no,''))))});
+const draftOf=(c,ts)=>({v:fields(c).map(x=>x.value),s:$$('.sealbox',c).map(b=>b.dataset.seal||''),l:$$('.lots',c).map(b=>lotsIn(b).length),b:$$('.lots',c).map(b=>b._from),ts,cv:S.cfgV,f:Object.fromEntries(Object.entries(S.last).filter(([at])=>at.startsWith(lkey(c.dataset.kit,c.dataset.no,''))))});
 ['input','change','click'].forEach(t=>main.addEventListener(t,e=>{ if(t!=='click'||(e.isTrusted&&e.target.closest('button'))) keepDraft(e); })); // restoring a count clicks its seal button, and that is not a change
 
 /**
@@ -1077,8 +1103,8 @@ function patchStored(change){ try{ const o=JSON.parse(localStorage.getItem(KEY))
  * @returns {boolean}
  */
 function mayFill(now,old,next,begun){
-  const text=lots=>JSON.stringify(lots.map(l=>[l.batch||'',l.exp||''])), empty=text([{}]);
-  return text(now)!==text(next)&&(begun?text(now)===empty&&next.length===1:text(now)===text(old));
+  const empty=lotsText([{}]);
+  return lotsText(now)!==lotsText(next)&&(begun?lotsText(now)===empty&&next.length===1:lotsText(now)===lotsText(old));
 }
 /**
  * Fills the card of a kit that is on the screen with the batches and expiries that just arrived.
@@ -1089,13 +1115,13 @@ function mayFill(now,old,next,begun){
  */
 function fillCard(k,no,was){
   const card=$(`.kit[data-kit="${k}"][data-no="${no}"]`), id=`${k}-${no}`; if(!card) return;
-  let changed=false; const groups=KITS[k].groups, key=(gi,ri)=>lkey(k,no,groups[gi].sub,ri===undefined?'#seal':groups[gi].rows[ri].drug);
+  let changed=false; const groups=KITS[k].groups, key=gi=>lkey(k,no,groups[gi].sub,'#seal');
   $$('.lots',card).forEach(box=>{
-    const row=box.closest('.row'), at=row?key(row.dataset.g,row.dataset.r):key(box.closest('.sealbox').dataset.sg);
+    const at=lastKey(box);
     if(box.closest('.opened')&&box.closest('.sealbox').dataset.seal) return; // empty fields here take the seal on the screen, which may be of a new box
     const c=LOT[box.dataset.kind], now=lotsIn(box), next=lastLots(S.last[at]);
     if(!mayFill(now,lastLots(was[at]),next,now.some(l=>l.count!==''))) return;
-    changed=true;
+    changed=true; box._from=lotsText(next);
     if(now.length!==next.length) return drawLots(box,next);
     now.forEach((l,i)=>{ $('.'+c.batch,l.el).value=next[i].batch||''; $('.'+c.exp,l.el).value=next[i].exp||''; }); box._wire(); // in place, so the keyboard stays open
   });

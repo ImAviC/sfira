@@ -104,6 +104,83 @@ test('a remembered expiry that passed is marked before counting, and needs a rea
   await expect(phone.error()).toContainText('לבחור או לכתוב סיבה');
 });
 
+/** @param {object} phone @returns {object} Locator of the visible line that says the batches come from the last count. */
+const fromLast = phone => phone.page.locator('.fromlast:visible');
+
+test('batches that were filled in from the last count say so until someone changes them', async ({ phone, receiver }) => {
+  receiver.last = [held([lot(5, 'T-1', FAR), lot(4, 'T-2', NEAR)])];
+  await phone.start();
+  const row = phone.row('פריט א');
+  await expect(fromLast(phone)).toHaveText('האצווה והתוקף מולאו מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.');
+  await row.locator('.cnt').nth(0).fill('5');
+  await expect(fromLast(phone)).toHaveCount(1);
+  await row.locator('.batch').nth(0).fill('T-3');
+  await row.locator('.batch').nth(0).blur();
+  await expect(fromLast(phone)).toHaveCount(0);
+});
+
+test('a kit that was never counted says nothing about a last count, with or without reception', async ({ phone }) => {
+  await phone.start();
+  await expect(fromLast(phone)).toHaveCount(0);
+  await phone.readyForOffline();
+  await phone.airplane(true);
+  await phone.reopen();
+  await expect(phone.row('פריט א')).toBeVisible();
+  await expect(fromLast(phone)).toHaveCount(0);
+});
+
+test('with no batch number only the expiry is said to come from the last count, also in a count that was reopened', async ({ phone, receiver }) => {
+  receiver.last = [held([lot(9, '', FAR)])];
+  await phone.start();
+  await expect(fromLast(phone)).toHaveText('התוקף מולא מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.');
+  await phone.row('פריט א').locator('.cnt').fill('8');
+  await phone.readyForOffline();
+  await phone.airplane(true);
+  await phone.reopen();
+  await expect(phone.page.locator('.draft')).toBeVisible();
+  await expect(fromLast(phone)).toHaveCount(1);
+});
+
+test('a kit with several drugs says it once, above the first that is still as it was filled in', async ({ phone, receiver }) => {
+  receiver.last = [held([lot(11, 'T-1', FAR)]), held([lot(13, 'T-2', NEAR)], 'פריט ב')];
+  await phone.start({ role: 'mtb', kits: { mv: '1' } });
+  await expect(fromLast(phone)).toHaveCount(1);
+  await expect(phone.row('פריט א').first().locator('.fromlast')).toBeVisible();
+  await phone.row('פריט א').first().getByRole('button', { name: '+ אצווה נוספת' }).click();
+  await expect(fromLast(phone)).toHaveCount(1);
+  await expect(phone.row('פריט ב').first().locator('.fromlast')).toBeVisible();
+});
+
+test('changing a batch does not move the button that is tapped next', async ({ phone, receiver }) => {
+  receiver.last = [held([lot(9, 'T-7', FAR)])];
+  await phone.start();
+  const row = phone.row('פריט א');
+  await expect(fromLast(phone)).toHaveCount(1);
+  await row.locator('.batch').fill('T-3');
+  const { x, y, width, height } = await row.locator('.lotadd').boundingBox();
+  await phone.page.mouse.click(x + width / 2, y + height / 2, { delay: 60 });
+  await expect(row.locator('[data-lot]')).toHaveCount(2);
+});
+
+test('packs typed before a send that was refused are not said to come from the last count', async ({ phone, receiver }) => {
+  const box = receiver.config.kits.box, second = { ...box.groups[0], sub: 'מארזים ב', label: 'מארזי דמה ב' };
+  receiver.config = { ...receiver.config, kits: { ...receiver.config.kits, box: { ...box, groups: [...box.groups, second] } } };
+  await phone.start({ role: 'q', kits: {} });
+  await phone.page.click('.tbtn[data-k="box"]');
+  const packs = () => phone.page.locator('.lots[data-kind="pack"]');
+  await packs().nth(0).locator('.units').fill('3');
+  await packs().nth(0).locator('.sealno').fill('S-1');
+  await packs().nth(0).locator('.sexp').fill(FAR);
+  await phone.send();
+  await expect(phone.error()).toBeVisible();
+  await packs().nth(1).locator('.units').fill('3');
+  await expect(fromLast(phone)).toHaveCount(0);
+  await phone.reopen();
+  await phone.page.click('.tbtn[data-k="box"]');
+  await expect(packs().nth(0).locator('.sealno')).toHaveValue('S-1');
+  await expect(fromLast(phone)).toHaveCount(0);
+});
+
 test('the seal and the drugs of a bag come from the sheet', async ({ phone, receiver }) => {
   receiver.last = [held([lot(11, 'T-1', FAR)]), held([lot(13, 'T-2', NEAR)], 'פריט ב'), held([lot(1, 'S-1', NEAR)], 'תת ערכה שלמה', 'תת ערכה'), held([lot(17, 'S-1', NEAR)], 'פריט ב', 'תת ערכה')];
   await phone.start({ role: 'mtb', kits: { mv: '1' } });
