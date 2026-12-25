@@ -41,7 +41,7 @@ test('no names, places or numbers from the private kit data are in the public re
   daily.parts.flatMap(p => p.items).forEach(g => { secret.add(g.item); (g.asks || []).forEach(a => secret.add(a.q).add(a.bad)); });
   const weekly = list('WEEKLY'), asked = a => secret.add(a.q).add(a.bad);
   for (const box of Object.values(weekly.boxes)) { secret.add(box.label); box.items.forEach(g => secret.add(g.item)); }
-  for (const kit of weekly.kits) {
+  for (const kit of [...weekly.kits, weekly.company.count, weekly.company.look]) {
     secret.add(kit.label);
     kit.parts.forEach(p => { (p.items || []).forEach(g => { secret.add(g.item); (g.asks || []).forEach(asked); }); (p.asks || []).forEach(asked); });
   }

@@ -2,6 +2,11 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 23
+
+- The equipment lead checks the company's own equipment in הפלוגה: a full count about once a month, with a reminder when it is due, and each week one short screen that asks whether the boxes are there.
+- What is missing, expired or about to expire there is shown on the same screen. An unfinished count waits on the phone for 3 days.
+
 ## Version 21
 
 - The app no longer says "חתום" about closed kits and boxes. It says "סגור בפלומבה או בשקית" everywhere.

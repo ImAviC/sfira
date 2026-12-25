@@ -28,6 +28,11 @@ const config = {
       { key: 'extra', label: 'תוספת דמה', short: 'תוס', n: 1, optional: true, parts: [{ kind: 'stock', title: 'תוספת', items: [{ item: 'מלאי ג', n: null, optional: true }] }] },
     ],
     boxes: { small: { label: 'אריזה א', items: [{ item: 'מלאי ב', n: 3 }, { item: 'כלי ג', n: 1, gear: true }] }, empty: { label: 'אריזה ב', items: [] } },
+    // Equipment of the whole company, sent since version 23.
+    company: { label: 'ציוד דמה פלוגתי', count: { key: 'store', label: 'ציוד דמה פלוגתי', days: 31, parts: [
+      { kind: 'gear', title: 'תיבות', items: [{ item: 'תיבה א', n: 1 }, { item: 'תיבה ב', n: 1 }] },
+      { kind: 'stock', title: 'תיבה א, מגש', items: [{ item: 'מלאי ד', n: 5, exp: true }, { item: 'מלאי ה', n: 1000 }] }] },
+    look: { key: 'storeLook', label: 'ציוד דמה פלוגתי, תיבות', parts: [{ kind: 'gear', title: 'התיבות כאן?', items: [{ item: 'תיבה א', n: 1 }, { item: 'תיבה ב', n: 1 }] }] } },
   },
   locs: ['אתר א', 'אתר ב', 'מחסן פלוגתי'],
   kits: {
