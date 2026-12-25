@@ -1,0 +1,83 @@
+# sfira
+
+Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a medical unit's kits, and for the daily and weekly checks of its ambulances. Reports go to a Google Sheet through an Apps Script web app. `docs/SPEC.md` is the source of truth for behaviour: read it before changing anything.
+
+## This repository is public
+
+- Kit data stays in the private `sfira-backend` repo. Never copy it here, including into tests, docs, commit messages or pull requests.
+- Never add real names, personal numbers, unit numbers, places, access codes, catalogue numbers, batch numbers or real counts.
+- Tests use the invented kits in `tests/support/kits.js`.
+- `main` is live on GitHub Pages. Never push to it. Branch from `main` and open one draft pull request.
+
+## Ask the owner first
+
+- Any change to the behaviour of the receiver script (`Code.js`, called `Code.gs` in the Apps Script editor) or to the sheet's layout.
+- Anything soldiers see: text, screens, required fields, the order of steps.
+- If a file, a decision or access is missing, say exactly what and stop. Do not guess or mock it.
+
+## Layout
+
+- `index.html`: the whole app, markup, styles and code. No build step and no dependencies.
+- `config.js`: the address of the receiver. `sw.js`: opens the app with no reception.
+- `tests/`: Playwright tests. `tests/support/` has the invented kits, the stand-in receiver and the `phone` helper.
+- `.claude/agents/reviewer.md`: checks a diff against the spec.
+
+## Rules that are easy to break
+
+- Save on the phone first, then send. Mark a report as sent only when its id comes back in `received`.
+- Never show "נשמר" before a copy is confirmed, or "הגיע לגיליון" before the receiver confirms.
+- Never write stored reports without combining them first (`mergeRecords`). The app may be open twice, and each copy rewrites the whole store. Find reports by id, not by position, because combining can reorder them.
+- Keep the storage key `sfira.v3` and the shape of its data, or migrate them. Phones may hold unsent reports.
+- Raise `VER` in `index.html` and `CACHE` in `sw.js` together whenever an app file changes.
+- Escape anything from the user or the receiver with `esc()` before putting it in HTML.
+- Every request goes through `post()`, which ends it after a time limit. A request that hangs would block the next ones. The receiver may have handled it anyway, so a resend must be harmless.
+- Sending stays `text/plain`. Another content type triggers a preflight that Apps Script cannot answer.
+- Admin powers are enforced by the receiver, never only hidden in the app. The admin code is never stored on the phone or written in either repository.
+- The equipment lead's choices are checked by the receiver too. Closed counting only stops a new count: it never blocks a count under way, a saved report or a phone with no reception.
+- The receiver decides which count is newest, by the time it was made. Never let arrival order decide.
+- The same-day notices never block or delay a count or a report, and a failed request for them stays silent.
+- Every typed quantity goes through `isCount()` before it is saved.
+- A drug may have several batches (`lots`). `count` is always their total, and `exp` the earliest. Read quantities through `readLots()` or `lotsTotal()`, never from a single `.cnt` field.
+- Batches and expiries are filled in from the last count (`S.last`), and the sheet's are newer unless a report waits on the phone. Never fill in a quantity, and never replace what a person typed.
+- A closed box (`closed` in the lists) is never counted by its contents. The text of what to do after giving it away comes from the lists, never from this repository.
+- A new activation never touches stored reports. What it clears on a phone goes through `chooseAgain()`, after the new lists and never during a count.
+- Only a senior medic is ever written as responsible for an אר״ן bag. A count by the lead or the admin keeps the name, so every report takes its role from `roleFor()`.
+- `S.mine` is whose drugs are on this medic, and `S.bag` whose bag and permanent equipment. Reach them through `owned(part)`, and never let one part move the other. A report with no `part` is about the drugs.
+- The names of the equipment (`gear`, `daily` and `weekly`) are private kit data, like the drugs: they come from the receiver and never appear here.
+- A check (`part: 'daily'` or `part: 'weekly'`) is not a drug count: read drug reports through `ofDrugs()`. It never blocks or is blocked by counting, and an optional item is never a shortage.
+- A screen can stay open overnight, so every change to a check asks `checkEnded()` or `weekEnded()` first.
+- Permanent equipment never gets a button that marks it all as there. Whoever loses it pays for it.
+- An item's standard (`n`) can be null, when it is optional. People change standards in the app, so never write one in the code.
+- Handover photos live only in IndexedDB and are stored before their report. A signature must belong to the numbers shown with it, so any way back to the numbers clears it.
+- Never switch to new kit lists during an open count: see "List updates" in the spec.
+- If the request or reply changes, update the stand-in in `tests/support/servers.js` and section 7 of the spec.
+
+## Tests
+
+    npm install
+    npm test                # everything
+    npm run test:offline    # saving, reopening and resending with no reception
+
+If the browser is missing, run `npx playwright install chromium` first. Check out `sfira-backend` beside this folder to also run the test that looks for private kit data in these files. Without it, that test is skipped.
+
+## Code
+
+- Comments explain why, not what. Every function gets a short JSDoc comment: what it does, inputs, outputs and side effects (phone storage, network, sheet writes). `index.html` predates this rule, so add the comments to functions you change.
+- Code names are in English. Text soldiers see stays in Hebrew, kept together so it is easy to review.
+- Small, single-purpose functions. No dead code or commented-out blocks.
+- Every bug fix comes with a test that failed before the fix.
+
+## Commits and pull requests
+
+- Commit title: imperative, under 72 characters, with a prefix: `feat:`, `fix:`, `test:`, `docs:`, `refactor:` or `chore:`. Example: `fix: keep offline reports after the app is closed`.
+- Commit body, after a blank line: why the change was needed, what changed (bullets), and how it was tested. Name the new app version when `VER` and `CACHE` change.
+- One logical change per commit. Do not mix refactoring with behaviour changes.
+- Pull request description: Before, After, How it was tested (commands and output), manual iPhone and Android steps, and risks.
+- Update `CHANGELOG.md` for every change soldiers will notice, newest first, with the version number.
+
+## Before calling work done
+
+1. Run `npm test` and paste the summary lines.
+2. For any change to saving or sending, list the manual phone steps from section 11 of the spec.
+3. Have the `reviewer` agent check the diff, and fix what it reports that affects correctness.
+4. When behaviour changes, update `docs/SPEC.md` and this file in the same pull request.

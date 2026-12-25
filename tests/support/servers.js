@@ -1,0 +1,217 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { config, CODE, ADMIN_CODE, LEAD_CODE } = require('./kits');
+
+const ROOT = path.join(__dirname, '..', '..');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+
+/**
+ * Starts a local server whose reception can be cut.
+ * @param {Function} handler - Node request handler, used while the server is reachable.
+ * @returns {Promise<{url: string, close: Function, unreachable: boolean, stalled: boolean}>} Set `unreachable`
+ *   to drop every connection (no reception), or `stalled` to never answer (very weak reception).
+ * Side effects: opens a port on 127.0.0.1 until close() is called.
+ */
+function listen(handler) {
+  return new Promise(resolve => {
+    const server = http.createServer((req, res) => {
+      if (self.unreachable) return req.socket.destroy();
+      if (!self.stalled) handler(req, res);
+    });
+    const self = { unreachable: false, stalled: false };
+    server.listen(0, '127.0.0.1', () => resolve(Object.assign(self, {
+      url: `http://127.0.0.1:${server.address().port}/`,
+      close: () => new Promise(done => { server.close(() => done()); server.closeAllConnections(); }),
+    })));
+  });
+}
+
+/**
+ * Serves the real app files, with config.js pointing at the stand-in receiver so no test reaches the sheet.
+ * @param {string} syncUrl - Address of the stand-in receiver.
+ * @returns {Promise<object>} The server, as described in listen(). Set `cutShort` to start every file and never finish it.
+ * Side effects: reads the app files from disk and opens a local port.
+ */
+async function startApp(syncUrl) {
+  const app = await listen((req, res) => {
+    const name = new URL(req.url, 'http://x').pathname.slice(1) || 'index.html';
+    if (name === 'config.js') {
+      res.writeHead(200, { 'Content-Type': TYPES['.js'] });
+      return res.end(`window.SYNC_URL = ${JSON.stringify(syncUrl)};`);
+    }
+    const file = path.join(ROOT, path.basename(name));
+    if (!TYPES[path.extname(file)] || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] });
+    if (app.cutShort) return res.write(fs.readFileSync(file).subarray(0, 200));
+    fs.createReadStream(file).pipe(res);
+  });
+  return Object.assign(app, { cutShort: false });
+}
+
+/**
+ * Logs each report once, as the real receiver does, so a resend is harmless.
+ * @param {object[]} log - Reports kept so far. New ones are added to it.
+ * @param {object[]} records - Reports in this request.
+ * @returns {string[]} The ids of all of them, including repeats.
+ */
+function keepOnce(log, records) {
+  for (const rec of records) if (!log.some(x => x.id === rec.id)) log.push(rec);
+  return records.map(rec => rec.id);
+}
+
+/** @param {object} r - The stand-in receiver. @param {object[]} records @returns {object[]} The items of `r.missing` in each report, as Code.js returns them. */
+const missingIn = (r, records) => records.map(x => ({ id: x.id, drugs: x.rows.map(l => l.drug).filter(d => r.missing.includes(d)) })).filter(m => m.drugs.length);
+
+/** @param {object} config @returns {object} The lists with a version that changes whenever they do. */
+const lists = config => ({ ok: true, config, version: JSON.stringify(config) });
+
+/**
+ * Answers one admin action as Code.js does, without its checks, which are tested in sfira-backend.
+ * @param {object} r - The stand-in receiver.
+ * @param {object} body - The request.
+ * @returns {object} The reply.
+ * Side effects: adds the request to `r.admin`, and changes `r.rows` or `r.config`.
+ */
+function adminReply(r, body) {
+  if (body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד מנהל שגוי' };
+  r.admin.push(body);
+  if (body.action === 'adminLogin') return lists(r.config);
+  if (body.action === 'adminConfig') { r.config = body.config; return { ...lists(r.config), summary: r.summaryFails }; }
+  if (body.action === 'adminCorrect') Object.assign(r.rows.find(x => x.drug === body.drug), { count: String(body.count), status: 'תקין' });
+  return { ok: true, rows: r.rows };
+}
+
+/**
+ * Starts a new activation as Code.js does, as far as phones can tell. Repeating an id changes nothing.
+ * @param {object} r - The stand-in receiver.
+ * @param {object} body - The request.
+ * @returns {object} The reply.
+ * Side effects: changes `r.company` and `r.config`.
+ */
+function activate(r, body) {
+  if (r.company.activation.id !== body.id) {
+    if (r.company.activation.id !== body.prev) return { ok: false, error: 'כבר התחילה הפעלה חדשה מטלפון אחר. צריך לחזור למסך הפלוגה.' };
+    const at = Date.now(), set = kits => Object.fromEntries(Object.entries(kits || {}).map(([k, K]) => [k, { ...K, n: body.counts[k] ?? K.n }]));
+    Object.assign(r.company, { closed: at, activation: { id: body.id, at } });
+    r.config = { ...r.config, kits: set(r.config.kits), others: set(r.config.others), locs: body.locs };
+  }
+  return { ...lists(r.config), summary: r.summaryFails, company: r.company };
+}
+
+/**
+ * Changes standards as Code.js does, without its checks, which are tested in sfira-backend.
+ * @param {object} config - The lists. @param {object[]} changes - See section 7 of the spec.
+ * Side effects: changes `config`.
+ */
+function setStandards({ daily, weekly }, changes) {
+  const lists = { '': daily.parts.flatMap(p => p.items) };
+  for (const k of weekly.kits) lists[k.label] = k.parts.flatMap(p => p.items || []);
+  for (const b of Object.values(weekly.boxes)) lists[b.label] = b.items;
+  for (const c of changes) Object.assign(lists[c.kit].find(g => g.item === c.item), { n: c.n, optional: c.optional || undefined });
+}
+
+/**
+ * Answers one action of the equipment lead as Code.js does, without its checks, which are tested in sfira-backend.
+ * @param {object} r - The stand-in receiver.
+ * @param {object} body - The request.
+ * @returns {object} The reply.
+ * Side effects: adds the request to `r.lead` and changes `r.company`.
+ */
+function leadReply(r, body) {
+  if (body.leadCode !== LEAD_CODE && body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד אחראי/ת צר״פ שגוי', wrongLead: true };
+  r.lead.push(body);
+  if (body.action === 'leadActivate') return activate(r, body);
+  if (body.action === 'leadStandards') { setStandards(r.config, body.changes); return lists(r.config); }
+  if (typeof body.open === 'boolean') r.company[body.open ? 'opened' : 'closed'] = Date.now();
+  for (const field of ['auto', 'handover']) if (field in body) r.company[field] = body[field];
+  if (body.daily) r.company.daily = { ...r.company.daily, ...body.daily };
+  return { ok: true, company: r.company };
+}
+
+/**
+ * Answers the requests around a handover as Code.js does.
+ * @param {object} r - The stand-in receiver.
+ * @param {object} body - The request.
+ * @returns {object} The reply.
+ * Side effects: keeps a photo in `r.photos`, once, and only after its handover arrived.
+ */
+function handoverReply(r, body) {
+  if (body.action === 'bags') return { ok: true, moved: body.kits.flatMap(k => r.moved.filter(m => k.kit === m.kit && k.no === m.no && (!m.part || m.part === (k.part || 'drugs')) && m.ts > k.since).map(m => ({ kit: m.kit, no: m.no, to: m.to, ...(k.part && { part: k.part }) }))) };
+  if (body.action === 'lastCounts') return { ok: true, kits: body.kits.map(k => ({ ...k, rows: r.last })) };
+  if (!r.log.some(x => x.ho?.id === body.ho)) return { ok: false, unknown: true, received: [] };
+  if (!r.photos.some(p => p.id === body.id)) r.photos.push(body);
+  return { ok: true, received: [body.id] };
+}
+
+/**
+ * Answers who else counted, as Code.js does: today's reports of the kits asked about, and `r.counting`.
+ * @param {object} r - The stand-in receiver.
+ * @param {object} body - The request.
+ * @returns {object} The reply.
+ * Side effects: adds the request to `r.asks`.
+ */
+function todayReply(r, body) {
+  r.asks.push(body);
+  if (r.old) return { ok: true, received: [] };
+  const asked = x => body.kits.some(k => k.kit === x.kit && String(k.no) === String(x.no));
+  const counted = r.log.filter(x => !['bag', 'daily', 'weekly'].includes(x.part) && asked(x) && new Date(x.ts).toDateString() === new Date().toDateString());
+  return { ok: true, counted: counted.map(({ id, kit, no, by, ts, ho }) => ({ id, kit, no, by, at: ts, ...(ho && { hand: true }) })), counting: r.counting.filter(asked) };
+}
+
+/** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @returns {object[]} The newest check of each team, or of each kit of a team, as Code.js returns them. */
+function checksReply(r, part) {
+  const newest = new Map(), checks = r.log.filter(x => x.part === part).sort((a, b) => (a.ts < b.ts ? -1 : 1));
+  for (const x of checks) newest.set([x[part].team, x[part].kit, x[part].copy].join('|'), { ...x[part], id: x.id, by: x.by, at: x.ts });
+  return [...newest.values()].sort((a, b) => a.team - b.team);
+}
+
+/**
+ * Stand-in for doPost in sfira-backend (contract: docs/SPEC.md, "Sending"). It checks the code,
+ * returns the kits, logs each report id once and answers with the ids it received.
+ * mode: 'ok' | 'down' (drops the connection) | 'loseReply' (logs, then drops the connection)
+ *     | 'reject' (answers ok:false) | 'partial' (takes only the first report) | 'hold' (waits for release())
+ * `last` is what the sheet holds for any kit asked about, with `lots` as from version 16, `moved` the bags received by others (both the drugs and the equipment, unless `part` names one), and `photos` those that arrived.
+ * Set `beforeHandovers` to answer like a script that does not know handovers.
+ * `counting` is who the receiver says is counting now, `asks` keeps the requests about others, and `old` answers them
+ * as a script from before version 9 does.
+ * `company` is what the lead decided: counting is open and the full handover is on, unless a test changes it. Null answers
+ * like a script from before version 13. `lead` keeps the lead's requests, and `companyAsks` counts the questions about it.
+ * `now` is left out unless a test sets it, because most tests with a clock of their own change only the phone's.
+ * `code` is the access code it accepts, `missing` the items that have no line in סמים, and `hangs` picks reports whose request gets no answer.
+ * `rows` is what the sheet holds for a kit, and `admin` keeps the admin requests that had the right admin code.
+ * @returns {Promise<object>} The server plus `mode`, `config`, `log` (reports kept), `posts` (ids in each request)
+ *   and `release`.
+ * Side effects: opens a local port. Reports are kept in memory only, and no sheet is written.
+ */
+async function startReceiver() {
+  const r = await listen((req, res) => {
+    let raw = '';
+    req.on('data', d => { raw += d; });
+    req.on('end', async () => {
+      const reply = o => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(o)); };
+      const body = JSON.parse(raw);
+      if (r.mode === 'down') return req.socket.destroy();
+      if (body.code !== r.code) return reply({ ok: false, error: 'קוד כניסה שגוי', received: [] });
+      if (body.action === 'config') return reply(lists(r.config));
+      if (body.action === 'company') { r.companyAsks++; return reply({ ok: true, ...(r.company && { company: r.company }), ...(r.now && { now: r.now() }) }); }
+      if (body.action?.startsWith('lead')) return reply(r.company ? leadReply(r, body) : { ok: true, received: [] });
+      if (body.action === 'today') return reply(todayReply(r, body));
+      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action) });
+      if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
+      if (body.action) return reply(handoverReply(r, body));
+      r.posts.push(body.records.map(x => x.id));
+      if (body.records.some(x => r.hangs(x))) return;
+      if (r.mode === 'reject') return reply({ ok: false, error: 'שגיאת בדיקה', received: [] });
+      if (r.mode === 'hold') await new Promise(go => { r.release = go; });
+      const received = keepOnce(r.log, r.mode === 'partial' ? body.records.slice(0, 1) : body.records);
+      if (r.mode === 'loseReply') return req.socket.destroy();
+      reply({ ok: true, received, ...(!r.beforeHandovers && { hands: received }), missing: missingIn(r, body.records) });
+    });
+  });
+  return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], photos: [], asks: [], counting: [], old: false, lead: [], companyAsks: 0,
+    company: { opened: Date.now(), closed: 0, auto: [], handover: true, activation: { id: '', at: 0 } },
+    rows: [{ sub: '', drug: 'פריט א', tak: 9, count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א', status: 'חסר' }], release: () => {} });
+}
+
+module.exports = { startApp, startReceiver };

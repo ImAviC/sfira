@@ -1,0 +1,100 @@
+const base = require('@playwright/test');
+const { startApp, startReceiver } = require('./servers');
+const { CODE, LEAD_CODE } = require('./kits');
+const { expect } = base;
+
+const STORE = 'sfira.v3';
+
+/** Drives the app the way a soldier does. `phone.page` changes when the app is closed and reopened. */
+class Phone {
+  /** @param {object} context - Browser context, i.e. the phone's storage. @param {object} app - App server. @param {object} receiver - Stand-in receiver. */
+  constructor(context, app, receiver) { Object.assign(this, { context, app, receiver }); }
+
+  /** Opens the app in a new page and stores it in `page`. Side effects: loads the app, which may send waiting reports. */
+  async open() { this.page = await this.context.newPage(); await this.page.goto(this.app.url); }
+  /**
+   * Closes the app. Phone storage is kept.
+   * Chromium lifts the offline state for a moment while a page closes, and the closing app would get its
+   * report out. Leaving the app first ends it while still offline.
+   */
+  async close() { await this.page.goto('about:blank'); await this.page.close(); }
+  /** Closes the app and opens it again. Side effects: as open(). */
+  async reopen() { await this.close(); await this.open(); }
+
+  /** Waits until the stored copy of the app exists, because only then can it open in airplane mode. */
+  async readyForOffline() {
+    await this.page.waitForFunction(async () => navigator.serviceWorker.controller && !!(await caches.match('./index.html')) && !!(await caches.match('./config.js')));
+  }
+  /**
+   * Turns airplane mode on or off, both in the page's own online state and at the servers.
+   * @param {boolean} on - True for no reception.
+   * Side effects: turning it off makes the open app send what is waiting.
+   */
+  async airplane(on) {
+    if (on) await this.context.setOffline(true);
+    this.app.unreachable = this.receiver.unreachable = on;
+    if (!on) await this.context.setOffline(false);
+  }
+
+  /** Types an access code and submits it. @param {string} [code] Side effects: one network request. */
+  async enterCode(code = CODE) { await this.page.fill('#cd', code); await this.page.click('#jn'); }
+  /** Enters with the right code and waits for settings. Side effects: stores the code and the kits on the phone. */
+  async join() { await this.enterCode(); await expect(this.page.locator('#sv')).toBeVisible(); }
+  /**
+   * Fills in settings, with the lead's code when they ask for it, and saves them on the phone.
+   * @param {{role?: string, kits?: object, site?: string, name?: string}} [options] - `kits` maps a select id to a kit number. A null role keeps the chosen one.
+   */
+  async setup({ role = 'medic', kits = { mm: '2' }, site = 'אתר א', name = 'בודק' } = {}) {
+    await this.page.fill('#nm', name);
+    if (role) await this.page.click(`#rl button[data-r="${role}"]`);
+    if (await this.page.locator('#lc').isVisible()) await this.page.fill('#lc', LEAD_CODE);
+    await this.page.click(`#st button[data-s="${site}"]`);
+    for (const [id, no] of Object.entries(kits)) await this.page.selectOption(`#${id}`, no);
+    await this.page.click('#sv');
+  }
+  /** Opens the app, enters and saves settings. @param {object} [options] - As for setup(). */
+  async start(options) { await this.open(); await this.join(); await this.setup(options); }
+
+  /** Finds the visible line of an item. @param {string} drug @returns {object} Locator. */
+  row(drug) { return this.page.locator('.row:visible').filter({ hasText: drug }); }
+  /** Fills the first open group at standard with one expiry. @param {string} [exp] - `YYYY-MM`. Side effects: stores an unfinished count. */
+  async countAll(exp = month(24)) {
+    await this.page.locator('.all').first().click();
+    for (const field of await this.page.locator('.row:visible .exp').all()) await field.fill(exp);
+  }
+  /** Presses the send button. Side effects: saves the report on the phone, then tries to send it. */
+  async send() { await this.page.click('#go'); }
+  /** Opens a tab. @param {'count'|'outbox'|'setup'} name */
+  async tab(name) { await this.page.click(`#tabs button[data-v="${name}"]`); }
+  /** @returns {object} Locator of the "saved" heading. */
+  saved() { return this.page.getByRole('heading', { name: 'נשמר ✓' }); }
+  /** @returns {object} Locator of the message beside the button. */
+  error() { return this.page.locator('.errbox'); }
+
+  /** @returns {Promise<object>} Everything in the phone's first stored copy. */
+  stored() { return this.page.evaluate(k => JSON.parse(localStorage.getItem(k)), STORE); }
+  /** @returns {Promise<object[]>} Stored reports not yet confirmed by the receiver. */
+  async pending() { return (await this.stored()).records.filter(r => !r.sent); }
+}
+
+/**
+ * Opens the app once more on the same phone, as a browser tab beside the installed app.
+ * @param {Phone} phone - The copy already open. It stays open.
+ * @returns {Promise<Phone>} The new copy, sharing the phone's storage and servers.
+ */
+async function secondCopy(phone) { const other = new Phone(phone.context, phone.app, phone.receiver); await other.open(); return other; }
+
+/** @param {number} offset - Months from now, negative for the past. @returns {string} `YYYY-MM`. */
+function month(offset) {
+  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Playwright's test with a receiver, an app server and a phone of its own, so tests never share data. */
+const test = base.test.extend({
+  receiver: async ({}, use) => { const r = await startReceiver(); await use(r); await r.close(); },
+  app: async ({ receiver }, use) => { const a = await startApp(receiver.url); await use(a); await a.close(); },
+  phone: async ({ context, app, receiver }, use) => { await use(new Phone(context, app, receiver)); },
+});
+
+module.exports = { test, expect, month, STORE, secondCopy };

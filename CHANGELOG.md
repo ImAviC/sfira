@@ -1,0 +1,115 @@
+# Changelog
+
+Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
+
+## Version 20
+
+- When the batch and the expiry were filled in from the last count, a line above them says so and asks to check them against the box and enter a quantity.
+
+## Version 19
+
+- The tab "יומית" is now called "בדיקות", with a choice between יומית and שבועית.
+- New weekly check: each kit of an ambulance is checked on its own, so several people can share the work, each from their own phone. The list shows which kits were checked this week, when and by whom.
+- Sealed kits are only marked as closed, open or missing. An open one is then counted item by item.
+- Permanent equipment is marked item by item, and a missing item needs a reason. Everything else is counted against the standard, with "✓ השאר לפי התקן" for what was not typed.
+- One question for each part asks about items that expired or expire within a month, and only those are written down.
+- It works with no reception, and also while counting is closed. An unfinished kit waits on the phone for 4 hours.
+- The equipment lead sees in הפלוגה what each team checked this week, what to order, which permanent equipment was not found, what is not in order and what is about to expire.
+- New screen "כמויות תקן" for the equipment lead and the admin: how many of each item the checks expect, and what is optional. The changes are shown before they are saved for the whole company.
+
+## Version 18
+
+- New tab "יומית": the daily check of an ambulance. Choose BLS or ALS, the team and the vehicle number, then mark each item as there or missing. "✓ הכול נמצא" marks the rest of a part at once.
+- A few items also ask a question, for example whether the pressure is high enough. Equipment that only some ambulances have is optional.
+- Drugs are not counted again. The check only says whether yours were counted today.
+- It works with no reception, and also while counting is closed. An unfinished check waits on the phone for 4 hours.
+- The equipment lead sees in הפלוגה which teams checked today and what has to be completed, and can add equipment the company does not always have.
+
+## Version 17
+
+- Drugs are signed for apart from the bag. "קבלה ממט״ב אחר" asks what was received: drugs, the bag with its permanent equipment, or both, with separate signatures for each.
+- For the bag, every item of permanent equipment is marked as there or missing, with what happened to a missing one. No photo.
+- The count screen starts with "מה עליי". Whoever has a bag without its drugs is not asked to count them.
+- Settings ask which parts of each bag you have.
+- The role "מטפל/ת בכיר/ה (אמבולנס)" is now called "מט״ב (רופא/ה או פרמדיק/ית)". Nobody has to choose again.
+- With the handover in the app off, you tick which parts you received.
+
+## Version 16
+
+- Batch and expiry are typed once. After that they are filled in at every count, also when the last count was made on another phone, after a bag changes hands, or after installing the app again. They stay until someone changes them. The quantity is still entered at every count.
+
+## Version 15
+
+- When the equipment lead or the admin counts an אר״ן bag, the sheet keeps the senior medic as responsible and notes who counted.
+
+## Version 14
+
+- The place "מחסן" is now called "מחסן פלוגתי".
+- For the closed exchange box, the app asks only whether it is there and closed, was given to another team, or was opened or damaged. Its contents are never counted.
+- When a new activation starts, the equipment lead sets which kits the company has and where, in הפלוגה. Everyone then chooses their kit and place again. Counts start from nothing, and the old ones stay in the sheet.
+
+## Version 13
+
+- Counting starts only after the equipment lead opens it for the company, by hand or automatically on chosen days and hours. It stays open until the end of the day.
+- With no reception, a soldier who was told that counting is open can start.
+- The equipment lead's role needs a code, entered once. It opens a new tab, הפלוגה.
+- The equipment lead chooses whether bags are received with photos, a count and signatures. When that is off, whoever receives a bag only presses "קיבלתי תיק", and people sign on paper.
+- Whoever gave a bag sees who took it until the end of the day.
+
+## Version 12
+
+- A report no longer waits behind a send that got stuck on weak reception. The app gives up after a minute and tries again.
+- More than 40 waiting reports go out together, without pressing "שלח עכשיו" again.
+- The app opens within a few seconds also when its download stops halfway.
+- When the access code is changed, a yellow note asks for the new one. Settings and waiting reports stay on the phone.
+- When a drug has no line in the tab סמים, the app names it after the report arrives.
+- The שליחה screen updates by itself when waiting reports go out.
+
+## Version 11
+
+- A drug can have several batches: "+ אצווה נוספת" adds one, each with its own quantity and expiry. The total is compared with the standard. The same button is there for sealed packs.
+- The next count starts with the same batches. "הכל בתקן" repeats the last split when it adds up to the standard. Otherwise each batch is typed.
+
+## Version 10
+
+- A senior medic can receive a bag from another one: "קבלת תיק ממט״ב אחר" on the count screen. It needs photos of the drugs, a count, and both medics' signatures on the receiver's phone.
+- A difference from the last count is shown before signing and needs a reason.
+- After a handover the bag disappears from the phone of the medic who gave it.
+- Settings let a senior medic choose "לא בכוננות" and carry no bag.
+
+## Version 9
+
+- When someone else already counted a kit today, or is counting it now, its card shows their name. The count can go on.
+- Whoever already reported a kit sees a notice when someone else counted it the same day. "הבנתי" closes it.
+- These notices need reception and an open app.
+
+## Version 8
+
+- A name is required in settings.
+- A quantity with a minus or a fraction is refused.
+- When some packs in a set are not sealed, the app asks what is left in them. "לא נשאר כלום" fills in zeros.
+- Kits reported together need a reason when the expiry is past or near.
+- A reason typed before a quantity was corrected is no longer sent.
+- A new main place applies to every kit, also one already reported or half counted.
+
+## Version 7
+
+- Reports are no longer lost when the app is open twice on one phone, for example from the icon and in a browser tab. After updating, close every open copy once.
+- Changes to kits, standards and places reach the phone when the app is opened with reception. An open count is finished first.
+- Settings have a small "כניסת מנהל" link at the bottom. It needs a separate code.
+
+## Version 6
+
+- A count above the standard is reported as "עודף" instead of "תקין", and is listed as an exception after saving.
+
+## Version 5
+
+- A typed reason is enough. A choice from the list is no longer required.
+- The expiry field stays inside its card on iPhone.
+
+## Version 4
+
+- When something is missing, the message stays on the screen and the field is marked.
+- An unfinished count is restored for up to 12 hours.
+- "נשמר ✓" appears only after the phone confirms the report is saved.
+- "הגיע לגיליון ✓" appears only after the sheet confirms it.

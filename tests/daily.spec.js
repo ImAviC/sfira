@@ -1,0 +1,273 @@
+const { test, expect } = require('./support/app');
+
+const LEAD = { role: 'q', kits: {} };
+/** Opens the daily tab. @param {object} phone */
+const openDaily = phone => phone.tab('daily');
+/** Chooses the ambulance and starts. @param {object} phone @param {{type?: string, team?: number, car?: string}} [o] */
+async function begin(phone, { type = 'BLS', team = 2, car = '12-345' } = {}) {
+  await phone.page.click(`#dt [data-t="${type}"]`);
+  await phone.page.click(`#dm [data-n="${team}"]`);
+  await phone.page.fill('#dc', car);
+  await phone.page.click('#go');
+}
+/** @param {object} phone @param {string} item @returns {object} Locator of an item's line. */
+const line = (phone, item) => phone.page.locator('#dl .row').filter({ hasText: item });
+/** Presses one of the two buttons of an item. @param {object} phone @param {string} item @param {boolean} there */
+const mark = (phone, item, there) => line(phone, item).locator('.have button').nth(there ? 0 : 1).click();
+/** Answers an item's question. @param {object} phone @param {string} item @param {boolean} yes */
+const answer = (phone, item, yes) => line(phone, item).locator('.ask button').nth(yes ? 0 : 1).click();
+/** Marks everything on the current part and answers its one question with yes. @param {object} phone @param {string} asked - The item with the question. */
+async function allThere(phone, asked) { await phone.page.click('#da'); await answer(phone, asked, true); await phone.page.click('#go'); }
+/** Fills a whole BLS check in which everything is there. @param {object} phone @param {object} [o] - As for begin(). */
+async function fullCheck(phone, o) { await openDaily(phone); await begin(phone, o); await allThere(phone, 'דבר א'); await allThere(phone, 'דבר ה'); }
+
+test('a check with nothing missing is saved, sent once and does not look like a count', async ({ phone, receiver }) => {
+  await phone.start();
+  await fullCheck(phone);
+  await expect(phone.page.locator('#ds')).toContainText('3 פריטים נמצאו ✓');
+  await phone.send();
+  await expect(phone.saved()).toBeVisible();
+  await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
+  expect(receiver.log).toHaveLength(1);
+  expect(receiver.log[0]).toMatchObject({ part: 'daily', no: 2, rows: [], by: 'בודק', daily: { team: 2, type: 'BLS', car: '12-345', of: 3, missing: [], faults: [], also: [], note: '' } });
+});
+
+test('BLS and ALS have different lists, and an extra appears only while the lead turned it on', async ({ phone, receiver }) => {
+  await phone.start();
+  await openDaily(phone);
+  await begin(phone);
+  await allThere(phone, 'דבר א');
+  await expect(phone.page.locator('#dl .row')).toHaveCount(2);
+  await phone.page.click('#bk'); await phone.page.click('#bk');
+  await begin(phone, { type: 'ALS' });
+  await allThere(phone, 'דבר א');
+  await expect(phone.page.locator('#dl .row')).toHaveCount(3);
+  receiver.company.daily = { cold: true };
+  await phone.reopen();
+  await openDaily(phone);
+  await phone.page.click('#bk'); await phone.page.click('#bk');
+  await begin(phone, { type: 'ALS', team: 3 });
+  await allThere(phone, 'דבר א');
+  await expect(line(phone, 'דבר ד')).toBeVisible();
+});
+
+test('missing items, a question answered with no and an optional item reach the report', async ({ phone, receiver }) => {
+  await phone.start();
+  await openDaily(phone);
+  await begin(phone);
+  await mark(phone, 'דבר א', false);
+  await line(phone, 'דבר א').locator('.pl').click();
+  await line(phone, 'דבר א').locator('.why').selectOption('בתיקון');
+  await answer(phone, 'דבר א', true);
+  await mark(phone, 'דבר ב', false);
+  await phone.page.click('#go');
+  await phone.page.click('#da');
+  await answer(phone, 'דבר ה', false);
+  await mark(phone, 'דבר ו', true);
+  await phone.page.click('#go');
+  await expect(phone.page.locator('#ds')).toContainText('יש 1 מתוך 3 · בתיקון');
+  await phone.page.fill('#dn', 'הערה לדוגמה');
+  await phone.send();
+  await expect(phone.page.locator('main')).toContainText('3 דברים להשלמה');
+  await expect.poll(() => receiver.log.length).toBe(1);
+  expect(receiver.log[0].daily).toEqual({ team: 2, type: 'BLS', car: '12-345', of: 3, note: 'הערה לדוגמה', also: ['דבר ו'],
+    missing: [{ item: 'דבר א', n: 1, std: 3, why: 'בתיקון' }, { item: 'דבר ב', n: 0, std: 1, why: '' }], faults: [{ item: 'דבר ה', text: 'לא מלא' }] });
+});
+
+test('an item, a quantity or a question left open stops the check, and an optional item never does', async ({ phone }) => {
+  await phone.start();
+  await openDaily(phone);
+  await phone.page.click('#go');
+  await expect(phone.error()).toContainText('לבחור BLS או ALS');
+  await begin(phone);
+  await phone.page.click('#go');
+  await expect(phone.error()).toContainText('לסמן "יש" או "חסר": דבר א');
+  await phone.page.click('#da');
+  await phone.page.click('#go');
+  await expect(phone.error()).toContainText('לענות על השאלה: דבר א');
+  await mark(phone, 'דבר א', false);
+  await phone.page.click('#go');
+  await expect(phone.error()).toContainText('לכתוב כמה יש, בין 0 ל-2');
+  for (const bad of ['3', '-1', '1.5']) {
+    await line(phone, 'דבר א').locator('.left').fill(bad);
+    await phone.page.click('#go');
+    await expect(phone.error()).toContainText('לכתוב כמה יש');
+  }
+  await line(phone, 'דבר א').locator('.left').fill('0');
+  await phone.page.click('#go');
+  await allThere(phone, 'דבר ה');
+  await expect(phone.page.locator('#ds')).toContainText('חסר (1)');
+});
+
+test('with no reception the check is kept, survives closing the app and arrives once', async ({ phone, receiver }) => {
+  await phone.start();
+  await phone.readyForOffline();
+  await phone.airplane(true);
+  await openDaily(phone);
+  await begin(phone);
+  await allThere(phone, 'דבר א');
+  await phone.reopen();
+  await openDaily(phone);
+  await expect(phone.page.locator('#dl')).toContainText('חלק שני');
+  await allThere(phone, 'דבר ה');
+  await phone.send();
+  await expect(phone.page.locator('#sst')).toContainText('שמור בטלפון');
+  await phone.reopen();
+  expect(await phone.pending()).toHaveLength(1);
+  await phone.tab('outbox');
+  await expect(phone.page.locator('main')).toContainText('בדיקה יומית · צוות 2');
+  await phone.airplane(false);
+  await expect.poll(async () => (await phone.pending()).length).toBe(0);
+  expect(receiver.log).toHaveLength(1);
+});
+
+test('a receiver that does not record daily checks leaves the report waiting', async ({ phone, receiver }) => {
+  await phone.start();
+  receiver.beforeHandovers = true;
+  await fullCheck(phone);
+  await phone.send();
+  await expect(phone.page.locator('#sst')).toContainText('שמור בטלפון');
+  expect(await phone.pending()).toHaveLength(1);
+});
+
+test('when the phone cannot save, nothing is kept and the check can be sent again', async ({ phone, receiver }) => {
+  await phone.start();
+  await fullCheck(phone);
+  await phone.page.evaluate(() => {
+    const real = Storage.prototype.setItem, put = IDBObjectStore.prototype.put;
+    Storage.prototype.setItem = () => { throw new Error('full'); };
+    IDBObjectStore.prototype.put = () => { throw new Error('full'); };
+    window.fixStorage = () => { Storage.prototype.setItem = real; IDBObjectStore.prototype.put = put; };
+  });
+  await phone.send();
+  await expect(phone.error()).toContainText('לא הצליח לשמור');
+  await phone.page.evaluate(() => window.fixStorage());
+  await phone.send();
+  await expect(phone.saved()).toBeVisible();
+  await expect.poll(() => receiver.log.length).toBe(1);
+});
+
+test('an old unfinished check is not continued, and a different ambulance starts empty', async ({ phone }) => {
+  await phone.start();
+  await openDaily(phone);
+  await begin(phone);
+  await phone.page.click('#da');
+  await phone.page.click('#bk');
+  await begin(phone, { team: 3 });
+  await expect(phone.page.locator('#dl .y')).toHaveCount(0);
+  await phone.page.click('#da');
+  await phone.page.evaluate(() => { const s = JSON.parse(localStorage.getItem('sfira.v3')); s.check.ts -= 5 * 3600e3; window.onbeforeunload = null; localStorage.setItem('sfira.v3', JSON.stringify(s)); });
+  await phone.reopen();
+  await openDaily(phone);
+  await expect(phone.page.locator('#dt')).toBeVisible();
+  await expect(phone.page.locator('#dc')).toHaveValue('12-345');
+  await expect(phone.page.locator('#dm .on')).toHaveText('3');
+});
+
+test('the drugs are pointed at and never asked about again', async ({ phone }) => {
+  await phone.start();
+  await openDaily(phone);
+  await expect(phone.page.locator('main')).toContainText('הסמים שלך עוד לא נספרו היום.');
+  await phone.page.click('#tc');
+  await phone.countAll();
+  await phone.send();
+  await expect(phone.saved()).toBeVisible();
+  await openDaily(phone);
+  await expect(phone.page.locator('.okmsg')).toContainText('הסמים שלך נספרו היום');
+});
+
+test('a daily check works while counting is closed', async ({ phone, receiver }) => {
+  receiver.company = { opened: 0, closed: 0, auto: [], handover: false };
+  await phone.start();
+  await fullCheck(phone);
+  await phone.send();
+  await expect.poll(() => receiver.log.length).toBe(1);
+});
+
+test('choosing a team that was already checked today says so', async ({ phone, receiver }) => {
+  receiver.log.push({ id: 'x', part: 'daily', kit: 'בדיקה יומית', no: 4, by: 'אחר/ת', ts: new Date().toISOString(), rows: [], daily: { team: 4, type: 'BLS', car: '1', of: 3, missing: [], faults: [], also: [], note: '' } });
+  await phone.start();
+  await openDaily(phone);
+  await phone.page.click('#dm [data-n="4"]');
+  await expect(phone.page.locator('#dd')).toContainText('צוות 4 כבר נבדק היום');
+  await expect(phone.page.locator('#dd')).toContainText('אחר/ת');
+  await phone.page.click('#dm [data-n="1"]');
+  await expect(phone.page.locator('#dd')).toBeHidden();
+});
+
+test('the lead sees who checked and what is missing, and turns an extra on', async ({ phone, receiver }) => {
+  const check = (team, daily) => ({ id: 'c' + team, part: 'daily', kit: 'בדיקה יומית', no: team, by: 'בודק/ת', ts: new Date().toISOString(), rows: [], daily: { team, type: 'BLS', car: '1', of: 3, missing: [], faults: [], also: [], note: '', ...daily } });
+  receiver.log.push(check(1), check(3, { missing: [{ item: 'דבר א', n: 1, std: 3, why: 'בתיקון' }], faults: [{ item: 'דבר ה', text: 'לא מלא' }], note: '<b>שלום</b>' }));
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await expect(phone.page.locator('#dy')).toContainText('2 מתוך 4 צוותים בדקו');
+  await expect(phone.page.locator('.crews .n')).toContainText('2 לטיפול');
+  await expect(phone.page.locator('#df')).toContainText('חסרים 2');
+  await expect(phone.page.locator('#df')).toContainText('צוות 3 · לא מלא');
+  await expect(phone.page.locator('#df')).toContainText('<b>שלום</b>');
+  await phone.page.click('#dx .switch');
+  await expect(phone.page.locator('#dx .switch')).toHaveAttribute('aria-checked', 'true');
+  expect(receiver.company.daily).toEqual({ cold: true });
+});
+
+test('a receiver without a daily list shows no daily tab', async ({ phone, receiver }) => {
+  delete receiver.config.daily;
+  await phone.start();
+  await expect(phone.page.locator('#tabs [data-v="daily"]')).toBeHidden();
+});
+
+test('a check left open on the screen overnight cannot be continued', async ({ phone }) => {
+  await phone.start();
+  await openDaily(phone);
+  await begin(phone);
+  await phone.page.click('#da');
+  await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 14 * 3600e3; });
+  await answer(phone, 'דבר א', true);
+  await expect(phone.page.locator('#dt')).toBeVisible();
+  expect((await phone.stored()).check).toBeNull();
+});
+
+test('marking the rest as there keeps an item that was marked as missing', async ({ phone }) => {
+  await phone.start();
+  await openDaily(phone);
+  await begin(phone);
+  await mark(phone, 'דבר ב', false);
+  await phone.page.click('#da');
+  await expect(line(phone, 'דבר ב').locator('.n')).toHaveText('חסר');
+  await expect(line(phone, 'דבר א').locator('.y')).toHaveText('יש');
+});
+
+test('a late answer from the sheet does not show an earlier choice', async ({ phone }) => {
+  await phone.start();
+  let release;
+  const held = new Promise(r => { release = r; });
+  await phone.page.route('**/*', async route => {
+    if (route.request().postData()?.includes('"daily"')) await held;
+    await route.continue();
+  });
+  await openDaily(phone);
+  await phone.page.click('#dm [data-n="2"]');
+  await phone.tab('setup');
+  await openDaily(phone);
+  await phone.page.click('#dm [data-n="3"]');
+  const answered = phone.page.waitForResponse(r => !!r.request().postData()?.includes('"daily"'));
+  release();
+  await answered;
+  await phone.page.waitForTimeout(300);
+  await expect(phone.page.locator('#dm .on')).toHaveText('3');
+});
+
+test('a fault of an optional item is reported and does not lower the number found', async ({ phone, receiver }) => {
+  receiver.config.daily.parts[1].items[2].optional = true;
+  await phone.start();
+  await openDaily(phone);
+  await begin(phone);
+  await allThere(phone, 'דבר א');
+  await mark(phone, 'דבר ה', true);
+  await answer(phone, 'דבר ה', false);
+  await phone.page.click('#go');
+  await expect(phone.page.locator('#ds')).toContainText('2 פריטים נמצאו');
+  await phone.send();
+  await expect.poll(() => receiver.log.length).toBe(1);
+  expect(receiver.log[0].daily).toMatchObject({ of: 2, also: ['דבר ה'], faults: [{ item: 'דבר ה', text: 'לא מלא' }] });
+});
