@@ -133,6 +133,11 @@ summary{cursor:pointer;min-height:32px}
 .did{border:0;background:none;color:var(--ok);font-weight:700}
 .did.n{color:var(--bad)}
 .row label.name{margin:0;font-size:16px;color:var(--ink)}
+.due{display:flex;align-items:center;gap:8px;margin-top:6px}
+.due label{margin:0;flex:none}
+.due input{flex:1;min-width:0}
+.due button{flex:none;padding:8px 10px;font-size:14px}
+.due .w{background:var(--warnbg);border-color:var(--warn);font-weight:700}
 .weeks{width:100%;border-collapse:separate;border-spacing:3px;table-layout:fixed;text-align:center}
 .weeks th{font-size:11px;font-weight:600;padding:2px 0}
 .weeks td{height:32px;border-radius:6px;font-weight:700;font-size:14px}
@@ -161,7 +166,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='20';
+const VER='21';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -172,7 +177,7 @@ const storeRoom=()=>LOCS.find(isStore);
 /** @param {string} [l] - A place remembered from an earlier count. @returns {string|undefined} Its name in the current lists. */
 const placeNow=l=>isStore(l)?storeRoom():l;
 const ROLES = {mtb:'מט״ב (רופא/ה או פרמדיק/ית)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
-const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','חותם נפתח','אחר'];
+const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','הפלומבה או השקית נפתחה','אחר'];
 
 /* ============ STORAGE ============ */
 const KEY='sfira.v3';
@@ -187,10 +192,12 @@ function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) retur
 function upgraded(s){
   const out=Object.assign(blank(),s), pick=o=>({vest:o?.vest||'',aran:o?.aran||''});
   if(!s.bag&&s.mine){ out.bag=pick(s.mine); out.bagAt=pick(s.mineAt); }
+  // Before version 21 a date that was typed and cleared again was kept as '', which now says that none is written on the item.
+  Object.values(out.weekly.open).filter(c=>!c.last).forEach(c=>{ c.last={}; Object.values(c.marks).flatMap(Object.values).forEach(m=>{ if(m.exp==='') m.exp=null; }); });
   return out;
 }
-/* cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
-function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{}}}; }
+/* weekExps: the expiry dates the next weekly check of a kit starts from, by team, kit and number. cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
+function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{}},weekExps:{}}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
@@ -297,7 +304,7 @@ function monthsTo(ym){ if(!ym) return 99; const [y,m]=ym.split('-').map(Number);
 const lkey=(k,no,sub,drug)=>[k,no,sub,drug].join('|');
 function badge(){ const n=S.records.filter(r=>!r.sent).length; $('#obc').innerHTML=n?'<span class="badge">'+n+'</span>':''; }
 function net(){ const on=navigator.onLine, el=$('#net'); el.textContent=on?'מחובר':'ללא קליטה, נשמר במכשיר'; el.classList.toggle('off',!on); }
-addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refreshBags();refreshCompany();refreshLast();}); addEventListener('offline',()=>{net();reached=false;redrawShut();});
+addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refreshBags();refreshCompany();refreshLast();refreshExps();}); addEventListener('offline',()=>{net();reached=false;redrawShut();});
 
 /* ============ NAV ============ */
 let view='count';
@@ -365,7 +372,7 @@ function vCode(){
     if(!j.ok){ say.textContent=j.error||'הכניסה נכשלה'; return; }
     S.code=code; S.codeAt=Date.now(); noteCode(false); await save();
     if(view==='code') go('outbox');
-    trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast();
+    trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); refreshExps();
   };
 }
 function vJoin(){
@@ -507,7 +514,7 @@ function reasonIn(flag){ if(!flag.classList.contains('show')) return ''; return 
 /** The fields of a batch: class names, what is asked, and the title of a sealed set's quantity. */
 const LOT={
   drug:{cnt:'cnt',batch:'batch',exp:'exp',hint:'אצווה',expName:'תוקף',numeric:'inputmode="numeric"'},
-  pack:{cnt:'units',batch:'sealno',exp:'sexp',hint:'מס׳ חותם / אצווה',expName:'תוקף הערכה',numeric:''},
+  pack:{cnt:'units',batch:'sealno',exp:'sexp',hint:'מס׳ פלומבה / אצווה',expName:'תוקף הערכה',numeric:''},
 };
 /* Said once in a card, above the first batch that was filled in. Without a batch number only the expiry was. */
 const FROM_LAST={both:'האצווה והתוקף מולאו מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.',exp:'התוקף מולא מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.'};
@@ -665,6 +672,8 @@ function looseBox(g){
     <div class="toolbar"><button type="button" class="soft none">לא נשאר כלום</button></div>
     ${g.rows.map((r,ri)=>`<div class="rtop line"><div class="name">${esc(r.drug)}<div class="sub max"></div></div><div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" class="left" data-r="${ri}" value="" aria-label="נשאר ${esc(r.drug)}"><button type="button" class="pl">+</button></div></div>`).join('')}</div>`;
 }
+/* How a sealed kit is said to be sealed. Soldiers know the seal and the bag, and may not understand "חתום". */
+const SEAL={by:'בפלומבה או בשקית',ask:'הפלומבה או השקית סגורה ושלמה?',opened:'הפלומבה או השקית נפתחה',whole:'סגור בפלומבה או בשקית'};
 /**
  * The card part for boxes that must not be opened to count.
  * @param {string} k - Kit key.
@@ -677,10 +686,10 @@ function sealedGroup(k,no,g,gi){
   const last=S.last[lkey(k,no,g.sub,'#seal')], L=last||{};
   const multi=g.units>1;
   return `<div class="sealbox" data-sg="${gi}">
-    <h3 style="margin-top:0">${esc(g.label||g.sub)} <span class="sub">(חתום, לא לפתוח)</span></h3>
-    ${multi?`<div class="lots" data-kind="pack">${lotsHtml('pack',`${esc(g.unitName)} שלמים וחתומים מתוך ${g.units}`,lastLots(last))}</div>`
-    :`<div class="rtop"><div class="name">חותם שלם?</div><div class="seg"><button type="button" class="sy">כן</button><button type="button" class="sn">לא / נפתח</button></div></div>
-    <div class="grid2"><input class="sealno" dir="ltr" placeholder="מס׳ חותם / אצווה" value="${esc(L.batch||'')}"><input class="sexp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף הערכה"></div>`}
+    <h3 style="margin-top:0">${esc(g.label||g.sub)} <span class="sub">(${SEAL.by}, לא לפתוח)</span></h3>
+    ${multi?`<div class="lots" data-kind="pack">${lotsHtml('pack',`${esc(g.unitName)} סגורים ${SEAL.by}, מתוך ${g.units}`,lastLots(last))}</div>`
+    :`<div class="rtop"><div class="name">${SEAL.ask}</div><div class="seg"><button type="button" class="sy">כן</button><button type="button" class="sn">לא / נפתח</button></div></div>
+    <div class="grid2"><input class="sealno" dir="ltr" placeholder="מס׳ פלומבה / אצווה" value="${esc(L.batch||'')}"><input class="sexp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף הערכה"></div>`}
     ${flagBox('sflag')}${multi?looseBox(g):''}
     <div class="opened hidden"><p class="sub">הערכה נפתחה: ספור/י את התוכן.</p>${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk*g.units)).join('')}</div>
   </div>`;
@@ -701,7 +710,7 @@ const BOX_STATES={
  */
 function closedBox(k,no,g,gi){
   const exp=S.last[lkey(k,no,g.sub,'#seal')]?.exp||'', id=`bx-${k}-${no}-${gi}`;
-  return `<div class="sealbox" data-sg="${gi}"><h3 style="margin-top:0">מה מצב הארגז?</h3><p class="sub">ארגז סגור. לא פותחים ולא סופרים את התוכן.</p>
+  return `<div class="sealbox" data-sg="${gi}"><h3 style="margin-top:0">מה מצב הארגז?</h3><p class="sub">ארגז סגור ${SEAL.by}. לא פותחים ולא סופרים את התוכן.</p>
     <div class="menu">${Object.entries(BOX_STATES).map(([s,b])=>`<button type="button" class="bst" data-s="${s}" aria-pressed="false">${b.label}</button>`).join('')}</div>
     <div class="here hidden"><label for="${id}">תוקף שכתוב על הארגז</label><input id="${id}" class="sexp" type="month" value="${esc(exp)}">${flagBox('sflag')}</div>
     <div class="note hidden" data-n="given">${esc(g.closed)}. עד אז הארגז רשום כחסר.</div>
@@ -789,7 +798,7 @@ function wireKit(k,no,opts={}){
     const g=KITS[k].groups[+sb.dataset.sg]; if(g.closed) return wireClosed(sb);
     const supd=()=>{ const msgs=[]; let open=false;
       if(g.units>1){ const v=lotsTotal($('.lots',sb)); if(v!==null&&v<g.units){msgs.push(`${g.units-v} ${g.unitName} לא שלמים`);} if(v!==null&&v>g.units) msgs.push('עודף'); showLoose(sb,g); }
-      else { if(sb.dataset.seal==='no'){ msgs.push('חותם לא שלם'); open=true; } }
+      else { if(sb.dataset.seal==='no'){ msgs.push(SEAL.opened); open=true; } }
       const ex=g.units>1?firstExp($('.lots',sb)):$('.sexp',sb).value, m=monthsTo(ex); if(ex&&m<0) msgs.push('פג תוקף'); else if(ex&&m<=3) msgs.push('תוקף קרוב');
       $('.sflag',sb).classList.toggle('show',msgs.length>0); $('.sflag .msg',sb).textContent=msgs.join(' · ');
       $('.opened',sb).classList.toggle('hidden',!open); showFromLast(card);
@@ -858,7 +867,7 @@ const WHOLE='רק מספר שלם, בלי מינוס';
  * @returns {{count: number, batch: string, exp: string}|{err: string, el: HTMLElement}} `count` is 1 when the seal is intact.
  */
 function readSeal(sb,at,name){
-  if(!sb.dataset.seal) return F($('.seg',sb),`${at}סמן/י אם החותם שלם (${name})`);
+  if(!sb.dataset.seal) return F($('.seg',sb),`${at}סמן/י אם הפלומבה או השקית סגורה ושלמה (${name})`);
   const exp=$('.sexp',sb).value; if(!exp) return F($('.sexp',sb),`${at}חסר תוקף ל${name}`);
   return {count:sb.dataset.seal==='yes'?1:0,batch:$('.sealno',sb).value.trim(),exp};
 }
@@ -914,7 +923,7 @@ function readKit(k,no){
         if(!isCount(e.value)||+e.value>max) return F(e.closest('.step'),`${K.label} ${no}: ב${r.drug} יכולים להישאר לכל היותר ${max}. ${WHOLE}`);
         left[ri]=+e.value;
       }
-      const sealNote = opened? `חותם נפתח${sno?' (#'+sno+')':''}` : (units<g.units?`${units} מתוך ${g.units} חתומים`:'חתום, לא נפתח')+(sno?' · חותם/אצווה '+sno:'');
+      const sealNote = opened? `${SEAL.opened}${sno?' (#'+sno+')':''}` : (units<g.units?`${units} מתוך ${g.units} סגורים ${SEAL.by}`:SEAL.whole)+(sno?' · פלומבה/אצווה '+sno:'');
       if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:g.units,...seal,status:units<g.units?'חסר':status(units,g.units,sexp),reason:[rs,sealNote].filter(Boolean).join(' · '),seal:true});
       for(const [ri,r] of g.rows.entries()){
         const t=r.pk*g.units;
@@ -1728,8 +1737,8 @@ function vStoreType(){
     <div class="chips" id="ch">${Array.from({length:K.n},(_,i)=>chip(i+1)).join('')}</div><div class="note others" id="bo" role="status"></div></div>
     <div class="card"><label>מיקום לערכות המסומנות</label><select id="bl">${LOCS.map(l=>`<option ${isStore(l)?'selected':''}>${l}</option>`).join('')}</select>
     <label>תוקף מוקדם ביותר בערכות המסומנות (חובה)</label><input type="month" id="be">${flagBox('bflag')}
-    <label>חותם / אצווה (לא חובה)</label><input id="bb" dir="ltr">
-    <div style="margin-top:12px"><button type="button" class="primary" id="bulk">✓ המסומנות: הכל בתקן${K.groups.some(g=>g.sealed)?' וחתומות':''}</button></div>
+    <label>פלומבה / אצווה (לא חובה)</label><input id="bb" dir="ltr">
+    <div style="margin-top:12px"><button type="button" class="primary" id="bulk">✓ המסומנות: הכל בתקן${K.groups.some(g=>g.sealed)?`, סגור ${SEAL.by}`:''}</button></div>
     <div style="margin-top:8px"><button type="button" id="one" style="width:100%">ספירה מפורטת לערכה אחת (לחריגים)</button></div></div>`;
   const refresh=()=>{ $$('#ch button').forEach(b=>b.classList.toggle('on',qSel.has(+b.dataset.i))); showOthers(); askOthers(); };
   $('#ch').onclick=e=>{const b=e.target.closest('button'); if(!b)return; const i=+b.dataset.i; qSel.has(i)?qSel.delete(i):qSel.add(i); refresh();};
@@ -1745,8 +1754,8 @@ function vStoreType(){
     const loc=$('#bl').value, b=$('#bb').value.trim(), st=monthsTo(ex)<0?'פג תוקף':'תקין';
     const ids=[...qSel].sort((a,b)=>a-b).map(no=>{
       const rows=[]; K.groups.forEach(g=>{ const u=g.units||1;
-        if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:u,count:u,batch:b,exp:ex,status:st,reason:why('חתום, לא נפתח'),seal:true});
-        g.rows.forEach(r=>rows.push({sub:g.sub,drug:r.drug,tak:r.pk*u,count:r.pk*u,batch:b,exp:ex,status:st,reason:why(g.sealed?'חתום, לא נפתח':'הכל בתקן')})); });
+        if(g.kitDrug) rows.push({sub:g.sub,drug:g.kitDrug,tak:u,count:u,batch:b,exp:ex,status:st,reason:why(SEAL.whole),seal:true});
+        g.rows.forEach(r=>rows.push({sub:g.sub,drug:r.drug,tak:r.pk*u,count:r.pk*u,batch:b,exp:ex,status:st,reason:why(g.sealed?SEAL.whole:'הכל בתקן')})); });
       markTold(K.name,no); S.kitSeen[`${k}-${no}`]={loc,ts:Date.now()}; return addRecord({kit:K.name,mkt:K.mkt,no,loc,rows});
     });
     const ok=await save(); busy=false; if(!ok){ dropRecords(ids); return errAt(btn,'הטלפון לא הצליח לשמור. נסה/י שוב.'); }
@@ -1988,7 +1997,7 @@ const activationAt=()=>C.company?.activation?.at||0;
  */
 function chooseAgain(){
   if(activationAt()<=S.act||receiving()) return false;
-  S.act=activationAt(); S.last={}; S.kitSeen={}; S.gone=null; S.crew=null; S.check=null; S.weekly=blank().weekly;
+  S.act=activationAt(); S.last={}; S.kitSeen={}; S.gone=null; S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={};
   S.again=S.role==='mtb'||S.role==='medic';
   if(S.again){ Object.keys(S.mine).forEach(k=>{ S.mine[k]=''; }); S.mineAt={}; S.bag={vest:'',aran:''}; S.bagAt={}; S.site=''; delete S._s; }
   save(); return S.again;
@@ -2439,11 +2448,15 @@ async function submitDaily(){
 
 /* Today's daily checks and this week's weekly ones as the sheet last told them, or null before it did. */
 const sheetChecks={daily:null,weekly:null};
-/** Asks the sheet for its newest checks. @param {'daily'|'weekly'} part @returns {Promise<boolean>} True when it answered. Side effects: network. */
-async function askChecks(part){
+/* The expiry dates of all kits, for the lead's screen, or null when the receiver does not send them. */
+let sheetExps=null;
+/** Asks the sheet for its newest checks. @param {'daily'|'weekly'} part @param {number} [team] - Whose expiry dates to remember here. Without it they are only shown. @returns {Promise<boolean>} True when it answered. Side effects: network, and phone storage with a team. */
+async function askChecks(part,team){
   if(!SYNC()||!navigator.onLine) return false;
-  const j=await post({action:part},20000).catch(()=>null); if(!j?.ok||!j.checks) return false;
-  sheetChecks[part]=j.checks; return true;
+  const j=await post({action:part,...(team&&{team})},20000).catch(()=>null); if(!j?.ok||!j.checks) return false;
+  sheetChecks[part]=j.checks;
+  if(part==='weekly'){ if(team) keepExps(j.exps||[]); else sheetExps=j.exps||null; }
+  return true;
 }
 /**
  * The newest check of a team today, from the sheet or from this phone, also one that waits to be sent.
@@ -2502,17 +2515,18 @@ const WT={
   todo:n=>n===1?'דבר אחד להשלמה':`${n} דברים להשלמה`, drugs:'נבדקים רק בספירת הסמים, לא כאן.', when:(at,by)=>`${dayOf(at)===dayOf(Date.now())?'היום':`יום ${WEEK[new Date(dayOf(at)+'T12:00:00Z').getUTCDay()]}`} ב-${hourOf(at)}${by?`, ${by}`:''}`,
   which:'איזה מהם?', whichAbout:n=>`יש ${n} באמבולנס. כל אחד מקבל מספר, ומי שמתחלק בוחר מספר אחר.`, started:'התחיל',
   step:(kit,n,all,c)=>`${kit} · שלב ${n} מתוך ${all} · צוות ${c.team}`, already:c=>`כבר נבדק השבוע: ${WT.when(c.at,c.own?'מהטלפון הזה':c.by)}. בדיקה נוספת תחליף אותה.`,
-  sealedAbout:'סגורה בפלומבה ושלמה? לא סופרים מה שבפנים.', closed:'סגורה', open:'פתוחה', gone:'חסרה', closedExp:'התוקף שכתוב עליה (אם כתוב)', later:'כשהיא פתוחה, האפליקציה תשאל בהמשך על כל פריט שבה.', reseal:'פתוחה, צריך לסגור אותה',
+  sealedAbout:'סגורה בפלומבה או בשקית, ושלמה? לא סופרים מה שבפנים.', closed:'סגורה', open:'פתוחה', gone:'חסרה', later:'כשהיא פתוחה, האפליקציה תשאל בהמשך על כל פריט שבה.', reseal:'פתוחה, צריך לסגור בפלומבה או בשקית',
   gearAbout:'לא מתכלה, ואם הוא אובד משלמים עליו. לכן אין כאן "הכול נמצא".', why:'מה קרה? (חובה)', whys:['לא נמצא, מחפשים','אבד','נשבר / נפגם','בתיקון','הועבר לערכה אחרת','אחר'],
-  fill:'✓ השאר לפי התקן', std:n=>`תקן ${n}`, soon:'יש כאן פריט שפג תוקפו, או שיפוג בחודש הקרוב?', is:'יש', isnt:'אין', item:'איזה פריט?', exp:'תוקף', more:'+ עוד פריט', less:'הסרה', broken:'מה לא תקין? (לא חובה)',
-  noState:i=>`לסמן "סגורה", "פתוחה" או "חסרה": ${i}`, noWhy:i=>`לבחור מה קרה: ${i}`, noCount:i=>`לכתוב כמה יש: ${i}`, noSoon:'לענות אם יש פריט שתוקפו עבר או קרוב', noItem:'לבחור פריט ותוקף', notSoon:i=>`התוקף של ${i} לא קרוב. לתקן אותו או להסיר את הפריט`, noAnswer:q=>`לענות על השאלה: ${q}`,
+  fill:'✓ השאר לפי התקן', std:n=>`תקן ${n}`, exp:'תוקף', noExp:'לא כתוב', expAbout:'תוקף: של מה שיפוג ראשון. אם לא כתוב תוקף על הפריט, לסמן "לא כתוב".', past:'פג תוקף', near:'יפוג בקרוב',
+  fromLast:'התוקף מולא מהבדיקה הקודמת. לבדוק שהוא עדיין נכון, ולשנות רק מה שהשתנה.', broken:'מה לא תקין? (לא חובה)',
+  noState:i=>`לסמן "סגורה", "פתוחה" או "חסרה": ${i}`, noWhy:i=>`לבחור מה קרה: ${i}`, noCount:i=>`לכתוב כמה יש: ${i}`, noDate:i=>`לכתוב תוקף, או לסמן "לא כתוב": ${i}`, noAnswer:q=>`לענות על השאלה: ${q}`,
   gearGone:n=>`ציוד קבוע שחסר (${n})`, expiring:n=>`תוקף קרוב או שעבר (${n})`, fine:'הכול תקין.', saved:n=>`${WT.todo(n)}. אחראי/ת הצר״פ יראו במסך הפלוגה.`, toKits:'לערכה הבאה',
   week:'בדיקה שבועית, השבוע', weekAbout:'מיום ראשון עד שבת. אדום: מספר הדברים להשלמה.', team:'צוות', teams:l=>l.length===1?`צוות ${l[0]}`:`צוותים ${l.join(', ')}`,
-  order:'מה להזמין', orderAbout:'סך הכול מכל הצוותים', gear:'ציוד קבוע שלא נמצא', soonList:'עומד לפוג', faults:'לא תקין', notes:'הערות', nothing:'אין מה להשלים בבדיקות של השבוע.',
+  order:'מה להזמין', orderAbout:'סך הכול מכל הצוותים', gear:'ציוד קבוע שלא נמצא', soonList:'פג תוקף או יפוג בקרוב', faults:'לא תקין', notes:'הערות', nothing:'אין מה להשלים בבדיקות של השבוע.',
 };
 /** @param {string} key @returns {object|undefined} A kit of the weekly check. */
 const weekKit=key=>S.cfg?.weekly?.kits.find(k=>k.key===key);
-/** @returns {object|null} The kit being checked now: ts, step, team, type, car, kit, copy, note, marks by part and then by item, and soon (what expires) by part. */
+/** @returns {object|null} The kit being checked now: ts, step, team, type, car, kit, copy, note, marks by part and then by item, and last (expiry dates of the check before, see lastExps()). */
 const weekNow=()=>{ const c=S.weekly.open[S.weekly.at]; return c&&Date.now()-c.ts<CHECK_MS&&weekKit(c.kit)?c:null; };
 /** @param {object} crew @param {string} kit @param {number} copy @returns {string} Where an unfinished check is kept. */
 const weekKey=(crew,kit,copy)=>[crew.team,crew.type,crew.car,kit,copy].join('|');
@@ -2550,6 +2564,28 @@ function weekChecks(team){
   return new Map(all.sort((a,b)=>a.at<b.at?-1:1).map(x=>[`${x.kit}|${x.copy}`,x]));
 }
 
+/** @param {{team: number, kit: string, copy: number}} c @returns {string} Where its expiry dates are kept. */
+const expsKey=c=>[c.team,c.kit,c.copy].join('|');
+/**
+ * Remembers expiry dates for the next check of each kit. The newest check wins, by the time it was made.
+ * @param {{team: number, kit: string, copy: number, at: string, exps: {item: string, box: string, exp: string}[]}[]} list
+ * Side effects: writes phone storage.
+ */
+function keepExps(list){
+  const add=o=>{ o.weekExps={...o.weekExps}; list.forEach(({at,exps,...c})=>{ const was=o.weekExps[expsKey(c)]; if(!was||was.at<at) o.weekExps[expsKey(c)]={at,exps}; }); };
+  add(S); patchStored(add);
+}
+/** @param {{team: number, kit: string, copy: number}} c @returns {Object<string, string>} The expiry dates known for a kit in this activation, by sealed kit and item. Empty text means that none is written on it. */
+function lastExps(c){
+  const was=S.weekExps[expsKey(c)]; return was&&new Date(was.at)>=activationAt()?Object.fromEntries(was.exps.map(x=>[`${x.box}|${x.item}`,x.exp])):{};
+}
+/* Fills the step on the screen with dates that arrived after it was drawn. */
+let refillStep=()=>{};
+/** Takes dates that arrived after a kit was opened. Steps already passed keep the dates that were seen in them. Side effects: changes the screen. */
+function lateExps(){ const c=weekNow(); if(!c||view!=='daily') return; c.last=lastExps(c); refillStep(); }
+/** Asks for the expiry dates of the last ambulance checked here, so that they are known also with no reception later. Side effects: as askChecks() and lateExps(). */
+function refreshExps(){ if(S.crew&&S.cfg?.weekly) askChecks('weekly',S.crew.team).then(ok=>{ if(ok) lateExps(); }); }
+
 /** The weekly check: the kits of the ambulance, then the parts of one kit, then its summary. A kit under way opens where it stopped. */
 function vWeekly(){
   const c=weekNow(); if(!c) return S.crew?vWeekKits():vWeekCrew();
@@ -2570,7 +2606,7 @@ function vWeekKits(){
   const show=()=>{ const checks=weekChecks(crew.team); box.innerHTML=kits.map(k=>weekRow(k,crew,checks)).join(''); };
   wireHalf(); $('#sw').onclick=vWeekCrew; show();
   box.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; const kit=weekKit(b.dataset.k); if(kit.n>1) vWeekWhich(kit); else startKit(kit,1); };
-  askChecks('weekly').then(ok=>{ if(ok&&box.isConnected) show(); });
+  askChecks('weekly',crew.team).then(ok=>{ if(!ok) return; if(box.isConnected) show(); else lateExps(); });
 }
 /** @param {object} kit @param {object} crew - Team, type and car. @param {Map} checks - From weekChecks(). @returns {string} HTML of its line. */
 function weekRow(kit,crew,checks){
@@ -2589,7 +2625,7 @@ function vWeekWhich(kit){
 /** Starts a kit, or goes on with it. @param {object} kit @param {number} copy - Which one, when an ambulance has several. Side effects: writes phone storage and replaces the screen. */
 function startKit(kit,copy){
   const at=weekKey(S.crew,kit.key,copy); S.weekly.at=at;
-  if(!weekNow()) S.weekly.open[at]={...S.crew,kit:kit.key,copy,step:0,note:'',marks:{},soon:{},ts:Date.now()};
+  if(!weekNow()||!isStarted(at)) S.weekly.open[at]={...S.crew,kit:kit.key,copy,step:0,note:'',marks:{},last:lastExps({team:S.crew.team,kit:kit.key,copy}),ts:Date.now()};
   saveLocal(); vWeekly(); scrollTo(0,0);
 }
 
@@ -2610,32 +2646,57 @@ function weekSteps(c){
 /** @param {object} g - An item. @param {object} [m] - Its marks. @returns {boolean} True when a whole quantity was typed and it is below the standard. An optional item never is. */
 const isLow=(g,m)=>!g.optional&&isCount(m?.n??'')&&+m.n<g.n;
 /**
+ * The marks of one line, with its expiry: what was set in this check, or the one from the check before.
+ * @param {object} c - From weekNow().
+ * @param {object} step - From weekSteps().
+ * @param {string} name - The line's name.
+ * @returns {object} `exp` is YYYY-MM, '' when none is written on it, and null or undefined when it is not known.
+ */
+function lineMarks(c,step,name){ const m=c.marks[step.id]?.[name], exp=m?.exp; return {...m,exp:exp===undefined?c.last?.[`${step.box||''}|${name}`]:exp}; }
+/** @param {object} g - An item. @param {object} m - From lineMarks(). @returns {boolean} True when it is there and has an expiry. */
+const needsExp=(g,m)=>!!g.exp&&isCount(m.n??'')&&+m.n>0;
+/** @param {string} [exp] @returns {string} What to say about a date that passed or is about to, or ''. */
+const expNear=exp=>!exp||monthsTo(exp)>1?'':monthsTo(exp)<0?WT.past:WT.near;
+/** @param {string} id @param {string|null} [exp] - As in lineMarks(). @returns {string} HTML of an expiry field, with a button for an item that has none written on it. */
+const expHtml=(id,exp)=>`<div class="due"><label for="${id}">${WT.exp}</label><input id="${id}" class="bexp" type="month" value="${esc(exp||'')}"><button type="button" class="noexp ${exp===''?'w':''}" aria-pressed="${exp===''}">${WT.noExp}</button></div><b class="bad sub nearexp">${expNear(exp)}</b>`;
+/** Shows what an expiry means, without writing to its field: that would clear a month that is half typed. @param {HTMLElement} row @param {string|null} [exp] - As in lineMarks(). */
+function showExp(row,exp){
+  const none=$('.noexp',row); none.classList.toggle('w',exp===''); none.setAttribute('aria-pressed',exp===''); $('.nearexp',row).textContent=expNear(exp);
+}
+/** Wires expHtml(). @param {HTMLElement} row @param {Function} mark @param {Function} set - As for wireItem(). */
+function wireExp(row,mark,set){
+  const input=$('.bexp',row), keep=exp=>{ set({exp}); showExp(row,exp); };
+  input.oninput=()=>keep(/^\d{4}-\d{2}$/.test(input.value)?input.value:null);
+  $('.noexp',row).onclick=()=>{ input.value=''; keep(mark().exp===''?null:''); };
+}
+/**
  * How each kind of part looks and what it reports. lines: what is marked, each with a name that is unique in its part. html and wire: one line.
- * todo: what still needs an answer, or ''. add: puts what is missing or not in order into a report.
+ * todo: what still needs an answer, or ''. add: puts what is missing or not in order, and the expiry dates, into a report.
  */
 const PARTS_OF={
   boxes:{
     about:WT.sealedAbout, lines:s=>s.items.flatMap(unitsOf), html:boxHtml, wire:wireBox,
-    todo:({g,name},m)=>g.optional?'':!m?.state?WT.noState(name):m.state==='gone'&&g.gear&&!m.why?WT.noWhy(name):'',
+    todo:({g,name},m)=>m?.state==='closed'?(typeof m.exp==='string'?'':WT.noDate(name)):g.optional?'':!m?.state?WT.noState(name):m.state==='gone'&&g.gear&&!m.why?WT.noWhy(name):'',
     add:(s,marks,d)=>s.items.forEach(g=>{
       const units=unitsOf(g).map(u=>({name:u.name,...marks[u.name]})), gone=units.filter(u=>u.state==='gone');
       if(gone.length&&!g.optional) d.missing.push({item:g.item,box:'',n:g.n-gone.length,std:g.n,why:gone.find(u=>u.why)?.why||'',gear:!!g.gear});
       units.filter(u=>u.state==='open').forEach(u=>d.faults.push({item:u.name,text:WT.reseal}));
-      units.filter(u=>u.state==='closed'&&u.exp&&monthsTo(u.exp)<=1).forEach(u=>d.expiring.push({item:u.name,box:'',exp:u.exp}));
+      units.filter(u=>u.state==='closed').forEach(u=>d.exps.push({item:u.name,box:'',exp:u.exp}));
     }),
   },
   gear:{
-    about:WT.gearAbout, lines:s=>s.items.map(g=>({g,name:g.item})), html:({g},m,i)=>itemHtml(g,m,i,WT), wire:(row,{g},mark,set,draw)=>wireItem(row,g,mark,set,draw),
-    todo:({g},m)=>itemOpen(g,m)||(m?.ok===false&&!g.optional&&!m.why?WT.noWhy(g.item):''),
+    about:WT.gearAbout, lines:s=>s.items.map(g=>({g,name:g.item})), html:toolHtml, wire:wireTool,
+    todo:({g},m)=>itemOpen(g,m)||(m?.ok===false&&!g.optional&&!m.why?WT.noWhy(g.item):g.exp&&isThere(g,m)&&typeof m.exp!=='string'?WT.noDate(g.item):''),
     add:(s,marks,d)=>s.items.forEach(g=>{ const m=marks[g.item];
       if(m?.ok===false&&!g.optional) d.missing.push({item:g.item,box:'',n:g.n>1?+m.n:0,std:g.n,why:m.why,gear:true});
+      if(g.exp&&isThere(g,m)) d.exps.push({item:g.item,box:'',exp:m.exp});
       if(isThere(g,m)) (g.asks||[]).filter(a=>m.asks?.[a.q]===false).forEach(a=>d.faults.push({item:g.item,text:a.bad}));
     }),
   },
   stock:{
     about:'', lines:s=>s.items.map(g=>({g,name:g.item})), html:stockHtml, wire:wireStock,
-    todo:({g},m)=>!isCount(m?.n??'')&&!(g.optional&&!m?.n)?WT.noCount(g.item):g.gear&&isLow(g,m)&&!m.why?WT.noWhy(g.item):'',
-    add:(s,marks,d)=>s.items.filter(g=>isLow(g,marks[g.item])).forEach(g=>d.missing.push({item:g.item,box:s.box||'',n:+marks[g.item].n,std:g.n,why:g.gear?marks[g.item].why:'',gear:!!g.gear})),
+    todo:({g},m)=>!isCount(m?.n??'')&&!(g.optional&&!m?.n)?WT.noCount(g.item):g.gear&&isLow(g,m)&&!m.why?WT.noWhy(g.item):needsExp(g,m)&&typeof m.exp!=='string'?WT.noDate(g.item):'',
+    add:(s,marks,d)=>{ s.items.filter(g=>needsExp(g,marks[g.item])).forEach(g=>d.exps.push({item:g.item,box:s.box||'',exp:marks[g.item].exp})); s.items.filter(g=>isLow(g,marks[g.item])).forEach(g=>d.missing.push({item:g.item,box:s.box||'',n:+marks[g.item].n,std:g.n,why:g.gear?marks[g.item].why:'',gear:!!g.gear})); },
   },
   device:{
     about:'', lines:s=>s.asks.map(a=>({g:a,name:a.q})), html:askHtml, wire:wireAsk,
@@ -2647,28 +2708,36 @@ const PARTS_OF={
 function boxHtml({g,name},m,i){
   const pick=(state,text,look)=>`<button type="button" data-v="${state}" class="${m?.state===state?look:''}" aria-pressed="${m?.state===state}">${text}</button>`;
   return `<div class="name"><b>${esc(name)}</b>${g.optional?`<div class="sub">${DT.optional}</div>`:''}</div><div class="box3">${pick('closed',WT.closed,'y')}${pick('open',WT.open,'w')}${pick('gone',WT.gone,g.optional?'w':'n')}</div>
-    ${m?.state==='closed'?`<label for="e-${i}">${WT.closedExp}</label><input id="e-${i}" class="bexp" type="month" value="${esc(m.exp||'')}">`:''}
+    ${m?.state==='closed'?expHtml(`e-${i}`,m.exp):''}
     ${m?.state==='open'&&S.cfg.weekly.boxes[g.box].items.length?`<p class="sub">${WT.later}</p>`:''}
     ${m?.state==='gone'&&g.gear&&!g.optional?`<div class="flag show">${whyHtml(`w-${i}`,WT.why,WT.whys,m.why)}</div>`:''}`;
 }
 /** Wires boxHtml(). @param {HTMLElement} row @param {object} u @param {Function} mark @param {Function} set @param {Function} draw - As for wireItem(). */
 function wireBox(row,u,mark,set,draw){
   $('.box3',row).onclick=e=>{ const b=e.target.closest('button'); if(b){ set({state:b.dataset.v}); draw(); } };
-  if($('.bexp',row)) $('.bexp',row).oninput=e=>set({exp:e.target.value});
+  if($('.bexp',row)) wireExp(row,mark,set);
   if($('.why',row)) $('.why',row).onchange=e=>set({why:e.target.value});
+}
+/** @param {{g: object}} u - Permanent equipment. @param {object} m - Its marks. @param {number} i - Its place on the screen. @returns {string} HTML of its line, with an expiry when it has one and is there. */
+function toolHtml({g},m,i){ return itemHtml(g,m,i,WT)+(g.exp?`<div class="dated ${isThere(g,m)?'':'hidden'}">${expHtml(`e-${i}`,m.exp)}</div>`:''); }
+/** Wires toolHtml(). @param {HTMLElement} row @param {object} u @param {Function} mark @param {Function} set @param {Function} draw - As for wireItem(). */
+function wireTool(row,{g},mark,set,draw){
+  wireItem(row,g,mark,set,draw); if(!g.exp) return;
+  wireExp(row,mark,set); $('.left',row)?.addEventListener('input',()=>$('.dated',row).classList.toggle('hidden',!isThere(g,mark())));
 }
 /** @param {{g: object}} u - An item that is counted. @param {object} [m] - Its marks. @param {number} i - Its place on the screen. @returns {string} HTML of its line. */
 function stockHtml({g},m,i){
   const about=[g.n===null?'':WT.std(g.n),g.optional?WT.optional:''].filter(Boolean).join(' · ');
   return `<div class="rtop"><label for="n-${i}" class="name">${esc(g.item)}<div class="sub">${about}</div></label><div class="step"><button type="button" class="mn" aria-label="פחות">−</button><input type="number" inputmode="numeric" min="0" id="n-${i}" class="left" value="${esc(m?.n??'')}"><button type="button" class="pl" aria-label="יותר">+</button></div></div>
-    ${g.gear?`<div class="flag lowbox">${whyHtml(`w-${i}`,WT.why,WT.whys,m?.why)}</div>`:''}`;
+    ${g.gear?`<div class="flag lowbox">${whyHtml(`w-${i}`,WT.why,WT.whys,m?.why)}</div>`:''}${g.exp?`<div class="dated hidden">${expHtml(`e-${i}`,m.exp)}</div>`:''}`;
 }
 /** Wires stockHtml(). The line is never drawn again, so that no button moves under a finger. @param {HTMLElement} row @param {object} u @param {Function} mark @param {Function} set - As for wireItem(). */
 function wireStock(row,{g},mark,set){
-  const left=$('.left',row), show=()=>{ const low=isLow(g,mark()); row.classList.toggle('short',low); if($('.lowbox',row)) $('.lowbox',row).classList.toggle('show',low); };
+  const left=$('.left',row), show=()=>{ const low=isLow(g,mark()); row.classList.toggle('short',low); if($('.lowbox',row)) $('.lowbox',row).classList.toggle('show',low); if(g.exp) $('.dated',row).classList.toggle('hidden',!needsExp(g,mark())); };
   const move=d=>{ left.value=left.value===''?Math.max(0,(g.n??0)+Math.min(d,g.n===null?1:0)):Math.max(0,+left.value+d); set({n:left.value}); show(); };
   left.oninput=()=>{ set({n:left.value}); show(); }; $('.mn',row).onclick=()=>move(-1); $('.pl',row).onclick=()=>move(1);
   if($('.why',row)) $('.why',row).onchange=e=>set({why:e.target.value});
+  if(g.exp) wireExp(row,mark,set);
   show();
 }
 /** @param {{g: object}} u - A question about a device. @param {object} [m] - Its marks. @param {number} i - Its place on the screen. @returns {string} HTML of its line. */
@@ -2681,6 +2750,8 @@ function wireAsk(row,u,mark,set,draw){
   if($('.bad-text',row)) $('.bad-text',row).oninput=e=>set({text:e.target.value});
 }
 
+/** Makes the dates that were filled in part of this check, once a step was passed with them. A later answer from the sheet must not change what a person saw. @param {object} c - From weekNow(). @param {object} step - From weekSteps(). */
+function keepSeen(c,step){ Object.entries(c.marks[step.id]||{}).forEach(([name,m])=>{ const {exp}=lineMarks(c,step,name); if(typeof exp==='string') m.exp=exp; }); }
 /**
  * One step of a kit.
  * @param {object} c - From weekNow().
@@ -2688,51 +2759,25 @@ function wireAsk(row,u,mark,set,draw){
  */
 function vWeekPart(c,steps){
   const step=steps[c.step], part=PARTS_OF[step.kind], lines=part.lines(step), kit=weekKit(c.kit), done=c.step?null:weekChecks(c.team).get(`${c.kit}|${c.copy}`);
-  const mark=u=>c.marks[step.id]?.[u.name], set=(u,o)=>{ if(weekEnded()) return; c.marks[step.id]={...c.marks[step.id],[u.name]:{...mark(u),...o}}; keepWeek(); clearErr(); };
+  const filled=()=>lines.some(u=>c.last?.[`${step.box||''}|${u.name}`]);
+  const mark=u=>lineMarks(c,step,u.name), set=(u,o)=>{ if(weekEnded()) return; c.marks[step.id]={...c.marks[step.id],[u.name]:{...c.marks[step.id]?.[u.name],...o}}; keepWeek(); clearErr(); };
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div>${done?`<div class="note">${esc(WT.already(done))}</div>`:''}
     <div class="card" id="wp"><div class="sub">${esc(WT.step(kitName(c),c.step+1,steps.length,c))}</div><h2>${esc(step.title)}</h2>${part.about?`<p class="sub">${part.about}</p>`:''}
-    ${step.kind==='stock'?`<div class="toolbar"><button type="button" class="soft" id="wf">${WT.fill}</button></div>`:''}${lines.map((u,i)=>`<div class="row" data-i="${i}">${part.html(u,mark(u),i)}</div>`).join('')}<div id="we"></div></div>
+    ${step.kind==='boxes'||step.items?.some(g=>g.exp)?`<p class="sub">${WT.expAbout}</p>`:''}<div class="sub fromlast ${filled()?'':'hidden'}">${WT.fromLast}</div>
+    ${step.kind==='stock'?`<div class="toolbar"><button type="button" class="soft" id="wf">${WT.fill}</button></div>`:''}${lines.map((u,i)=>`<div class="row" data-i="${i}">${part.html(u,mark(u),i)}</div>`).join('')}</div>
     <button type="button" class="primary" id="go">${c.step+1<steps.length?DT.next:DT.sum}</button>`;
   const rows=$$('#wp .row'), wire=(row,i)=>part.wire(row,lines[i],()=>mark(lines[i]),o=>set(lines[i],o),()=>draw(row,i)), draw=(row,i)=>{ row.innerHTML=part.html(lines[i],mark(lines[i]),i); wire(row,i); };
-  rows.forEach(wire); if(hasSoon(step)) drawSoon(c,step);
+  rows.forEach(wire); refillStep=()=>{ $('#wp .fromlast')?.classList.toggle('hidden',!filled()); rows.forEach((row,i)=>{ if($('.bexp',row)&&c.marks[step.id]?.[lines[i].name]?.exp===undefined){ const {exp}=mark(lines[i]); $('.bexp',row).value=exp||''; showExp(row,exp); } }); };
   if($('#wf')) $('#wf').onclick=()=>{
     if(weekEnded()) return;
-    const left=lines.filter(u=>!u.g.optional&&!u.g.gear&&!mark(u)?.n).map(u=>[u.name,{...mark(u),n:String(u.g.n)}]);
+    const left=lines.filter(u=>!u.g.optional&&!u.g.gear&&!mark(u)?.n).map(u=>[u.name,{...c.marks[step.id]?.[u.name],n:String(u.g.n)}]);
     c.marks[step.id]={...c.marks[step.id],...Object.fromEntries(left)}; keepWeek(); clearErr(); rows.forEach(draw);
   };
   $('#bk').onclick=()=>weekStep(c.step-1);
-  $('#go').onclick=()=>{ clearErr(); const i=lines.findIndex(u=>part.todo(u,mark(u))); if(i>=0) return errAt($('#go'),part.todo(lines[i],mark(lines[i])),rows[i]);
-    const bad=soonOpen(c,step); if(bad) return errAt($('#go'),bad,$('#we')); weekStep(c.step+1); };
+  $('#go').onclick=()=>{ clearErr(); const i=lines.findIndex(u=>part.todo(u,mark(u))); if(i>=0) return errAt($('#go'),part.todo(lines[i],mark(lines[i])),rows[i]); keepSeen(c,step); weekStep(c.step+1); };
 }
 /** @param {object} c - From weekNow(), or a check from the sheet. @returns {string} The kit's name, with a number when an ambulance has several. */
 const kitName=c=>{ const kit=weekKit(c.kit); return kit?kit.label+(kit.n>1?` ${c.copy}`:''):c.kit; };
-
-/** @param {object} step @returns {boolean} True when something in it has an expiry date. */
-const hasSoon=step=>step.kind==='stock'&&step.items.some(g=>g.exp);
-/** @param {object} c - From weekNow(). @param {object} step @returns {string} What still needs an answer about expiry dates, or ''. */
-function soonOpen(c,step){
-  if(!hasSoon(step)) return ''; const m=c.soon[step.id];
-  if(!m) return WT.noSoon; if(!m.any) return '';
-  if(!m.list.every(x=>x.item&&/^\d{4}-\d{2}$/.test(x.exp))) return WT.noItem;
-  const far=m.list.find(x=>monthsTo(x.exp)>1); return far?WT.notSoon(far.item):'';
-}
-/**
- * One question about expiry dates for the whole part, and the items it is about. Only those are written down.
- * @param {object} c - From weekNow(). @param {object} step
- * Side effects: replaces its place on the screen, and each change is kept on the phone.
- */
-function drawSoon(c,step){
-  const box=$('#we'), m=c.soon[step.id], items=step.items.filter(g=>g.exp), change=fn=>{ if(weekEnded()) return; fn(); keepWeek(); clearErr(); }, redraw=fn=>{ change(fn); if(box.isConnected) drawSoon(c,step); };
-  box.innerHTML=`<div class="ask"><span>${WT.soon}</span>${pair('',m?.any,WT.is,WT.isnt,['w','y'])}</div>${m?.any?`<div class="flag show">${m.list.map((x,i)=>`<div class="slot" data-i="${i}"><label for="si-${i}">${WT.item}</label><select id="si-${i}"><option value="">—</option>${items.map(g=>`<option ${g.item===x.item?'selected':''}>${esc(g.item)}</option>`).join('')}</select>
-      <label for="sx-${i}">${WT.exp}</label><input id="sx-${i}" type="month" value="${esc(x.exp)}">${m.list.length>1?`<button type="button" class="link lotdel">${WT.less}</button>`:''}</div>`).join('')}<button type="button" class="link" id="sm">${WT.more}</button></div>`:''}`;
-  $('.yn',box).onclick=e=>{ const b=e.target.closest('button'); if(b) redraw(()=>{ c.soon[step.id]={list:[{item:'',exp:''}],...m,any:!!b.dataset.v}; }); };
-  if(!m?.any) return;
-  $$('.slot',box).forEach((el,i)=>{
-    $('select',el).onchange=e=>change(()=>{ m.list[i].item=e.target.value; }); $('input',el).oninput=e=>change(()=>{ m.list[i].exp=e.target.value; });
-    if($('.lotdel',el)) $('.lotdel',el).onclick=()=>redraw(()=>m.list.splice(i,1));
-  });
-  $('#sm').onclick=()=>redraw(()=>m.list.push({item:'',exp:''}));
-}
 
 /**
  * What a finished kit sends. Only what is missing, not in order or about to expire is listed, beside the number of items checked.
@@ -2740,18 +2785,16 @@ function drawSoon(c,step){
  * @returns {object} As `weekly` in section 7 of the spec.
  */
 function weekReport(c){
-  const kit=weekKit(c.kit), steps=weekSteps(c), d={team:c.team,type:c.type,car:c.car,kit:c.kit,copy:c.copy,of:steps.flatMap(s=>s.items||[]).filter(g=>!g.optional).length,missing:[],faults:[],expiring:[],note:c.note.trim()};
-  steps.forEach(s=>{
-    PARTS_OF[s.kind].add(s,c.marks[s.id]||{},d,kit);
-    if(hasSoon(s)&&c.soon[s.id].any) d.expiring.push(...c.soon[s.id].list.map(x=>({item:x.item,box:s.box||'',exp:x.exp})));
-  });
+  const kit=weekKit(c.kit), steps=weekSteps(c), d={team:c.team,type:c.type,car:c.car,kit:c.kit,copy:c.copy,of:steps.flatMap(s=>s.items||[]).filter(g=>!g.optional).length,missing:[],faults:[],expiring:[],exps:[],note:c.note.trim()};
+  steps.forEach(s=>{ const part=PARTS_OF[s.kind]; part.add(s,Object.fromEntries(part.lines(s).map(u=>[u.name,lineMarks(c,s,u.name)])),d,kit); });
+  d.expiring=d.exps.filter(x=>expNear(x.exp));
   return d;
 }
 /** @param {string} exp - YYYY-MM. @returns {string} As it is printed, MM/YYYY. */
 const expText=exp=>exp.split('-').reverse().join('/');
 /** What is about to be sent. A line with no answer, for example after the list changed, leads back to its step. @param {object} c - From weekNow(). @param {object[]} steps - From weekSteps(). */
 function vWeekSum(c,steps){
-  const back=steps.findIndex(s=>{ const part=PARTS_OF[s.kind]; return part.lines(s).some(u=>part.todo(u,c.marks[s.id]?.[u.name]))||soonOpen(c,s); }); if(back>=0) return weekStep(back);
+  const back=steps.findIndex(s=>{ const part=PARTS_OF[s.kind]; return part.lines(s).some(u=>part.todo(u,lineMarks(c,s,u.name))); }); if(back>=0) return weekStep(back);
   const d=weekReport(c), rec=(x,text)=>`<div class="rec"><b>${esc(x.box?`${x.box}, ${x.item}`:x.item)}</b><div class="sub">${esc(text)}</div></div>`, lack=m=>[m.std>1?DT.of(m.n,m.std):'',m.why].filter(Boolean).join(' · ');
   const part=(list,title,text)=>list.length?`<h3>${title(list.length)}</h3>${list.map(x=>rec(x,text(x))).join('')}`:'';
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div>
@@ -2771,8 +2814,9 @@ async function submitWeek(){
   if(busy||weekEnded()) return; const btn=$('#go'), at=S.weekly.at, c=weekNow(); clearErr();
   busy=true; btn.disabled=true; btn.textContent='שומר…';
   const d=weekReport(c), n=weekTodo(d), id=addRecord({kit:WT.title,mkt:'',no:d.team,loc:S.site,rows:[],weekly:d}); delete S.weekly.open[at]; S.weekly.at='';
+  const was=S.weekExps[expsKey(d)]; S.weekExps[expsKey(d)]={at:S.records.find(r=>r.id===id).ts,exps:d.exps};
   const ok=await save(); busy=false;
-  if(!ok){ dropRecords([id]); S.weekly.open[at]=c; S.weekly.at=at; return notSaved(btn); }
+  if(!ok){ dropRecords([id]); if(was) S.weekExps[expsKey(d)]=was; else delete S.weekExps[expsKey(d)]; S.weekly.open[at]=c; S.weekly.at=at; return notSaved(btn); }
   await showSaved([],[id],n?WT.saved(n):WT.fine,{text:WT.toKits,view:'daily'});
 }
 
@@ -2789,10 +2833,12 @@ function weekHtml(checks){
   const rec=(item,sub,right)=>`<div class="rec rtop"><div class="name"><b>${esc(item)}</b><div class="sub">${esc(sub)}</div></div><b class="bad">${esc(right)}</b></div>`;
   const card=(title,list,about='')=>list.length?`<div class="card"><h2>${title}</h2>${about?`<p class="sub">${about}</p>`:''}${list.join('')}</div>`:'';
   const each=(field,make)=>checks.flatMap(c=>c[field].map(x=>make(x,[`${WT.team} ${c.team}`,kitName(c),x.box].filter(Boolean).join(' · '))));
+  const near=(sheetExps||checks.map(c=>({...c,exps:c.expiring}))).flatMap(c=>c.exps.filter(x=>expNear(x.exp)).map(x=>({x,where:[`${WT.team} ${c.team}`,kitName(c),x.box].filter(Boolean).join(' · ')})))
+    .sort((a,b)=>a.x.exp<b.x.exp?-1:1).map(({x,where})=>rec(x.item,where,expText(x.exp)));
   const order=new Map(); checks.forEach(c=>c.missing.filter(m=>!m.gear).forEach(m=>{ const o=order.get(m.item)||{n:0,teams:new Set()}; o.n+=m.std-m.n; o.teams.add(c.team); order.set(m.item,o); }));
   const cards=card(WT.order,[...order].map(([item,o])=>rec(item,WT.teams([...o.teams].sort((a,b)=>a-b)),DT.short(o.n))),WT.orderAbout)
     +card(WT.gear,each('missing',(m,where)=>m.gear?rec(m.item,[where,m.why].filter(Boolean).join(' · '),DT.short(m.std-m.n)):'').filter(Boolean))
-    +card(WT.faults,each('faults',(f,where)=>rec(f.item,where,f.text)))+card(WT.soonList,each('expiring',(x,where)=>rec(x.item,where,expText(x.exp))))
+    +card(WT.faults,each('faults',(f,where)=>rec(f.item,where,f.text)))+card(WT.soonList,near)
     +card(WT.notes,checks.filter(c=>c.note).map(c=>rec(c.note,`${WT.team} ${c.team} · ${kitName(c)} · ${c.by}`,'')));
   return `<div class="card"><h2>${WT.week}</h2><p class="sub">${WT.weekAbout}</p><table class="weeks"><thead><tr><th>${WT.team}</th>${kits.map(k=>`<th>${esc(k.short)}</th>`).join('')}</tr></thead><tbody>${teams.map(t=>`<tr><th>${t}</th>${kits.map(k=>cell(t,k)).join('')}</tr>`).join('')}</tbody></table>
     ${checks.length&&!cards?`<p class="ok">${WT.nothing}</p>`:''}</div>${cards}`;
@@ -3252,7 +3298,7 @@ async function sendBatch(list){
 setInterval(()=>{ trySync().then(askOthers); if($('#shut')) refreshCompany(); },60000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); } });
 
-net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast();
+net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); refreshExps();
 }
 </script>
 </body>

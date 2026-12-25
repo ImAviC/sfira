@@ -41,7 +41,7 @@ test('what is left in opened packs is counted', async ({ phone, receiver }) => {
   await expect(phone.saved()).toBeVisible();
   const { rows } = await sent(receiver);
   expect(rows[0]).toMatchObject({ drug: 'פריט א', tak: 63, count: 47, status: 'חסר' });
-  expect(rows[0].reason).toBe('נפתח בטיפול · 2 מתוך 3 חתומים · נשאר בפתוחים: 5');
+  expect(rows[0].reason).toBe('נפתח בטיפול · 2 מתוך 3 סגורים בפלומבה או בשקית · נשאר בפתוחים: 5');
 });
 
 test('more than the opened packs can hold is not accepted', async ({ phone }) => {
@@ -71,7 +71,7 @@ test('a number left in opened packs is ignored once all packs are intact', async
   await phone.page.fill('.units', '3');
   await expect(phone.page.locator('.loose')).toBeHidden();
   await phone.send();
-  expect((await sent(receiver)).rows[0]).toMatchObject({ count: 63, status: 'תקין', reason: 'חתום, לא נפתח' });
+  expect((await sent(receiver)).rows[0]).toMatchObject({ count: 63, status: 'תקין', reason: 'סגור בפלומבה או בשקית' });
 });
 
 test('an unfinished count keeps what was left in opened packs', async ({ phone }) => {
