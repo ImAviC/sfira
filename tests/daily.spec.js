@@ -1,4 +1,5 @@
 const { test, expect } = require('./support/app');
+const { ADMIN_CODE } = require('./support/kits');
 
 const LEAD = { role: 'q', kits: {} };
 /** Opens the daily tab. @param {object} phone */
@@ -270,4 +271,18 @@ test('a fault of an optional item is reported and does not lower the number foun
   await phone.send();
   await expect.poll(() => receiver.log.length).toBe(1);
   expect(receiver.log[0].daily).toMatchObject({ of: 2, also: ['דבר ה'], faults: [{ item: 'דבר ה', text: 'לא מלא' }] });
+});
+
+test('an admin with no place in settings can send a check, with an empty place', async ({ phone, receiver }) => {
+  await phone.open();
+  await phone.join();
+  await phone.page.click('#adm');
+  await phone.page.fill('#nm', 'בודק');
+  await phone.page.fill('#ac', ADMIN_CODE);
+  await phone.page.click('#al');
+  await expect(phone.page.locator('#mf')).toBeVisible();
+  await fullCheck(phone);
+  await phone.send();
+  await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
+  expect(receiver.log[0]).toMatchObject({ part: 'daily', role: 'admin', loc: '', by: 'בודק' });
 });

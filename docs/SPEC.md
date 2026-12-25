@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 21, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 22, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -45,7 +45,7 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 2. A wrong code shows the receiver's error. No connection shows a message asking to check reception.
 3. After the right code, the code and the kits are stored and are not asked for again.
 4. When the receiver refuses the phone's code, a note above every screen says that the code was changed, and "הזנת קוד" asks for the new one. Settings, waiting reports and an unfinished count stay on the phone, and the reports go out after the right code. No connection never shows this note. If the app is open twice, the code entered last is kept, and the other copy takes it from the phone.
-5. Settings require a name, a role and a main place. A phone set up without a name is sent to settings before the next count. Reports already waiting still go out.
+5. Settings require a name, a role and a main place. A phone set up without a name is sent to settings before the next count. Reports already waiting still go out. In admin mode a name is enough.
 
 | Role | Key | Must choose | Sees |
 |---|---|---|---|
@@ -80,7 +80,9 @@ Nobody can start a count until the equipment lead opens counting for the company
 
 ### Admin
 
-The admin is above every role and is not in the role list, because anyone can pick a role. "כניסת מנהל" at the bottom of settings asks for the admin code, and the receiver checks it on every admin action. The ניהול tab then appears, and the count tab shows every kit. Closing the app signs out. Admin actions need reception and a name in settings, and are never queued.
+The admin is above every role and is not in the role list, because anyone can pick a role. "כניסת מנהל" at the bottom of settings asks for the admin code, and the receiver checks it on every admin action. The ניהול tab then appears, and the count tab shows every kit. Closing the app signs out. Admin actions need reception and a name, and are never queued.
+
+The admin sees every kit and carries none, so admin mode never asks for a role, a place or a kit. On a phone with no name, the sign-in screen asks for one. The name is kept, and admin mode opens, only once the receiver confirms the code. Settings then show only the name, and what was chosen before stays for after signing out. A check sent by an admin with no place in settings has an empty place. When a role is first chosen on a phone the admin used in an earlier activation, what the phone remembered from it is forgotten, except the reports and an unfinished count.
 
 - **תיקון ספירה**: shows what `סמים` holds for one numbered kit and corrects one line, which is one batch when a drug has several: count, place, batch and expiry. A reason is required. The status is worked out again by the receiver.
 - **ערכות ותקנים**: short name, number of kits (0 when the company has none, and then the count does not show it), packs per kit, standards, adding and removing drugs, adding and removing kits. The four kits above cannot be removed. The full name and catalogue number of an existing kit cannot change, because they identify its lines in `סמים`. Kits with no drugs are listed apart, by number only. They are not in the drug count or in `סמים`.
