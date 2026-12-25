@@ -216,18 +216,22 @@ function keepNewestCode(text){ let o; try{ o=JSON.parse(text); }catch(e){ return
 const dropped=new Set();
 /* Reports known to have arrived. Clearing can remove one from here while the second stored copy still has it as waiting. */
 const arrived=new Set();
+/** @param {object} own @param {object} [other] @returns {object} Both, with the entry of the later `at` for each key. */
+const newestOf=(own,other)=>({...own,...Object.fromEntries(Object.entries(other||{}).filter(([k,x])=>!own[k]||own[k].at<x.at))});
 /**
- * Combines the unfinished weekly checks with those another open copy of the app stored, by the time of the last change. `done` says
- * until when a check was finished or dropped, so that a copy that still holds it does not bring it back.
+ * Combines the unfinished weekly checks, and the last dates and checks known, with those another open copy of the app stored. The
+ * later change wins. `done` says until when a check was finished or dropped, so that a copy that still holds it does not bring it back.
  * @param {string|null|undefined} text - The stored JSON.
- * Side effects: changes S. The check on this screen is never replaced.
+ * Side effects: changes S. When the check on this screen was continued or finished in the other copy, the screen is drawn again.
  */
 function mergeChecks(text){
   let s; try{ s=JSON.parse(text); }catch(e){} const o=s?.weekly; if(!o?.open||s.act!==S.act) return; // those of another activation stay out
-  const now=S.weekly, done={...now.done}; Object.entries(o.done||{}).forEach(([k,t])=>{ if(!(done[k]>=t)) done[k]=t; });
-  Object.entries(o.open).forEach(([k,c])=>{ const own=now.open[k]; if(!own||(k!==now.at&&c.ts>own.ts)) now.open[k]=c; });
+  const now=S.weekly, shown=now.open[now.at], done={...now.done}; Object.entries(o.done||{}).forEach(([k,t])=>{ if(!(done[k]>=t)) done[k]=t; });
+  Object.entries(o.open).forEach(([k,c])=>{ if(!(now.open[k]?.ts>=c.ts)) now.open[k]=c; });
   now.open=Object.fromEntries(Object.entries(now.open).filter(([k,c])=>!(c.ts<=done[k])));
   now.done=Object.fromEntries(Object.entries(done).filter(([,t])=>Date.now()-t<DEPOT_MS));
+  S.weekExps=newestOf(S.weekExps,s.weekExps); S.depot=newestOf(S.depot,s.depot);
+  if(shown&&now.open[now.at]!==shown) setTimeout(redrawCheck);
 }
 /**
  * Combines the reports in a stored copy with those in memory. The app may be open twice on one phone, and
@@ -2591,10 +2595,17 @@ const weekNow=()=>{ const c=S.weekly.open[S.weekly.at]; return c&&isFresh(c)&&we
 const weekKey=(crew,kit,copy)=>[crew.team,crew.type,crew.car,kit,copy].join('|');
 /** @param {string} key - From weekKey(). @returns {boolean} True when something was marked there. Opening a kit only to look does not count. */
 const isStarted=key=>Object.keys(S.weekly.open[key]?.marks||{}).length>0;
-/** Forgets an unfinished check, also in another open copy of the app. @param {string} key - From weekKey(). */
-function endCheck(key){ delete S.weekly.open[key]; S.weekly.done[key]=Date.now(); }
+/** Forgets an unfinished check, also in another open copy of the app. @param {string} key - From weekKey(). @param {number} [ts] - Up to which change. A check that only expired gives its own, so that a newer one begun in the other copy stays. */
+function endCheck(key,ts=Date.now()){ delete S.weekly.open[key]; S.weekly.done[key]=Math.max(ts,S.weekly.done[key]||0); }
+/** @param {string} key - From weekKey(). @returns {number} The time for a change now. It is later than the end of the last check of this kit, also when the phone's clock was moved back. */
+const changeTime=key=>Math.max(Date.now(),(S.weekly.done[key]||0)+1);
+/** Draws the weekly check again after another open copy of the app changed it. When it was finished there, its list of kits comes back. Side effects: replaces the screen. */
+function redrawCheck(){
+  if(!S.weekly.open[S.weekly.at]) S.weekly.at='';
+  if(!busy&&(view==='company'||(view==='daily'&&S.weekly.on))) go(view);
+}
 /** Keeps the check on the phone after a change. Side effects: writes phone storage. */
-function keepWeek(){ weekNow().ts=Date.now(); saveLocal(); }
+function keepWeek(){ weekNow().ts=changeTime(S.weekly.at); saveLocal(); }
 /**
  * Ends a check that is too old, as checkEnded() does for the daily one.
  * @returns {boolean} True when it ended.
@@ -2602,7 +2613,7 @@ function keepWeek(){ weekNow().ts=Date.now(); saveLocal(); }
  */
 function weekEnded(){
   if(weekNow()) return false;
-  const home=isDepotKey(S.weekly.at)?'company':'daily'; endCheck(S.weekly.at); S.weekly.at=''; saveLocal(); toast(home==='company'?HT.old:DT.old,6000); go(home); return true;
+  const home=isDepotKey(S.weekly.at)?'company':'daily'; const old=S.weekly.open[S.weekly.at]; if(old) endCheck(S.weekly.at,old.ts); S.weekly.at=''; saveLocal(); toast(home==='company'?HT.old:DT.old,6000); go(home); return true;
 }
 /** Moves to another step, or back to the kits before the first. @param {number} step Side effects: writes phone storage and replaces the screen. */
 function weekStep(step){
@@ -2661,7 +2672,7 @@ function vWeekCrew(){
 }
 /** The kits of the ambulance, and which were checked this week. Side effects: asks the sheet, and forgets unfinished checks that are too old. */
 function vWeekKits(){
-  const crew=S.crew, old=Object.keys(S.weekly.open).filter(k=>!isFresh(S.weekly.open[k])); old.forEach(endCheck); if(old.length) saveLocal();
+  const crew=S.crew, old=Object.keys(S.weekly.open).filter(k=>!isFresh(S.weekly.open[k])); old.forEach(k=>endCheck(k,S.weekly.open[k].ts)); if(old.length) saveLocal();
   main.innerHTML=`${halfHtml()}<div class="card" id="wl"><h2>${WT.title}</h2><p class="sub">${DT.team} ${crew.team} · ${crew.type} · ${esc(crew.car)} <button type="button" class="link" id="sw">${WT.swap}</button></p><p class="sub">${WT.share}</p><div id="wr"></div></div>
     <div class="card"><h2>${DT.drugs}</h2><p class="sub">${WT.drugs}</p></div>`;
   const box=$('#wr'), kits=S.cfg.weekly.kits.filter(k=>!k.als||crew.type==='ALS');
@@ -2687,7 +2698,7 @@ function vWeekWhich(kit){
 /** Starts a kit, or goes on with it. @param {object} kit @param {number} copy - Which one, when an ambulance has several. @param {object} [crew] - Team, type and car. Side effects: writes phone storage and replaces the screen. */
 function startKit(kit,copy,crew=S.crew){
   const at=weekKey(crew,kit.key,copy); S.weekly.at=at;
-  if(!weekNow()||!isStarted(at)) S.weekly.open[at]={...crew,kit:kit.key,copy,step:0,note:'',marks:{},last:lastExps({team:crew.team,kit:kit.key,copy}),ts:Date.now()};
+  if(!weekNow()||!isStarted(at)) S.weekly.open[at]={...crew,kit:kit.key,copy,step:0,note:'',marks:{},last:lastExps({team:crew.team,kit:kit.key,copy}),ts:changeTime(at)};
   else weekNow().last=lastExps(weekNow());
   saveLocal(); vWeekly(); scrollTo(0,0);
 }
@@ -2879,7 +2890,7 @@ async function submitWeek(){
   const d=weekReport(c), n=weekTodo(d), id=addRecord({kit:WT.title,mkt:'',no:d.team,loc:S.site,rows:[],weekly:d}); endCheck(at); S.weekly.at='';
   const was=S.weekExps[expsKey(d)]; S.weekExps[expsKey(d)]={at:S.records.find(r=>r.id===id).ts,exps:d.exps};
   const ok=await save(); busy=false;
-  if(!ok){ dropRecords([id]); if(was) S.weekExps[expsKey(d)]=was; else delete S.weekExps[expsKey(d)]; S.weekly.open[at]=c; delete S.weekly.done[at]; S.weekly.at=at; return notSaved(btn); }
+  if(!ok){ dropRecords([id]); if(was) S.weekExps[expsKey(d)]=was; else delete S.weekExps[expsKey(d)]; c.ts=changeTime(at); S.weekly.open[at]=c; delete S.weekly.done[at]; S.weekly.at=at; return notSaved(btn); }
   await showSaved([],[id],n?(d.team?WT.saved(n):WT.todo(n)):WT.fine,d.team?{text:WT.toKits,view:'daily'}:{text:HT.back,view:'company'});
 }
 
@@ -3409,7 +3420,9 @@ async function sendBatch(list){
   save(); badge(); refreshOutbox(); return {ok:j.ok,error:j.error,sent:ok.size};
 }
 setInterval(()=>{ trySync().then(askOthers); if($('#shut')) refreshCompany(); },60000);
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); } });
+/* Another open copy of the app may have changed the check on this screen. */
+addEventListener('storage',e=>{ if(e.key===KEY&&!busy) mergeChecks(e.newValue); });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ takeStored(); trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); } });
 
 net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); refreshExps();
 }

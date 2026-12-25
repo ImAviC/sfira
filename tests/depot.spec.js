@@ -217,3 +217,83 @@ test('cancelling a change of standards works while the sheet is still being aske
   await phone.page.click('#cn');
   await expect(phone.page.locator('#sl')).toBeVisible();
 });
+
+/** Moves the clock of one open copy. @param {object} copy @param {number} ms */
+const shift = (copy, ms) => copy.page.evaluate(by => { const now = Date.now; Date.now = () => now() + by; }, ms);
+
+test('a count that expired on one screen does not delete a newer one from another copy', async ({ phone }) => {
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await button(phone, 'store').click();
+  await mark(phone, 'תיבה א', true);
+  const other = await secondCopy(phone);
+  await shift(phone, 4 * DAY);
+  await shift(other, 4 * DAY);
+  await other.tab('company');
+  await button(other, 'store').click();
+  await mark(other, 'תיבה ב', true);
+  await expect.poll(async () => Object.keys((await phone.stored()).weekly.open)).toHaveLength(1);
+  await phone.tab('daily');
+  await phone.tab('company');
+  await expect(button(phone, 'store')).toHaveText('המשך');
+  await button(phone, 'store').click();
+  await expect(line(phone, 'תיבה ב').locator('.y')).toHaveCount(1);
+});
+
+test('a count that went on in another copy is shown on this screen too, and nothing is lost', async ({ phone }) => {
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await button(phone, 'store').click();
+  await mark(phone, 'תיבה א', true);
+  const other = await secondCopy(phone);
+  await other.tab('company');
+  await mark(other, 'תיבה ב', true);
+  await expect(line(phone, 'תיבה ב').locator('.y')).toHaveCount(1);
+  await next(other);
+  await other.page.click('#wf');
+  await expect(line(phone, 'מלאי ד')).toBeVisible();
+  await line(phone, 'מלאי ד').locator('.noexp').click();
+  await phone.page.click('#bk');
+  for (const name of ['תיבה א', 'תיבה ב']) await expect(line(phone, name).locator('.y')).toHaveCount(1);
+});
+
+test('a count finished in another copy closes on this screen', async ({ phone, receiver }) => {
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await button(phone, 'storeLook').click();
+  await mark(phone, 'תיבה א', true);
+  const other = await secondCopy(phone);
+  await other.tab('company');
+  await mark(other, 'תיבה ב', true);
+  await next(other);
+  await expect(other.saved()).toBeVisible();
+  await expect(box(phone)).toBeVisible();
+  await expect(button(phone, 'storeLook')).not.toHaveText('המשך');
+  expect(receiver.log).toHaveLength(1);
+});
+
+test('a date that only another copy knew is used, also with no reception', async ({ phone, receiver }) => {
+  receiver.log.push(report('store', 20, { exps: [{ item: 'מלאי ד', box: '', exp: month(12) }] }));
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await expect(box(phone)).toContainText('האחרונה');
+  await phone.tab('count');
+  const other = await secondCopy(phone);
+  await other.page.evaluate(exp => { const all = JSON.parse(localStorage.getItem('sfira.v3')); Object.assign(all.weekExps['0|store|1'], { at: new Date().toISOString(), exps: [{ item: 'מלאי ד', box: '', exp }] }); localStorage.setItem('sfira.v3', JSON.stringify(all)); }, month(6));
+  await phone.airplane(true);
+  await phone.tab('company');
+  await button(phone, 'store').click();
+  for (const name of ['תיבה א', 'תיבה ב']) await mark(phone, name, true);
+  await next(phone);
+  await phone.page.click('#wf');
+  await expect(line(phone, 'מלאי ד').locator('.bexp')).toHaveValue(month(6));
+});
+
+test('a kit opens again after the clock of the phone was moved back', async ({ phone }) => {
+  await phone.start(LEAD);
+  await phone.tab('company');
+  const look = async () => { await button(phone, 'storeLook').click(); for (const name of ['תיבה א', 'תיבה ב']) await mark(phone, name, true); await next(phone); await expect(phone.saved()).toBeVisible(); await phone.page.click('#back'); };
+  await look();
+  await shift(phone, -2 * 3600e3);
+  await look();
+});
