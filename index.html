@@ -192,12 +192,13 @@ function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) retur
 function upgraded(s){
   const out=Object.assign(blank(),s), pick=o=>({vest:o?.vest||'',aran:o?.aran||''});
   if(!s.bag&&s.mine){ out.bag=pick(s.mine); out.bagAt=pick(s.mineAt); }
+  out.weekly={...blank().weekly,...out.weekly};
   // Before version 21 a date that was typed and cleared again was kept as '', which now says that none is written on the item.
   Object.values(out.weekly.open).filter(c=>!c.last).forEach(c=>{ c.last={}; Object.values(c.marks).flatMap(Object.values).forEach(m=>{ if(m.exp==='') m.exp=null; }); });
   return out;
 }
 /* depot: the newest checks of the company's own equipment as the sheet last told them, by kit. weekExps: the expiry dates the next weekly check of a kit starts from, by team, kit and number. cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
-function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{}},weekExps:{},depot:{}}; }
+function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{},done:{}},weekExps:{},depot:{}}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
@@ -215,6 +216,19 @@ const dropped=new Set();
 /* Reports known to have arrived. Clearing can remove one from here while the second stored copy still has it as waiting. */
 const arrived=new Set();
 /**
+ * Combines the unfinished weekly checks with those another open copy of the app stored, by the time of the last change. `done` says
+ * until when a check was finished or dropped, so that a copy that still holds it does not bring it back.
+ * @param {string|null|undefined} text - The stored JSON.
+ * Side effects: changes S. The check on this screen is never replaced.
+ */
+function mergeChecks(text){
+  let s; try{ s=JSON.parse(text); }catch(e){} const o=s?.weekly; if(!o?.open||s.act!==S.act) return; // those of another activation stay out
+  const now=S.weekly, done={...now.done}; Object.entries(o.done||{}).forEach(([k,t])=>{ if(!(done[k]>=t)) done[k]=t; });
+  Object.entries(o.open).forEach(([k,c])=>{ const own=now.open[k]; if(!own||(k!==now.at&&c.ts>own.ts)) now.open[k]=c; });
+  now.open=Object.fromEntries(Object.entries(now.open).filter(([k,c])=>!(c.ts<=done[k])));
+  now.done=Object.fromEntries(Object.entries(done).filter(([,t])=>Date.now()-t<DEPOT_MS));
+}
+/**
  * Combines the reports in a stored copy with those in memory. The app may be open twice on one phone, and
  * each copy rewrites the whole store, so whatever another copy saved has to be taken in before writing.
  * @param {string|null|undefined} text - The stored JSON that is about to be replaced.
@@ -222,7 +236,7 @@ const arrived=new Set();
  * It also takes a newer access code, see keepNewestCode(). Past 400 reports the oldest sent ones go, here rather than after a send, or the other copy would bring them back.
  */
 function mergeRecords(text){
-  keepNewestCode(text);
+  keepNewestCode(text); mergeChecks(text);
   const byId=new Map();
   const both=[...recordsIn(text),...S.records].filter(r=>!dropped.has(r.id));
   both.forEach(r=>{ if(r.sent) arrived.add(r.id); });
@@ -2544,6 +2558,8 @@ const weekNow=()=>{ const c=S.weekly.open[S.weekly.at]; return c&&isFresh(c)&&we
 const weekKey=(crew,kit,copy)=>[crew.team,crew.type,crew.car,kit,copy].join('|');
 /** @param {string} key - From weekKey(). @returns {boolean} True when something was marked there. Opening a kit only to look does not count. */
 const isStarted=key=>Object.keys(S.weekly.open[key]?.marks||{}).length>0;
+/** Forgets an unfinished check, also in another open copy of the app. @param {string} key - From weekKey(). */
+function endCheck(key){ delete S.weekly.open[key]; S.weekly.done[key]=Date.now(); }
 /** Keeps the check on the phone after a change. Side effects: writes phone storage. */
 function keepWeek(){ weekNow().ts=Date.now(); saveLocal(); }
 /**
@@ -2553,7 +2569,7 @@ function keepWeek(){ weekNow().ts=Date.now(); saveLocal(); }
  */
 function weekEnded(){
   if(weekNow()) return false;
-  const home=isDepotKey(S.weekly.at)?'company':'daily'; delete S.weekly.open[S.weekly.at]; S.weekly.at=''; saveLocal(); toast(home==='company'?HT.old:DT.old,6000); go(home); return true;
+  const home=isDepotKey(S.weekly.at)?'company':'daily'; endCheck(S.weekly.at); S.weekly.at=''; saveLocal(); toast(home==='company'?HT.old:DT.old,6000); go(home); return true;
 }
 /** Moves to another step, or back to the kits before the first. @param {number} step Side effects: writes phone storage and replaces the screen. */
 function weekStep(step){
@@ -2612,7 +2628,7 @@ function vWeekCrew(){
 }
 /** The kits of the ambulance, and which were checked this week. Side effects: asks the sheet, and forgets unfinished checks that are too old. */
 function vWeekKits(){
-  const crew=S.crew, old=Object.keys(S.weekly.open).filter(k=>!isFresh(S.weekly.open[k])); old.forEach(k=>{ delete S.weekly.open[k]; }); if(old.length) saveLocal();
+  const crew=S.crew, old=Object.keys(S.weekly.open).filter(k=>!isFresh(S.weekly.open[k])); old.forEach(endCheck); if(old.length) saveLocal();
   main.innerHTML=`${halfHtml()}<div class="card" id="wl"><h2>${WT.title}</h2><p class="sub">${DT.team} ${crew.team} · ${crew.type} · ${esc(crew.car)} <button type="button" class="link" id="sw">${WT.swap}</button></p><p class="sub">${WT.share}</p><div id="wr"></div></div>
     <div class="card"><h2>${DT.drugs}</h2><p class="sub">${WT.drugs}</p></div>`;
   const box=$('#wr'), kits=S.cfg.weekly.kits.filter(k=>!k.als||crew.type==='ALS');
@@ -2827,10 +2843,10 @@ function vWeekSum(c,steps){
 async function submitWeek(){
   if(busy||weekEnded()) return; const btn=$('#go'), at=S.weekly.at, c=weekNow(); clearErr();
   busy=true; btn.disabled=true; btn.textContent='שומר…';
-  const d=weekReport(c), n=weekTodo(d), id=addRecord({kit:WT.title,mkt:'',no:d.team,loc:S.site,rows:[],weekly:d}); delete S.weekly.open[at]; S.weekly.at='';
+  const d=weekReport(c), n=weekTodo(d), id=addRecord({kit:WT.title,mkt:'',no:d.team,loc:S.site,rows:[],weekly:d}); endCheck(at); S.weekly.at='';
   const was=S.weekExps[expsKey(d)]; S.weekExps[expsKey(d)]={at:S.records.find(r=>r.id===id).ts,exps:d.exps};
   const ok=await save(); busy=false;
-  if(!ok){ dropRecords([id]); if(was) S.weekExps[expsKey(d)]=was; else delete S.weekExps[expsKey(d)]; S.weekly.open[at]=c; S.weekly.at=at; return notSaved(btn); }
+  if(!ok){ dropRecords([id]); if(was) S.weekExps[expsKey(d)]=was; else delete S.weekExps[expsKey(d)]; S.weekly.open[at]=c; delete S.weekly.done[at]; S.weekly.at=at; return notSaved(btn); }
   await showSaved([],[id],n?(d.team?WT.saved(n):WT.todo(n)):WT.fine,d.team?{text:WT.toKits,view:'daily'}:{text:HT.back,view:'company'});
 }
 

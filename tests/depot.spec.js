@@ -1,4 +1,4 @@
-const { test, expect, month } = require('./support/app');
+const { test, expect, month, secondCopy } = require('./support/app');
 
 const LEAD = { role: 'q', kits: {} }, DAY = 24 * 3600e3;
 /** @param {object} phone @returns {object} Locator of the company's own equipment in הפלוגה. */
@@ -177,6 +177,28 @@ test('a newer date that arrives after the count was opened is used', async ({ ph
   await expect(line(phone, 'מלאי ד').locator('.bexp')).toHaveValue(month(12));
   release();
   await expect(line(phone, 'מלאי ד').locator('.bexp')).toHaveValue(month(6));
+});
+
+test('a paused count survives another open copy, and a finished one does not come back', async ({ phone, receiver }) => {
+  await phone.start(LEAD);
+  const other = await secondCopy(phone), started = async () => Object.keys((await phone.stored()).weekly.open).length;
+  await phone.tab('company');
+  await button(phone, 'store').click();
+  await mark(phone, 'תיבה א', true);
+  await phone.page.click('#bk');
+  const save = copy => copy.page.evaluate(() => saveLocal());
+  await save(other);
+  expect(await started()).toBe(1);
+  await button(phone, 'store').click();
+  await mark(phone, 'תיבה ב', true);
+  await next(phone);
+  await phone.page.click('#wf');
+  await line(phone, 'מלאי ד').locator('.noexp').click();
+  await next(phone);
+  await phone.send();
+  await expect.poll(() => receiver.log.length).toBe(1);
+  await save(other);
+  expect(await started()).toBe(0);
 });
 
 test('cancelling a change of standards works while the sheet is still being asked', async ({ phone, receiver }) => {

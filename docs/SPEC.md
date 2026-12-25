@@ -280,7 +280,7 @@ Some equipment belongs to the company and not to an ambulance. The receiver send
 1. **Full count** ("ספירה מלאה"): every item, in the steps of the list. It is due `days` days after the last one. Then a reminder says how many days passed. It never blocks anything.
 2. **Weekly look** ("הארגזים כאן"): one screen that only asks whether the boxes are there, and is sent without a summary. A missing box needs a reason. A full count in the same week counts as a look too.
 
-- An unfinished check is kept for 3 days after its last change, and goes on from הפלוגה. It never opens in the בדיקות tab. New kit lists wait while it is on the screen.
+- An unfinished check is kept for 3 days after its last change, and goes on from הפלוגה. It never opens in the בדיקות tab. Like every unfinished weekly check, it is combined with what another open copy of the app stored: the later change wins, and `weekly.done` keeps a finished one from coming back. New kit lists wait while it is on the screen.
 - Expiries are filled in and near ones shown as in the weekly check. What was missing or not in order in the last full count stays on the card until the next one, and a missing box until someone sees it.
 - The phone keeps the newest checks in `depot`, so the card works with no reception. A new activation starts it again.
 - These checks have team 0 and an empty type and vehicle. In `בדיקה שבועית` their team is empty. They are not in the table of the teams or in what to order.
