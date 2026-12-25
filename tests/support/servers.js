@@ -106,7 +106,7 @@ function activate(r, body) {
  */
 function setStandards({ daily, weekly }, changes) {
   const lists = { '': daily.parts.flatMap(p => p.items) };
-  for (const k of weekly.kits) lists[k.label] = k.parts.flatMap(p => p.items || []);
+  for (const k of [...weekly.kits, weekly.company.count]) lists[k.label] = k.parts.flatMap(p => p.items || []);
   for (const b of Object.values(weekly.boxes)) lists[b.label] = b.items;
   for (const c of changes) Object.assign(lists[c.kit].find(g => g.item === c.item), { n: c.n, optional: c.optional || undefined });
 }
@@ -163,13 +163,20 @@ function todayReply(r, body) {
 function checksReply(r, part) {
   const newest = new Map(), checks = r.log.filter(x => x.part === part).sort((a, b) => (a.ts < b.ts ? -1 : 1));
   for (const x of checks) newest.set([x[part].team, x[part].kit, x[part].copy].join('|'), { ...x[part], exps: undefined, id: x.id, by: x.by, at: x.ts });
-  return [...newest.values()].sort((a, b) => a.team - b.team);
+  return [...newest.values()].filter(x => part !== 'weekly' || x.team).sort((a, b) => a.team - b.team);
 }
 
 /** @param {object} r - The stand-in receiver. @param {number} [team] @returns {object[]} The expiry dates of the newest weekly check of each kit since the activation, as Code.js returns them. */
 function expsReply(r, team) {
-  const newest = new Map(), checks = r.log.filter(x => x.part === 'weekly' && x.weekly.exps && (!team || x.weekly.team === team) && Date.parse(x.ts) >= r.company.activation.at).sort((a, b) => (a.ts < b.ts ? -1 : 1));
+  const newest = new Map(), checks = r.log.filter(x => x.part === 'weekly' && x.weekly.exps && x.weekly.team && (!team || x.weekly.team === team) && Date.parse(x.ts) >= r.company.activation.at).sort((a, b) => (a.ts < b.ts ? -1 : 1));
   for (const { ts, weekly: { team: t, kit, copy, exps } } of checks) newest.set([t, kit, copy].join('|'), { team: t, kit, copy, at: ts, exps });
+  return [...newest.values()];
+}
+
+/** @param {object} r - The stand-in receiver. @returns {object[]} The newest check of each part of the company's own equipment since the activation, as Code.js returns them. */
+function companyReply(r) {
+  const newest = new Map(), checks = r.log.filter(x => x.part === 'weekly' && !x.weekly.team && Date.parse(x.ts) >= r.company.activation.at).sort((a, b) => (a.ts < b.ts ? -1 : 1));
+  for (const x of checks) newest.set(x.weekly.kit, { ...x.weekly, id: x.id, by: x.by, at: x.ts });
   return [...newest.values()];
 }
 
@@ -204,7 +211,7 @@ async function startReceiver() {
       if (body.action === 'company') { r.companyAsks++; return reply({ ok: true, ...(r.company && { company: r.company }), ...(r.now && { now: r.now() }) }); }
       if (body.action?.startsWith('lead')) return reply(r.company ? leadReply(r, body) : { ok: true, received: [] });
       if (body.action === 'today') return reply(todayReply(r, body));
-      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team) }) });
+      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team), company: companyReply(r) }) });
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
       if (body.action) return reply(handoverReply(r, body));
       r.posts.push(body.records.map(x => x.id));

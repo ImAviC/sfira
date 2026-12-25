@@ -48,6 +48,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - A screen can stay open overnight, so every change to a check asks `checkEnded()` or `weekEnded()` first.
 - Expiries of the weekly check (`exps`, kept in `S.weekExps`) are filled in from the last check of that kit. Read them through `lineMarks()`: `''` means that none is written on the item, null that a person cleared it. Never fill in a quantity there either.
 - Never write "חתום" about a closed kit or box where soldiers see it. The words are in `SEAL`: "בפלומבה או בשקית".
+- The company's own equipment (`weekly.company`) is a weekly check with team 0. It belongs to the lead in הפלוגה, never to the בדיקות tab, and is kept apart from the teams on the phone and in the receiver.
 - Permanent equipment never gets a button that marks it all as there. Whoever loses it pays for it.
 - An item's standard (`n`) can be null, when it is optional. People change standards in the app, so never write one in the code.
 - Handover photos live only in IndexedDB and are stored before their report. A signature must belong to the numbers shown with it, so any way back to the numbers clears it.

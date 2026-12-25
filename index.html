@@ -166,7 +166,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='22';
+const VER='23';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -193,12 +193,13 @@ function load(){ try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s) retur
 function upgraded(s){
   const out=Object.assign(blank(),s), pick=o=>({vest:o?.vest||'',aran:o?.aran||''});
   if(!s.bag&&s.mine){ out.bag=pick(s.mine); out.bagAt=pick(s.mineAt); }
+  out.weekly={...blank().weekly,...out.weekly};
   // Before version 21 a date that was typed and cleared again was kept as '', which now says that none is written on the item.
   Object.values(out.weekly.open).filter(c=>!c.last).forEach(c=>{ c.last={}; Object.values(c.marks).flatMap(Object.values).forEach(m=>{ if(m.exp==='') m.exp=null; }); });
   return out;
 }
-/* weekExps: the expiry dates the next weekly check of a kit starts from, by team, kit and number. cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
-function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{}},weekExps:{}}; }
+/* depot: the newest checks of the company's own equipment as the sheet last told them, by kit. weekExps: the expiry dates the next weekly check of a kit starts from, by team, kit and number. cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
+function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{},done:{}},weekExps:{},depot:{}}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
@@ -215,6 +216,23 @@ function keepNewestCode(text){ let o; try{ o=JSON.parse(text); }catch(e){ return
 const dropped=new Set();
 /* Reports known to have arrived. Clearing can remove one from here while the second stored copy still has it as waiting. */
 const arrived=new Set();
+/** @param {object} own @param {object} [other] @returns {object} Both, with the entry of the later `at` for each key. */
+const newestOf=(own,other)=>({...own,...Object.fromEntries(Object.entries(other||{}).filter(([k,x])=>!own[k]||own[k].at<x.at))});
+/**
+ * Combines the unfinished weekly checks, and the last dates and checks known, with those another open copy of the app stored. The
+ * later change wins. `done` says until when a check was finished or dropped, so that a copy that still holds it does not bring it back.
+ * @param {string|null|undefined} text - The stored JSON.
+ * Side effects: changes S. When the check on this screen was continued or finished in the other copy, the screen is drawn again.
+ */
+function mergeChecks(text){
+  let s; try{ s=JSON.parse(text); }catch(e){} const o=s?.weekly; if(!o?.open||s.act!==S.act) return; // those of another activation stay out
+  const now=S.weekly, shown=now.open[now.at], done={...now.done}; Object.entries(o.done||{}).forEach(([k,t])=>{ if(!(done[k]>=t)) done[k]=t; });
+  Object.entries(o.open).forEach(([k,c])=>{ if(!(now.open[k]?.ts>=c.ts)) now.open[k]=c; });
+  now.open=Object.fromEntries(Object.entries(now.open).filter(([k,c])=>!(c.ts<=done[k])));
+  now.done=Object.fromEntries(Object.entries(done).filter(([,t])=>Date.now()-t<DEPOT_MS));
+  S.weekExps=newestOf(S.weekExps,s.weekExps); S.depot=newestOf(S.depot,s.depot);
+  if(shown&&now.open[now.at]!==shown) setTimeout(redrawCheck);
+}
 /**
  * Combines the reports in a stored copy with those in memory. The app may be open twice on one phone, and
  * each copy rewrites the whole store, so whatever another copy saved has to be taken in before writing.
@@ -223,7 +241,7 @@ const arrived=new Set();
  * It also takes a newer access code, see keepNewestCode(). Past 400 reports the oldest sent ones go, here rather than after a send, or the other copy would bring them back.
  */
 function mergeRecords(text){
-  keepNewestCode(text);
+  keepNewestCode(text); mergeChecks(text);
   const byId=new Map();
   const both=[...recordsIn(text),...S.records].filter(r=>!dropped.has(r.id));
   both.forEach(r=>{ if(r.sent) arrived.add(r.id); });
@@ -2006,12 +2024,12 @@ function useCfg(cfg,version){
 /** @returns {boolean} true when this phone holds an unfinished count that would still be restored */
 const hasDraft=()=>Object.values(S.draft).some(d=>Date.now()-d.ts<12*3600e3);
 /** @returns {boolean} true when no count is under way that new lists could mix up */
-const canSwap=()=>!busy&&!qSel.size&&!hasDraft()&&view!=='receive'&&view!=='daily';
+const canSwap=()=>!busy&&!qSel.size&&!hasDraft()&&view!=='receive'&&view!=='daily'&&!(view==='company'&&atDepot());
 
 /** @returns {number} When the current activation started, in milliseconds, or 0. */
 const activationAt=()=>C.company?.activation?.at||0;
 /** Drop what the phone remembers from an earlier activation: last batches and expiries, places and open checks. Reports stay. Changes memory only. */
-function forgetOld(){ S.last={}; S.kitSeen={}; S.gone=null; S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={}; }
+function forgetOld(){ S.last={}; S.kitSeen={}; S.gone=null; S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={}; S.depot={}; }
 
 /**
  * Count a phone with no role as part of the current activation, so that it is not asked to choose again. An admin may have
@@ -2196,16 +2214,18 @@ async function setCompany(btn,change){
 /** The lead's screen: opening counts, planned openings and the handover. Side effects: replaces the screen. */
 function vCompany(){
   if(!isLead()) return go('setup');
+  if(atDepot()) return vWeekly();
   if(start) return vStart();
   const c=C.company||{opened:0,closed:0,auto:[],handover:false}, at=openSince(c,companyNow());
   const sw=(id,on,label)=>`<button type="button" class="switch" id="${id}" role="switch" aria-checked="${on}" aria-label="${label}"><i></i></button>`;
   main.innerHTML=(at?`<div class="card"><h2 class="ok">${CT.leadOpenT}</h2><p class="sub">${CT.leadOpen(at)}</p><button type="button" id="cl" style="width:100%">${CT.close}</button><p class="sub">${CT.keeps}</p></div>`
       :`<div class="card"><h2>${CT.leadClosedT}</h2><p class="sub">${CT.leadClosed}</p><button type="button" class="primary" id="op">${CT.open}</button></div>`)
-    +(S.cfg.daily?`<div id="dy"></div>${S.cfg.weekly?'<div id="wk"></div>'+standardsCard():''}${extrasCard()}`:'')
+    +(S.cfg.weekly?.company?'<div id="dp"></div>':'')+(S.cfg.daily?`<div id="dy"></div>${S.cfg.weekly?'<div id="wk"></div>'+standardsCard():''}${extrasCard()}`:'')
     +`<div class="card"><div class="rtop"><h2>${CT.auto}</h2>${sw('au',!!(plan||c.auto).length,CT.auto)}</div><div id="pl"></div></div>`
     +`<div class="card"><div class="rtop"><h2>${CT.hand}</h2>${sw('ha',c.handover,CT.hand)}</div><p class="sub">${c.handover?CT.handOn:CT.handOff}</p></div>`
     +(c.activation?`<div class="card"><h2>${AT.title}</h2><p class="sub">${AT.about}</p><button type="button" id="ns" style="width:100%">${AT.begin}</button></div>`:'');
   if(S.cfg.daily){ wireExtras(); showDailyToday(); }
+  if(S.cfg.weekly?.company) drawDepot();
   if(S.cfg.weekly){ $('#st').onclick=vStandards; showWeek(); }
   if($('#ns')) $('#ns').onclick=e=>openStart(e.currentTarget);
   if(at) $('#cl').onclick=e=>setCompany(e.currentTarget,{open:false}); else $('#op').onclick=e=>setCompany(e.currentTarget,{open:true});
@@ -2261,6 +2281,7 @@ const DT={
   short:n=>n===1?'חסר 1':`חסרים ${n}`, broken:'לא תקין', noteOf:'הערה', asking:'בודק…', noNet:'אין חיבור לגיליון. צריך קליטה כדי לראות את הבדיקות.',
   extras:'ציוד שאין תמיד', extrasAbout:'הבדיקה שואלת עליו רק כשהוא פועל כאן.', inAll:'מופיע בכל אמבולנס ALS', inNone:'כבוי: לא מופיע לאף אחד', hasnt:'אין', optional:'לא חובה. אם אין, זה לא חוסר.', also:'ציוד נוסף שנמצא',
 };
+const DEPOT_MS=3*24*3600e3;
 const CHECK_MS=4*3600e3; // an older unfinished check says nothing about what is in the ambulance now
 /** @returns {object|null} The check under way: ts, step, team, type, car, extras (which ones were on when it started), marks by item name, and note. */
 const checkNow=()=>S.check&&Date.now()-S.check.ts<CHECK_MS?S.check:null;
@@ -2281,6 +2302,7 @@ const isThere=(g,m)=>!!m&&(m.ok===true||(m.ok===false&&g.n>1&&+m.n>0));
 /** The בדיקות tab: the weekly check, or the daily one: the ambulance, then each part of the list, then a summary. A check under way opens where it stopped. */
 function vDaily(){
   if(!S.cfg.daily) return go('count');
+  if(isDepotKey(S.weekly.at)) S.weekly.at=''; // it goes on from הפלוגה
   if(S.cfg.weekly&&S.weekly.on) return vWeekly();
   const c=checkNow(), parts=S.cfg.daily.parts;
   if(!c||c.step<0) return vCrew();
@@ -2488,7 +2510,7 @@ async function askChecks(part,team){
   if(!SYNC()||!navigator.onLine) return false;
   const j=await post({action:part,...(team&&{team})},20000).catch(()=>null); if(!j?.ok||!j.checks) return false;
   sheetChecks[part]=j.checks;
-  if(part==='weekly'){ if(team) keepExps(j.exps||[]); else sheetExps=j.exps||null; }
+  if(part==='weekly'){ if(team) keepExps(j.exps||[]); else sheetExps=j.exps||null; keepDepot(j.company||[]); }
   return true;
 }
 /**
@@ -2547,7 +2569,7 @@ const WT={
   title:'בדיקה שבועית', weekly:'שבועית', share:'אפשר להתחלק: כל אחד בודק ערכה אחרת, מהטלפון שלו.', swap:'החלפה', crew:'המשך', check:'לבדיקה', resume:'המשך', done:'✓ נבדק', optional:'לא חובה', some:(n,all)=>`${n} מתוך ${all}`,
   todo:n=>n===1?'דבר אחד להשלמה':`${n} דברים להשלמה`, drugs:'נבדקים רק בספירת הסמים, לא כאן.', when:(at,by)=>`${dayOf(at)===dayOf(Date.now())?'היום':`יום ${WEEK[new Date(dayOf(at)+'T12:00:00Z').getUTCDay()]}`} ב-${hourOf(at)}${by?`, ${by}`:''}`,
   which:'איזה מהם?', whichAbout:n=>`יש ${n} באמבולנס. כל אחד מקבל מספר, ומי שמתחלק בוחר מספר אחר.`, started:'התחיל',
-  step:(kit,n,all,c)=>`${kit} · שלב ${n} מתוך ${all} · צוות ${c.team}`, already:c=>`כבר נבדק השבוע: ${WT.when(c.at,c.own?'מהטלפון הזה':c.by)}. בדיקה נוספת תחליף אותה.`,
+  step:(kit,n,all,c)=>`${kit} · שלב ${n} מתוך ${all}${c.team?` · צוות ${c.team}`:''}`, already:c=>`כבר נבדק השבוע: ${WT.when(c.at,c.own?'מהטלפון הזה':c.by)}. בדיקה נוספת תחליף אותה.`,
   sealedAbout:'סגורה בפלומבה או בשקית, ושלמה? לא סופרים מה שבפנים.', closed:'סגורה', open:'פתוחה', gone:'חסרה', later:'כשהיא פתוחה, האפליקציה תשאל בהמשך על כל פריט שבה.', reseal:'פתוחה, צריך לסגור בפלומבה או בשקית',
   gearAbout:'לא מתכלה, ואם הוא אובד משלמים עליו. לכן אין כאן "הכול נמצא".', why:'מה קרה? (חובה)', whys:['לא נמצא, מחפשים','אבד','נשבר / נפגם','בתיקון','הועבר לערכה אחרת','אחר'],
   fill:'✓ השאר לפי התקן', std:n=>`תקן ${n}`, exp:'תוקף', noExp:'לא כתוב', expAbout:'תוקף: של מה שיפוג ראשון. אם לא כתוב תוקף על הפריט, לסמן "לא כתוב".', past:'פג תוקף', near:'יפוג בקרוב',
@@ -2557,16 +2579,33 @@ const WT={
   week:'בדיקה שבועית, השבוע', weekAbout:'מיום ראשון עד שבת. אדום: מספר הדברים להשלמה.', team:'צוות', teams:l=>l.length===1?`צוות ${l[0]}`:`צוותים ${l.join(', ')}`,
   order:'מה להזמין', orderAbout:'סך הכול מכל הצוותים', gear:'ציוד קבוע שלא נמצא', soonList:'פג תוקף או יפוג בקרוב', faults:'לא תקין', notes:'הערות', nothing:'אין מה להשלים בבדיקות של השבוע.',
 };
+/** @returns {object[]} The two checks of the company's own equipment, the full count and the weekly look. None when the receiver sends none. */
+const depotKits=()=>{ const c=S.cfg?.weekly?.company; return c?[c.count,c.look]:[]; };
+/** @param {string} key - From weekKey(). @returns {boolean} True for the company's own equipment, which has no team. */
+const isDepotKey=key=>key.startsWith('0|');
+/** @returns {boolean} True when a check of the company's own equipment is open now. */
+const atDepot=()=>isDepotKey(S.weekly.at)&&!!weekNow();
+/** @param {object} c - An unfinished check. @returns {boolean} True when it can still be continued. The full count of the company's equipment is long, and nobody uses that equipment meanwhile, so it waits longer. */
+const isFresh=c=>Date.now()-c.ts<(c.team?CHECK_MS:DEPOT_MS);
 /** @param {string} key @returns {object|undefined} A kit of the weekly check. */
-const weekKit=key=>S.cfg?.weekly?.kits.find(k=>k.key===key);
+const weekKit=key=>[...(S.cfg?.weekly?.kits||[]),...depotKits()].find(k=>k.key===key);
 /** @returns {object|null} The kit being checked now: ts, step, team, type, car, kit, copy, note, marks by part and then by item, and last (expiry dates of the check before, see lastExps()). */
-const weekNow=()=>{ const c=S.weekly.open[S.weekly.at]; return c&&Date.now()-c.ts<CHECK_MS&&weekKit(c.kit)?c:null; };
+const weekNow=()=>{ const c=S.weekly.open[S.weekly.at]; return c&&isFresh(c)&&weekKit(c.kit)?c:null; };
 /** @param {object} crew @param {string} kit @param {number} copy @returns {string} Where an unfinished check is kept. */
 const weekKey=(crew,kit,copy)=>[crew.team,crew.type,crew.car,kit,copy].join('|');
 /** @param {string} key - From weekKey(). @returns {boolean} True when something was marked there. Opening a kit only to look does not count. */
 const isStarted=key=>Object.keys(S.weekly.open[key]?.marks||{}).length>0;
+/** Forgets an unfinished check, also in another open copy of the app. @param {string} key - From weekKey(). @param {number} [ts] - Up to which change. A check that only expired gives its own, so that a newer one begun in the other copy stays. */
+function endCheck(key,ts=Date.now()){ delete S.weekly.open[key]; S.weekly.done[key]=Math.max(ts,S.weekly.done[key]||0); }
+/** @param {string} key - From weekKey(). @returns {number} The time for a change now. It is later than the end of the last check of this kit, also when the phone's clock was moved back. */
+const changeTime=key=>Math.max(Date.now(),(S.weekly.done[key]||0)+1);
+/** Draws the weekly check again after another open copy of the app changed it. When it was finished there, its list of kits comes back. Side effects: replaces the screen. */
+function redrawCheck(){
+  if(!S.weekly.open[S.weekly.at]) S.weekly.at='';
+  if(!busy&&(view==='company'||(view==='daily'&&S.weekly.on))) go(view);
+}
 /** Keeps the check on the phone after a change. Side effects: writes phone storage. */
-function keepWeek(){ weekNow().ts=Date.now(); saveLocal(); }
+function keepWeek(){ weekNow().ts=changeTime(S.weekly.at); saveLocal(); }
 /**
  * Ends a check that is too old, as checkEnded() does for the daily one.
  * @returns {boolean} True when it ended.
@@ -2574,11 +2613,12 @@ function keepWeek(){ weekNow().ts=Date.now(); saveLocal(); }
  */
 function weekEnded(){
   if(weekNow()) return false;
-  delete S.weekly.open[S.weekly.at]; S.weekly.at=''; saveLocal(); toast(DT.old,6000); go('daily'); return true;
+  const home=isDepotKey(S.weekly.at)?'company':'daily'; const old=S.weekly.open[S.weekly.at]; if(old) endCheck(S.weekly.at,old.ts); S.weekly.at=''; saveLocal(); toast(home==='company'?HT.old:DT.old,6000); go(home); return true;
 }
 /** Moves to another step, or back to the kits before the first. @param {number} step Side effects: writes phone storage and replaces the screen. */
 function weekStep(step){
   if(weekEnded()) return;
+  if(step<0&&atDepot()){ S.weekly.at=''; saveLocal(); return go('company'); }
   if(step<0) S.weekly.at=''; else { weekNow().step=step; keepWeek(); }
   saveLocal(); vWeekly(); scrollTo(0,0);
 }
@@ -2615,7 +2655,7 @@ function lastExps(c){
 /* Fills the step on the screen with dates that arrived after it was drawn. */
 let refillStep=()=>{};
 /** Takes dates that arrived after a kit was opened. Steps already passed keep the dates that were seen in them. Side effects: changes the screen. */
-function lateExps(){ const c=weekNow(); if(!c||view!=='daily') return; c.last=lastExps(c); refillStep(); }
+function lateExps(){ const c=weekNow(); if(!c||view!==(c.team?'daily':'company')) return; c.last=lastExps(c); refillStep(); }
 /** Asks for the expiry dates of the last ambulance checked here, so that they are known also with no reception later. Side effects: as askChecks() and lateExps(). */
 function refreshExps(){ if(S.crew&&S.cfg?.weekly) askChecks('weekly',S.crew.team).then(ok=>{ if(ok) lateExps(); }); }
 
@@ -2632,7 +2672,7 @@ function vWeekCrew(){
 }
 /** The kits of the ambulance, and which were checked this week. Side effects: asks the sheet, and forgets unfinished checks that are too old. */
 function vWeekKits(){
-  const crew=S.crew, old=Object.keys(S.weekly.open).filter(k=>Date.now()-S.weekly.open[k].ts>=CHECK_MS); old.forEach(k=>{ delete S.weekly.open[k]; }); if(old.length) saveLocal();
+  const crew=S.crew, old=Object.keys(S.weekly.open).filter(k=>!isFresh(S.weekly.open[k])); old.forEach(k=>endCheck(k,S.weekly.open[k].ts)); if(old.length) saveLocal();
   main.innerHTML=`${halfHtml()}<div class="card" id="wl"><h2>${WT.title}</h2><p class="sub">${DT.team} ${crew.team} · ${crew.type} · ${esc(crew.car)} <button type="button" class="link" id="sw">${WT.swap}</button></p><p class="sub">${WT.share}</p><div id="wr"></div></div>
     <div class="card"><h2>${DT.drugs}</h2><p class="sub">${WT.drugs}</p></div>`;
   const box=$('#wr'), kits=S.cfg.weekly.kits.filter(k=>!k.als||crew.type==='ALS');
@@ -2655,10 +2695,11 @@ function vWeekWhich(kit){
     <div class="chips" id="wn">${Array.from({length:kit.n},(_,i)=>`<button type="button" data-n="${i+1}">${i+1}<small>${state(i+1)}</small></button>`).join('')}</div></div>`;
   $('#bk').onclick=vWeekKits; $('#wn').onclick=e=>{ const b=e.target.closest('button'); if(b) startKit(kit,+b.dataset.n); }; scrollTo(0,0);
 }
-/** Starts a kit, or goes on with it. @param {object} kit @param {number} copy - Which one, when an ambulance has several. Side effects: writes phone storage and replaces the screen. */
-function startKit(kit,copy){
-  const at=weekKey(S.crew,kit.key,copy); S.weekly.at=at;
-  if(!weekNow()||!isStarted(at)) S.weekly.open[at]={...S.crew,kit:kit.key,copy,step:0,note:'',marks:{},last:lastExps({team:S.crew.team,kit:kit.key,copy}),ts:Date.now()};
+/** Starts a kit, or goes on with it. @param {object} kit @param {number} copy - Which one, when an ambulance has several. @param {object} [crew] - Team, type and car. Side effects: writes phone storage and replaces the screen. */
+function startKit(kit,copy,crew=S.crew){
+  const at=weekKey(crew,kit.key,copy); S.weekly.at=at;
+  if(!weekNow()||!isStarted(at)) S.weekly.open[at]={...crew,kit:kit.key,copy,step:0,note:'',marks:{},last:lastExps({team:crew.team,kit:kit.key,copy}),ts:changeTime(at)};
+  else weekNow().last=lastExps(weekNow());
   saveLocal(); vWeekly(); scrollTo(0,0);
 }
 
@@ -2791,14 +2832,14 @@ function keepSeen(c,step){ Object.entries(c.marks[step.id]||{}).forEach(([name,m
  * @param {object[]} steps - From weekSteps().
  */
 function vWeekPart(c,steps){
-  const step=steps[c.step], part=PARTS_OF[step.kind], lines=part.lines(step), kit=weekKit(c.kit), done=c.step?null:weekChecks(c.team).get(`${c.kit}|${c.copy}`);
+  const step=steps[c.step], part=PARTS_OF[step.kind], lines=part.lines(step), look=c.kit===S.cfg.weekly.company?.look.key, done=c.step||!c.team?null:weekChecks(c.team).get(`${c.kit}|${c.copy}`);
   const filled=()=>lines.some(u=>c.last?.[`${step.box||''}|${u.name}`]);
   const mark=u=>lineMarks(c,step,u.name), set=(u,o)=>{ if(weekEnded()) return; c.marks[step.id]={...c.marks[step.id],[u.name]:{...c.marks[step.id]?.[u.name],...o}}; keepWeek(); clearErr(); };
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div>${done?`<div class="note">${esc(WT.already(done))}</div>`:''}
-    <div class="card" id="wp"><div class="sub">${esc(WT.step(kitName(c),c.step+1,steps.length,c))}</div><h2>${esc(step.title)}</h2>${part.about?`<p class="sub">${part.about}</p>`:''}
+    <div class="card" id="wp">${look?'':`<div class="sub">${esc(WT.step(kitName(c),c.step+1,steps.length,c))}</div>`}<h2>${esc(step.title)}</h2>${look?`<p class="sub">${HT.look}</p>`:part.about?`<p class="sub">${part.about}</p>`:''}${!look&&!c.team&&!c.step?`<p class="sub">${HT.pause}</p>`:''}
     ${step.kind==='boxes'||step.items?.some(g=>g.exp)?`<p class="sub">${WT.expAbout}</p>`:''}<div class="sub fromlast ${filled()?'':'hidden'}">${WT.fromLast}</div>
     ${step.kind==='stock'?`<div class="toolbar"><button type="button" class="soft" id="wf">${WT.fill}</button></div>`:''}${lines.map((u,i)=>`<div class="row" data-i="${i}">${part.html(u,mark(u),i)}</div>`).join('')}</div>
-    <button type="button" class="primary" id="go">${c.step+1<steps.length?DT.next:DT.sum}</button>`;
+    <button type="button" class="primary" id="go">${look?DT.send:c.step+1<steps.length?DT.next:DT.sum}</button>`;
   const rows=$$('#wp .row'), wire=(row,i)=>part.wire(row,lines[i],()=>mark(lines[i]),o=>set(lines[i],o),()=>draw(row,i)), draw=(row,i)=>{ row.innerHTML=part.html(lines[i],mark(lines[i]),i); wire(row,i); };
   rows.forEach(wire); refillStep=()=>{ $('#wp .fromlast')?.classList.toggle('hidden',!filled()); rows.forEach((row,i)=>{ if($('.bexp',row)&&c.marks[step.id]?.[lines[i].name]?.exp===undefined){ const {exp}=mark(lines[i]); $('.bexp',row).value=exp||''; showExp(row,exp); } }); };
   if($('#wf')) $('#wf').onclick=()=>{
@@ -2807,7 +2848,7 @@ function vWeekPart(c,steps){
     c.marks[step.id]={...c.marks[step.id],...Object.fromEntries(left)}; keepWeek(); clearErr(); rows.forEach(draw);
   };
   $('#bk').onclick=()=>weekStep(c.step-1);
-  $('#go').onclick=()=>{ clearErr(); const i=lines.findIndex(u=>part.todo(u,mark(u))); if(i>=0) return errAt($('#go'),part.todo(lines[i],mark(lines[i])),rows[i]); keepSeen(c,step); weekStep(c.step+1); };
+  $('#go').onclick=()=>{ clearErr(); const i=lines.findIndex(u=>part.todo(u,mark(u))); if(i>=0) return errAt($('#go'),part.todo(lines[i],mark(lines[i])),rows[i]); keepSeen(c,step); if(look) return submitWeek(); weekStep(c.step+1); };
 }
 /** @param {object} c - From weekNow(), or a check from the sheet. @returns {string} The kit's name, with a number when an ambulance has several. */
 const kitName=c=>{ const kit=weekKit(c.kit); return kit?kit.label+(kit.n>1?` ${c.copy}`:''):c.kit; };
@@ -2831,7 +2872,7 @@ function vWeekSum(c,steps){
   const d=weekReport(c), rec=(x,text)=>`<div class="rec"><b>${esc(x.box?`${x.box}, ${x.item}`:x.item)}</b><div class="sub">${esc(text)}</div></div>`, lack=m=>[m.std>1?DT.of(m.n,m.std):'',m.why].filter(Boolean).join(' · ');
   const part=(list,title,text)=>list.length?`<h3>${title(list.length)}</h3>${list.map(x=>rec(x,text(x))).join('')}`:'';
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div>
-    <div class="card" id="ds"><div class="sub">${esc(kitName(c))} · ${DT.team} ${d.team} · ${d.type} · ${esc(d.car)}</div><h2>${DT.check}</h2><div class="okmsg">${DT.found(d.of-d.missing.length)}</div>
+    <div class="card" id="ds"><div class="sub">${esc(kitName(c))}${d.team?` · ${DT.team} ${d.team} · ${d.type} · ${esc(d.car)}`:''}</div><h2>${DT.check}</h2><div class="okmsg">${DT.found(d.of-d.missing.length)}</div>
     ${part(d.missing.filter(m=>m.gear),WT.gearGone,lack)}${part(d.missing.filter(m=>!m.gear),DT.missing,lack)}${part(d.faults,DT.faults,f=>f.text)}${part(d.expiring,WT.expiring,x=>expText(x.exp))}
     <label for="dn">${DT.note}</label><input id="dn" maxlength="200" value="${esc(c.note)}"></div>
     <button type="button" class="primary" id="go">${DT.send}</button><p class="sub" style="text-align:center">${DT.offline}</p>`;
@@ -2846,15 +2887,65 @@ function vWeekSum(c,steps){
 async function submitWeek(){
   if(busy||weekEnded()) return; const btn=$('#go'), at=S.weekly.at, c=weekNow(); clearErr();
   busy=true; btn.disabled=true; btn.textContent='שומר…';
-  const d=weekReport(c), n=weekTodo(d), id=addRecord({kit:WT.title,mkt:'',no:d.team,loc:S.site,rows:[],weekly:d}); delete S.weekly.open[at]; S.weekly.at='';
+  const d=weekReport(c), n=weekTodo(d), id=addRecord({kit:WT.title,mkt:'',no:d.team,loc:S.site,rows:[],weekly:d}); endCheck(at); S.weekly.at='';
   const was=S.weekExps[expsKey(d)]; S.weekExps[expsKey(d)]={at:S.records.find(r=>r.id===id).ts,exps:d.exps};
   const ok=await save(); busy=false;
-  if(!ok){ dropRecords([id]); if(was) S.weekExps[expsKey(d)]=was; else delete S.weekExps[expsKey(d)]; S.weekly.open[at]=c; S.weekly.at=at; return notSaved(btn); }
-  await showSaved([],[id],n?WT.saved(n):WT.fine,{text:WT.toKits,view:'daily'});
+  if(!ok){ dropRecords([id]); if(was) S.weekExps[expsKey(d)]=was; else delete S.weekExps[expsKey(d)]; c.ts=changeTime(at); S.weekly.open[at]=c; delete S.weekly.done[at]; S.weekly.at=at; return notSaved(btn); }
+  await showSaved([],[id],n?(d.team?WT.saved(n):WT.todo(n)):WT.fine,d.team?{text:WT.toKits,view:'daily'}:{text:HT.back,view:'company'});
+}
+
+/* ============ THE COMPANY'S OWN EQUIPMENT ============ */
+/* It belongs to no ambulance, so the equipment lead checks it: everything is counted about once a month, and each week the lead
+   only sees that the boxes are there. It is checked with the screens of the weekly check, as a kit with team 0. */
+const HT={
+  about:'ציוד פלוגתי. בודק/ת אותה אחראי/ת הצר״פ.', count:'ספירה מלאה', every:'פעם בחודש', never:'עוד לא נספרה בהפעלה הזו', last:(d,next)=>`האחרונה ${d} · הבאה עד ${next}`, late:n=>`הגיע הזמן לספור. עברו ${n} ימים`, was:d=>`האחרונה ${d}`,
+  here:'הארגזים כאן', weekly:'פעם בשבוע · השבוע עוד לא נבדק', did:'נבדק השבוע ✓', toCount:'לספירה', look:'לא פותחים ולא סופרים. רק לראות שהם במקום.', pause:'אפשר לעצור באמצע ולהמשיך עד 3 ימים אחר כך.', back:'חזרה למסך הפלוגה', open:'מה להשלים', old:'עברו יותר מ-3 ימים, אז צריך להתחיל את הספירה מחדש',
+};
+/* What stands for the ambulance in its reports. */
+const DEPOT={team:0,type:'',car:''};
+/** Remembers what the sheet knows about the company's own equipment, for a time without reception. @param {object[]} list - `company` of the reply. Side effects: writes phone storage. */
+function keepDepot(list){
+  if(!list.length) return;
+  const news=Object.fromEntries(list.map(x=>[x.kit,x])); S.depot={...S.depot,...news}; patchStored(o=>{ o.depot={...o.depot,...news}; });
+  keepExps(list.filter(x=>x.exps).map(({team,kit,copy,at,exps})=>({team,kit,copy,at,exps})));
+}
+/** @param {string} key - A kit's key. @returns {object|undefined} Its newest check in this activation, from the sheet or from this phone. */
+function lastDepot(key){
+  const own=S.records.filter(r=>r.weekly?.kit===key).map(r=>({...r.weekly,by:r.by,at:r.ts}));
+  return [...own,S.depot[key]].filter(x=>x&&new Date(x.at)>=activationAt()).sort((a,b)=>a.at<b.at?-1:1).pop();
+}
+/** @param {string} item @param {string} where @param {string} right @returns {string} HTML of one thing to complete. */
+const depotRec=(item,where,right)=>`<div class="rec rtop"><div class="name"><b>${esc(item)}</b><div class="sub">${esc(where)}</div></div><b class="bad">${esc(right)}</b></div>`;
+/** @param {object} kit @param {string} name @param {string} about - HTML. @param {string} look - Class of the button. @param {string} text @returns {string} HTML of one of the two checks. */
+function depotRow(kit,name,about,look,text){
+  const at=weekKey(DEPOT,kit.key,1), going=isStarted(at)&&isFresh(S.weekly.open[at]);
+  return `<div class="row rtop"><div class="name">${name}${about}</div><button type="button" data-k="${esc(kit.key)}" class="${going?'':look}">${going?WT.resume:text}</button></div>`;
+}
+/** @param {object} [full] - The newest full count. @param {number} days - How often it is due. @returns {{late: boolean, html: string}} When it was made, and when the next one is due. */
+function depotDue(full,days){
+  const sub=text=>`<div class="sub">${text}</div>`; if(!full) return {late:false,html:sub(`${HT.every} · ${HT.never}`)};
+  const date=(t,add=0)=>new Date(Date.parse(dayOf(t))+add*864e5).toISOString().slice(5,10).split('-').reverse().join('/'), ago=Math.round((Date.parse(dayOf(Date.now()))-Date.parse(dayOf(full.at)))/864e5), late=ago>days;
+  return {late,html:late?`<div><b class="bad">${HT.late(ago)}</b></div>${sub(HT.was(date(full.at)))}`:sub(`${HT.every} · ${HT.last(date(full.at),date(full.at,days))}`)};
+}
+/** @returns {string} HTML of the state of the company's own equipment, and of what has to be completed or is about to expire. */
+function depotHtml(){
+  const {label,count,look}=S.cfg.weekly.company, full=lastDepot(count.key), seen=lastDepot(look.key), newest=!full||(seen&&seen.at>full.at)?seen:full; // a full count sees the boxes too
+  const due=depotDue(full,count.days), here=!!newest&&weekOf(newest.at)===weekOf(Date.now()), isBox=m=>look.parts.some(p=>p.items.some(g=>g.item===m.item));
+  const missing=[...(newest?.missing||[]).filter(isBox),...(full?.missing||[]).filter(m=>!isBox(m))], card=(title,list)=>list.length?`<div class="card"><h2>${esc(label)}: ${title}</h2>${list.join('')}</div>`:'';
+  const near=Object.entries(lastExps({team:0,kit:count.key,copy:1})).filter(([,exp])=>expNear(exp)).sort((a,b)=>a[1]<b[1]?-1:1);
+  return `<div class="card"><h2>${esc(label)}</h2><p class="sub">${HT.about}</p>${depotRow(count,HT.count,due.html,due.late?'soft':'',HT.toCount)}
+    ${depotRow(look,HT.here,`<div class="sub">${here?HT.did:HT.weekly}</div>`,here?'did':'',here?WT.done:WT.check)}</div>`
+    +card(HT.open,[...missing.map(m=>depotRec(m.item,[m.box,m.why].filter(Boolean).join(' · '),DT.short(m.std-m.n))),...(full?.faults||[]).map(f=>depotRec(f.item,'',f.text))])
+    +card(WT.soonList,near.map(([at,exp])=>{ const [box,item]=at.split('|'); return depotRec(item,box,expText(exp)); }));
+}
+/** Draws the company's own equipment in הפלוגה. It is drawn again after each answer of the sheet, see showWeek(). */
+function drawDepot(){
+  const box=$('#dp'); if(!box) return; keepPlace(box,()=>{ box.innerHTML=depotHtml(); });
+  box.onclick=e=>{ const b=e.target.closest('button'); if(b) startKit(weekKit(b.dataset.k),1,DEPOT); };
 }
 
 /** Shows the lead which kits were checked this week and what has to be completed. Side effects: network, and fills its place on the הפלוגה screen. */
-async function showWeek(){ await showChecks('weekly','#wk',WT.week,weekHtml); }
+async function showWeek(){ await showChecks('weekly','#wk',WT.week,weekHtml); if(S.cfg.weekly.company){ drawDepot(); lateExps(); } }
 /** @param {object[]} checks - This week's newest check of each kit. @returns {string} HTML. */
 function weekHtml(checks){
   const {kits}=S.cfg.weekly, teams=Array.from({length:S.cfg.daily.teams},(_,i)=>i+1);
@@ -2891,7 +2982,7 @@ const standardsCard=()=>`<div class="card"><h2>${NT.title}</h2><p class="sub">${
 /** @returns {{check: string, kit: string, items: object[]}[]} Every list that has standards. `kit` is the name the receiver knows it by, and empty for the daily check. */
 function standardLists(){
   const {daily,weekly}=S.cfg;
-  return [{check:'daily',kit:'',items:daily.parts.flatMap(p=>p.items)},...[...weekly.kits.map(k=>({check:'weekly',kit:k.label,items:k.parts.flatMap(p=>p.items||[])})),...Object.values(weekly.boxes).map(b=>({check:'weekly',kit:b.label,items:b.items}))].filter(l=>l.items.length)];
+  return [{check:'daily',kit:'',items:daily.parts.flatMap(p=>p.items)},...[...[...weekly.kits,...depotKits().slice(0,1)].map(k=>({check:'weekly',kit:k.label,items:k.parts.flatMap(p=>p.items||[])})),...Object.values(weekly.boxes).map(b=>({check:'weekly',kit:b.label,items:b.items}))].filter(l=>l.items.length)];
 }
 /** @returns {{check: string, kit: string, g: object}[]} The items on the screen: those found by the search in all kits, or those of the chosen kit. */
 function standardItems(){
@@ -2919,7 +3010,7 @@ function vStandards(){
   if($('#sk')) $('#sk').onchange=e=>{ std.kit=e.target.value; std.q=$('#sq').value=''; drawStandards(); };
   $('#sq').oninput=e=>{ std.q=e.target.value; drawStandards(); };
   $('#go').onclick=()=>{
-    clearErr(); const bad=[...std.changes.values()].find(x=>x.n===null?!x.optional:!Number.isInteger(x.n)||x.n<1||x.n>999);
+    clearErr(); const bad=[...std.changes.values()].find(x=>x.n===null?!x.optional:!Number.isInteger(x.n)||x.n<1||x.n>9999);
     if(bad) return errAt($('#go'),NT.bad(bad.item)); vStandardsReview();
   };
   drawStandards(); scrollTo(0,0);
@@ -3244,7 +3335,7 @@ function showOthers(){
 function vOutbox(){
   takeStored();
   const pend=S.records.filter(r=>!r.sent); shownWaiting=pend.length; const done=S.records.filter(r=>r.sent).slice(-12).reverse();
-  const line=r=>r.weekly?`${WT.title} · ${DT.team} ${r.no} · ${esc(weekKit(r.weekly.kit)?.label||'')} · ${fmt(r.ts)}`:r.daily?`${DT.title} · ${DT.team} ${r.no} · ${fmt(r.ts)}`:`${r.ho||r.took?`קבלת ${PARTS[r.part||'drugs']}: `:''}${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
+  const line=r=>r.weekly?`${WT.title}${r.no?` · ${DT.team} ${r.no}`:''} · ${esc(weekKit(r.weekly.kit)?.label||'')} · ${fmt(r.ts)}`:r.daily?`${DT.title} · ${DT.team} ${r.no} · ${fmt(r.ts)}`:`${r.ho||r.took?`קבלת ${PARTS[r.part||'drugs']}: `:''}${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
   main.innerHTML=`<div class="card"><h2>שליחה</h2>${!SYNC()?'<div class="note">כתובת השליחה לא הוגדרה. הכל נשמר במכשיר.</div>':''}
     <p>${pend.length?pend.length+' דיווחים ממתינים':photosLeft?'כל הדיווחים נשלחו ✓':'הכל נשלח ✓'}</p>${photosLeft?`<p>${photosLeft} תמונות ממתינות</p>`:''}${Object.keys(S.draft).filter(i=>Date.now()-S.draft[i].ts<12*3600e3).map(i=>{const [k,no]=i.split('-');return `<div class="note">ספירה שהתחילה ולא נשמרה: ${esc(KITS[k]?.label||k)} ${no}. חזור/י ל"ספירה" ולחצ/י שליחה.</div>`;}).join('')}${pend.map(r=>`<div class="rec">⏳ ${line(r)}</div>`).join('')}
     <div style="margin-top:12px"><button type="button" class="primary" id="sn">שלח עכשיו</button></div><p class="sub" id="sres"></p></div>
@@ -3329,7 +3420,9 @@ async function sendBatch(list){
   save(); badge(); refreshOutbox(); return {ok:j.ok,error:j.error,sent:ok.size};
 }
 setInterval(()=>{ trySync().then(askOthers); if($('#shut')) refreshCompany(); },60000);
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); } });
+/* Another open copy of the app may have changed the check on this screen. */
+addEventListener('storage',e=>{ if(e.key===KEY&&!busy) mergeChecks(e.newValue); });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ takeStored(); trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); } });
 
 net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); refreshExps();
 }

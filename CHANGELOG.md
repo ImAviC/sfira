@@ -2,6 +2,12 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 23
+
+- The equipment lead checks the company's own equipment in הפלוגה: a full count about once a month, with a reminder when it is due, and each week one short screen that asks whether the boxes are there.
+- What is missing, expired or about to expire there is shown on the same screen. An unfinished count waits on the phone for 3 days.
+- Fixed: an unfinished weekly check could disappear when the app was open twice on one phone.
+
 ## Version 22
 
 - The admin signs in with a name and the code. A role, a place and a kit are no longer needed first, and the header says מנהל.
