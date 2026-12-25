@@ -1842,7 +1842,8 @@ function vAdminLogin(){
     if(!name) return errAt(b,'מלא/י שם. הוא נרשם ליד כל שינוי.',typed); if(!c) return;
     // Only a confirmed code opens admin mode. Until then a count could be sent from a phone that has no role.
     const j=await adminSave(b,()=>adminPost('adminLogin',{adminCode:c,by:name})); if(!j) return;
-    admin=c; S.name=name; if(!S.role&&!S.act&&!S.records.length) joinActivation(); save();
+    admin=c; if(!S.name) S.name=name; // settings may have saved another name while the code was checked
+    if(!S.role&&!S.act&&!S.records.length) joinActivation(); save();
     showTabs(); go('admin');
   };
 }
@@ -2017,7 +2018,7 @@ function forgetOld(){ S.last={}; S.kitSeen={}; S.gone=null; S.crew=null; S.check
  * counted on it before, in an earlier activation, and that is forgotten first. Changes memory only.
  */
 function joinActivation(){
-  if(activationAt()>S.act&&(S.act||S.records.length)) forgetOld();
+  if(activationAt()>S.act) forgetOld();
   S.act=C.company?activationAt():companyNow();
 }
 

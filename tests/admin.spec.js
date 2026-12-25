@@ -1,4 +1,4 @@
-const { test, expect, month } = require('./support/app');
+const { test, expect, month, STORE } = require('./support/app');
 const { ADMIN_CODE } = require('./support/kits');
 
 /** Signs in as admin from settings. @param {object} phone @param {string} [code] Side effects: one network request. */
@@ -115,6 +115,35 @@ test('a role chosen after admin use does not bring back batches of an earlier ac
   await phone.setup({ kits: { mm: '3' } });
   const { last, records, role } = await phone.stored();
   expect([role, Object.keys(last), records.length]).toEqual(['medic', [], 1]);
+});
+
+test('batches seen by the admin before the first activation are forgotten too', async ({ phone, receiver }) => {
+  await firstSignIn(phone, 'בודק', ADMIN_CODE);
+  await expect(phone.page.locator('#mf')).toBeVisible();
+  await phone.tab('count');
+  await openMedicKit(phone, 4);
+  await phone.page.locator('.cnt').first().fill('1'); // an open count puts off the clearing
+  await phone.page.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.last = { old: { batch: 'OLD' } }; localStorage.setItem(k, JSON.stringify(s)); }, STORE);
+  receiver.company = { ...receiver.company, activation: { id: 'first', at: Date.now() + 1000 } };
+  await phone.reopen();
+  await phone.setup({ kits: { mm: '3' } });
+  expect((await phone.stored()).last).toEqual({});
+});
+
+test('a name saved in settings while the admin code is checked is not replaced', async ({ phone }) => {
+  await phone.open();
+  await phone.join();
+  await phone.page.click('#adm');
+  await phone.page.fill('#nm', 'שם ישן');
+  await phone.page.fill('#ac', ADMIN_CODE);
+  let release; const held = new Promise(go => { release = go; });
+  await phone.page.route('**', async route => { if ((route.request().postData() || '').includes('adminLogin')) await held; await route.continue(); });
+  await phone.page.click('#al');
+  await phone.tab('setup');
+  await phone.setup({ name: 'שם חדש' });
+  release();
+  await expect(phone.page.locator('#mf')).toBeVisible();
+  expect((await phone.stored()).name).toBe('שם חדש');
 });
 
 test('settings of the admin ask only for a name and keep what the medic chose', async ({ phone }) => {
