@@ -162,8 +162,15 @@ function todayReply(r, body) {
 /** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @returns {object[]} The newest check of each team, or of each kit of a team, as Code.js returns them. */
 function checksReply(r, part) {
   const newest = new Map(), checks = r.log.filter(x => x.part === part).sort((a, b) => (a.ts < b.ts ? -1 : 1));
-  for (const x of checks) newest.set([x[part].team, x[part].kit, x[part].copy].join('|'), { ...x[part], id: x.id, by: x.by, at: x.ts });
+  for (const x of checks) newest.set([x[part].team, x[part].kit, x[part].copy].join('|'), { ...x[part], exps: undefined, id: x.id, by: x.by, at: x.ts });
   return [...newest.values()].sort((a, b) => a.team - b.team);
+}
+
+/** @param {object} r - The stand-in receiver. @param {number} [team] @returns {object[]} The expiry dates of the newest weekly check of each kit since the activation, as Code.js returns them. */
+function expsReply(r, team) {
+  const newest = new Map(), checks = r.log.filter(x => x.part === 'weekly' && x.weekly.exps && (!team || x.weekly.team === team) && Date.parse(x.ts) >= r.company.activation.at).sort((a, b) => (a.ts < b.ts ? -1 : 1));
+  for (const { ts, weekly: { team: t, kit, copy, exps } } of checks) newest.set([t, kit, copy].join('|'), { team: t, kit, copy, at: ts, exps });
+  return [...newest.values()];
 }
 
 /**
@@ -172,7 +179,7 @@ function checksReply(r, part) {
  * mode: 'ok' | 'down' (drops the connection) | 'loseReply' (logs, then drops the connection)
  *     | 'reject' (answers ok:false) | 'partial' (takes only the first report) | 'hold' (waits for release())
  * `last` is what the sheet holds for any kit asked about, with `lots` as from version 16, `moved` the bags received by others (both the drugs and the equipment, unless `part` names one), and `photos` those that arrived.
- * Set `beforeHandovers` to answer like a script that does not know handovers.
+ * Set `beforeExps` to answer like a script from before version 21, which keeps no expiry dates, and `beforeHandovers` to answer like a script that does not know handovers.
  * `counting` is who the receiver says is counting now, `asks` keeps the requests about others, and `old` answers them
  * as a script from before version 9 does.
  * `company` is what the lead decided: counting is open and the full handover is on, unless a test changes it. Null answers
@@ -197,7 +204,7 @@ async function startReceiver() {
       if (body.action === 'company') { r.companyAsks++; return reply({ ok: true, ...(r.company && { company: r.company }), ...(r.now && { now: r.now() }) }); }
       if (body.action?.startsWith('lead')) return reply(r.company ? leadReply(r, body) : { ok: true, received: [] });
       if (body.action === 'today') return reply(todayReply(r, body));
-      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action) });
+      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team) }) });
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
       if (body.action) return reply(handoverReply(r, body));
       r.posts.push(body.records.map(x => x.id));

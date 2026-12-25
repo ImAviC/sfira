@@ -19,7 +19,7 @@ const config = {
     kits: [
       { key: 'bag', label: 'תיק דמה', short: 'תיק', n: 1, parts: [
         { kind: 'boxes', title: 'אריזות', items: [{ box: 'small', item: 'אריזה א', n: 2 }, { box: 'empty', item: 'אריזה ב', n: 1, gear: true }] },
-        { kind: 'gear', title: 'כלים', items: [{ item: 'כלי א', n: 1, asks: [{ q: 'חד?', bad: 'לא חד' }] }, { item: 'כלי ב', n: 2 }] },
+        { kind: 'gear', title: 'כלים', items: [{ item: 'כלי א', n: 1, asks: [{ q: 'חד?', bad: 'לא חד' }] }, { item: 'כלי ב', n: 2, exp: true }] },
         { kind: 'stock', title: 'תא דמה', items: [{ item: 'מלאי א', n: 4, exp: true }, { item: 'מלאי ב', n: 2 }] }] },
       { key: 'device', label: 'מכשיר דמה', short: 'מכש', n: 1, als: true, parts: [
         { kind: 'device', title: 'פועל?', asks: [{ q: 'מהבהב?', bad: 'לא מהבהב' }, { q: 'מצפצף?', bad: 'לא מצפצף' }] },

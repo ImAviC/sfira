@@ -1,4 +1,4 @@
-const { test, expect, month } = require('./support/app');
+const { test, expect, month, STORE, secondCopy } = require('./support/app');
 
 const LEAD = { role: 'q', kits: {} };
 /** Opens the weekly check and chooses an ambulance. @param {object} phone @param {{type?: string, team?: number}} [o] */
@@ -16,12 +16,15 @@ const kit = (phone, key) => phone.page.locator(`#wr [data-kit="${key}"]`);
 const openKit = (phone, key) => kit(phone, key).locator('button').click();
 /** @param {object} phone @param {string} text @returns {object} Locator of a line on the current step. */
 const line = (phone, text) => phone.page.locator('#wp .row').filter({ hasText: text });
-/** Marks a sealed kit. @param {object} phone @param {string} name @param {'closed'|'open'|'gone'} state */
-const seal = (phone, name, state) => line(phone, name).locator(`[data-v="${state}"]`).click();
+/** Writes an expiry. @param {object} phone @param {string} name @param {string} [exp] */
+const date = (phone, name, exp = month(12)) => line(phone, name).locator('.bexp').fill(exp);
+/** Marks a sealed kit. A closed one gets an expiry. @param {object} phone @param {string} name @param {'closed'|'open'|'gone'} state */
+async function seal(phone, name, state) {
+  await line(phone, name).locator(`[data-v="${state}"]`).click();
+  if (state === 'closed') await date(phone, name);
+}
 /** Goes on. @param {object} phone */
 const next = phone => phone.page.click('#go');
-/** Answers the question about expiry dates. @param {object} phone @param {boolean} any */
-const soon = (phone, any) => phone.page.locator('#we .yn button').nth(any ? 0 : 1).click();
 /** Fills the first two steps of the kit "bag" with everything in order. @param {object} phone */
 async function toStock(phone) {
   for (const name of ['אריזה א 1', 'אריזה א 2', 'אריזה ב']) await seal(phone, name, 'closed');
@@ -29,10 +32,11 @@ async function toStock(phone) {
   await line(phone, 'כלי א').locator('.have button').first().click();
   await line(phone, 'כלי א').locator('.ask button').first().click();
   await line(phone, 'כלי ב').locator('.have button').first().click();
+  await date(phone, 'כלי ב');
   await next(phone);
 }
 /** Checks the kit "bag" with everything in order, up to its summary. @param {object} phone */
-async function fullBag(phone) { await openKit(phone, 'bag'); await toStock(phone); await phone.page.click('#wf'); await soon(phone, false); await next(phone); }
+async function fullBag(phone) { await openKit(phone, 'bag'); await toStock(phone); await phone.page.click('#wf'); await date(phone, 'מלאי א'); await next(phone); }
 /** A weekly report as the sheet has it. @param {string} id @param {object} weekly - What differs. @param {object} [more] */
 const report = (id, weekly, more) => ({ id, part: 'weekly', kit: 'בדיקה שבועית', no: 1, by: 'בודק/ת', ts: new Date().toISOString(), rows: [],
   weekly: { team: 1, type: 'ALS', car: '1', kit: 'bag', copy: 1, of: 7, missing: [], faults: [], expiring: [], note: '', ...weekly }, ...more });
@@ -46,7 +50,8 @@ test('a kit in order is sent once, does not look like a count, and is marked as 
   await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
   expect(receiver.log).toHaveLength(1);
   expect(receiver.log[0]).toMatchObject({ part: 'weekly', no: 2, rows: [] });
-  expect(receiver.log[0].weekly).toEqual({ team: 2, type: 'ALS', car: '12-345', kit: 'bag', copy: 1, of: 6, missing: [], faults: [], expiring: [], note: '' });
+  expect(receiver.log[0].weekly).toEqual({ team: 2, type: 'ALS', car: '12-345', kit: 'bag', copy: 1, of: 6, missing: [], faults: [], expiring: [], note: '',
+    exps: ['אריזה א 1', 'אריזה א 2', 'אריזה ב', 'כלי ב', 'מלאי א'].map(item => ({ item, box: '', exp: month(12) })) });
   await phone.page.click('#back');
   await expect(kit(phone, 'bag')).toContainText('✓ נבדק');
   await expect(kit(phone, 'bag')).toContainText('היום ב-');
@@ -57,7 +62,8 @@ test('what is missing, open, broken or about to expire reaches the report', asyn
   await openWeekly(phone);
   await openKit(phone, 'bag');
   await seal(phone, 'אריזה א 1', 'closed');
-  await line(phone, 'אריזה א 1').locator('.bexp').fill(month(1));
+  await date(phone, 'אריזה א 1', month(1));
+  await expect(line(phone, 'אריזה א 1')).toContainText('יפוג בקרוב');
   await seal(phone, 'אריזה א 2', 'open');
   await seal(phone, 'אריזה ב', 'gone');
   await line(phone, 'אריזה ב').locator('.why').selectOption('אבד');
@@ -71,13 +77,13 @@ test('what is missing, open, broken or about to expire reaches the report', asyn
   await line(phone, 'כלי א').locator('.ask button').nth(1).click();
   await line(phone, 'כלי ב').locator('.have button').nth(1).click();
   await line(phone, 'כלי ב').locator('.left').fill('1');
+  await line(phone, 'כלי ב').locator('.noexp').click();
   await line(phone, 'כלי ב').locator('.why').selectOption('לא נמצא, מחפשים');
   await next(phone);
   await line(phone, 'מלאי א').locator('.left').fill('3');
   await phone.page.click('#wf');
-  await soon(phone, true);
-  await phone.page.selectOption('#si-0', 'מלאי א');
-  await phone.page.fill('#sx-0', month(0));
+  await date(phone, 'מלאי א', month(-1));
+  await expect(line(phone, 'מלאי א')).toContainText('פג תוקף');
   await next(phone);
   await phone.page.fill('#dn', 'הערה לדוגמה');
   await phone.send();
@@ -89,7 +95,8 @@ test('what is missing, open, broken or about to expire reaches the report', asyn
       { item: 'כלי ג', box: 'אריזה א 2', n: 0, std: 1, why: 'בתיקון', gear: true }, { item: 'כלי ב', box: '', n: 1, std: 2, why: 'לא נמצא, מחפשים', gear: true },
       { item: 'מלאי א', box: '', n: 3, std: 4, why: '', gear: false }],
     faults: [{ item: 'אריזה א 2', text: 'פתוחה, צריך לסגור בפלומבה או בשקית' }, { item: 'כלי א', text: 'לא חד' }],
-    expiring: [{ item: 'אריזה א 1', box: '', exp: month(1) }, { item: 'מלאי א', box: '', exp: month(0) }] });
+    expiring: [{ item: 'אריזה א 1', box: '', exp: month(1) }, { item: 'מלאי א', box: '', exp: month(-1) }],
+    exps: [{ item: 'אריזה א 1', box: '', exp: month(1) }, { item: 'כלי ב', box: '', exp: '' }, { item: 'מלאי א', box: '', exp: month(-1) }] });
 });
 
 test('every open line stops the check, and permanent equipment needs a reason', async ({ phone }) => {
@@ -110,14 +117,14 @@ test('every open line stops the check, and permanent equipment needs a reason', 
   await line(phone, 'כלי א').locator('.why').selectOption('אבד');
   await stops('לסמן "יש" או "חסר": כלי ב');
   await line(phone, 'כלי ב').locator('.have button').first().click();
+  await stops('לכתוב תוקף, או לסמן "לא כתוב": כלי ב');
+  await line(phone, 'כלי ב').locator('.noexp').click();
   await next(phone);
   await line(phone, 'מלאי א').locator('.left').fill('1.5');
   await stops('לכתוב כמה יש: מלאי א');
   await line(phone, 'מלאי א').locator('.left').fill('');
   await phone.page.click('#wf');
-  await stops('לענות אם יש פריט שתוקפו עבר או קרוב');
-  await soon(phone, true);
-  await stops('לבחור פריט ותוקף');
+  await stops('לכתוב תוקף, או לסמן "לא כתוב": מלאי א');
 });
 
 test('filling by the standard keeps what was typed, and a low quantity is red', async ({ phone }) => {
@@ -207,7 +214,7 @@ test('with no reception a kit is kept, survives closing the app and arrives once
   await phone.tab('daily');
   await expect(phone.page.locator('#wp h2')).toHaveText('תא דמה');
   await expect(line(phone, 'מלאי א').locator('.left')).toHaveValue('4');
-  await soon(phone, false);
+  await date(phone, 'מלאי א');
   await next(phone);
   await phone.send();
   await expect(phone.page.locator('#sst')).toContainText('שמור בטלפון');
@@ -284,14 +291,14 @@ test('a receiver without a weekly list shows the daily check alone', async ({ ph
 
 test('the lead sees what was checked this week and what to complete', async ({ phone, receiver }) => {
   const low = (n, std) => ({ item: 'מלאי א', box: '', n, std, why: '', gear: false });
-  receiver.log.push(report('a', { missing: [low(1, 4)] }), report('b', { team: 3, type: 'BLS', missing: [low(3, 4), { item: 'כלי א', box: '', n: 0, std: 1, why: 'אבד', gear: true }], faults: [{ item: 'כלי ב', text: 'לא חד' }], expiring: [{ item: 'מלאי ב', box: '', exp: '2090-01' }], note: '<b>שלום</b>' }),
+  receiver.log.push(report('a', { missing: [low(1, 4)] }), report('b', { team: 3, type: 'BLS', missing: [low(3, 4), { item: 'כלי א', box: '', n: 0, std: 1, why: 'אבד', gear: true }], faults: [{ item: 'כלי ב', text: 'לא חד' }], expiring: [{ item: 'מלאי ב', box: '', exp: month(1) }], exps: [{ item: 'מלאי ב', box: '', exp: month(1) }], note: '<b>שלום</b>' }),
     report('c', { kit: 'pouch', copy: 2 }), report('d', { kit: 'device' }));
   await phone.start(LEAD);
   await phone.tab('company');
   const week = phone.page.locator('#wk'), row = n => week.locator('tbody tr').nth(n).locator('td');
   await expect(row(0)).toHaveText(['1', '✓', '1/3', '·']);
   await expect(row(2)).toHaveText(['4', '', '·', '·']);
-  for (const text of ['צוותים 1, 3', 'חסרים 4', 'צוות 3 · תיק דמה · אבד', 'לא חד', '01/2090', '<b>שלום</b>']) await expect(week).toContainText(text);
+  for (const text of ['צוותים 1, 3', 'חסרים 4', 'צוות 3 · תיק דמה · אבד', 'לא חד', month(1).split('-').reverse().join('/'), '<b>שלום</b>']) await expect(week).toContainText(text);
 });
 
 test('the lead changes standards after seeing what changes, and the checks use them', async ({ phone, receiver }) => {
@@ -352,7 +359,7 @@ test('a new activation forgets unfinished kits and does not show earlier checks'
   receiver.company.activation = { id: 'new', at: Date.now() + 1 };
   await phone.reopen();
   await expect.poll(async () => (await phone.stored()).crew).toBeNull();
-  expect((await phone.stored()).weekly).toEqual({ on: false, at: '', open: {} });
+  expect(await phone.stored()).toMatchObject({ weekly: { on: false, at: '', open: {} }, weekExps: {} });
 });
 
 test('permanent equipment in an open sealed kit is not filled in by the standard', async ({ phone }) => {
@@ -366,17 +373,143 @@ test('permanent equipment in an open sealed kit is not filled in by the standard
   await expect(line(phone, 'כלי ג').locator('.left')).toHaveValue('');
 });
 
-test('a date that is not near is refused as about to expire', async ({ phone }) => {
+/** Goes through the kit "bag" with the dates of the check before. @param {object} phone */
+async function bagAgain(phone) {
+  await openKit(phone, 'bag');
+  await expect(phone.page.locator('.fromlast')).toBeVisible();
+  for (const name of ['אריזה א 1', 'אריזה א 2', 'אריזה ב']) await line(phone, name).locator('[data-v="closed"]').click();
+  await expect(line(phone, 'אריזה א 1').locator('.bexp')).toHaveValue(month(12));
+  await next(phone);
+  for (const name of ['כלי א', 'כלי ב']) await line(phone, name).locator('.have button').first().click();
+  await line(phone, 'כלי א').locator('.ask button').first().click();
+  await next(phone);
+}
+
+test('expiry dates are filled in from the last check on this phone, also with no reception, and quantities are not', async ({ phone, receiver }) => {
+  await phone.start();
+  await phone.readyForOffline();
+  await phone.airplane(true);
+  await openWeekly(phone);
+  await fullBag(phone);
+  await phone.send();
+  await expect(phone.saved()).toBeVisible();
+  await phone.reopen();
+  await phone.tab('daily');
+  await bagAgain(phone);
+  await expect(line(phone, 'מלאי א').locator('.left')).toHaveValue('');
+  await phone.page.click('#wf');
+  await expect(line(phone, 'מלאי א').locator('.bexp')).toHaveValue(month(12));
+  await date(phone, 'מלאי א', month(20));
+  await next(phone);
+  await phone.send();
+  await phone.airplane(false);
+  await expect.poll(() => receiver.log.length).toBe(2);
+  expect(receiver.log.at(-1).weekly.exps.map(x => x.exp)).toEqual([month(12), month(12), month(12), month(12), month(20)]);
+});
+
+test('dates from weeks ago on another phone are filled in, also when they arrive after the kit was opened', async ({ phone, receiver }) => {
+  const exps = ['אריזה א 1', 'אריזה א 2', 'אריזה ב', 'כלי ב', 'מלאי א'].map(item => ({ item, box: '', exp: item === 'מלאי א' ? '' : month(12) }));
+  receiver.log.push(report('x', { team: 2, exps }, { ts: new Date(Date.now() - 20 * 24 * 3600e3).toISOString() }));
+  await phone.start();
+  let release;
+  await phone.page.route(url => url.port === new URL(receiver.url).port, async route => { if (/"weekly"/.test(route.request().postData()||'')) await new Promise(go => { release = go; }); await route.continue(); });
+  await openWeekly(phone);
+  await expect(kit(phone, 'bag').locator('button')).toHaveText('לבדיקה');
+  await openKit(phone, 'bag');
+  await line(phone, 'אריזה א 1').locator('[data-v="closed"]').click();
+  await date(phone, 'אריזה א 1', month(5));
+  await line(phone, 'אריזה א 2').locator('[data-v="closed"]').click();
+  await expect(phone.page.locator('.fromlast')).toBeHidden();
+  await line(phone, 'אריזה א 2').locator('.bexp').focus();
+  release();
+  await expect(phone.page.locator('.fromlast')).toBeVisible();
+  await expect(line(phone, 'אריזה א 2').locator('.bexp')).toHaveValue(month(12));
+  await expect(line(phone, 'אריזה א 1').locator('.bexp')).toHaveValue(month(5));
+  await seal(phone, 'אריזה ב', 'closed');
+  await next(phone);
+  await line(phone, 'כלי א').locator('.have button').first().click();
+  await line(phone, 'כלי א').locator('.ask button').first().click();
+  await line(phone, 'כלי ב').locator('.have button').first().click();
+  await next(phone);
+  await phone.page.click('#wf');
+  await expect(line(phone, 'מלאי א').locator('.noexp')).toHaveAttribute('aria-pressed', 'true');
+  await next(phone);
+  await expect(phone.page.locator('#ds')).toBeVisible();
+});
+
+test('a newer date from another phone replaces the remembered one, but not in a step already passed', async ({ phone, receiver }) => {
+  const from = (id, ago, exp) => report(id, { team: 2, exps: ['אריזה א 1', 'אריזה א 2', 'אריזה ב', 'כלי ב', 'מלאי א'].map(item => ({ item, box: '', exp })) }, { ts: new Date(Date.now() - ago * 60e3).toISOString() });
+  receiver.log.push(from('x', 60, month(3)));
+  await phone.start();
+  await openWeekly(phone);
+  await expect.poll(async () => Object.keys((await phone.stored()).weekExps)).toHaveLength(1);
+  await openKit(phone, 'bag');
+  for (const name of ['אריזה א 1', 'אריזה א 2', 'אריזה ב']) await line(phone, name).locator('[data-v="closed"]').click();
+  await next(phone);
+  await line(phone, 'כלי ב').locator('.have button').first().click();
+  await expect(line(phone, 'כלי ב').locator('.bexp')).toHaveValue(month(3));
+  receiver.log.push(from('y', 30, month(30)));
+  await phone.page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect(line(phone, 'כלי ב').locator('.bexp')).toHaveValue(month(30));
+  await phone.page.click('#bk');
+  await expect(line(phone, 'אריזה א 1').locator('.bexp')).toHaveValue(month(3));
+});
+
+test('dates that arrive in one open copy do not erase a check under way in another', async ({ phone, receiver }) => {
+  await phone.start();
+  await openWeekly(phone);
+  const other = await secondCopy(phone);
+  await openKit(phone, 'bag');
+  await seal(phone, 'אריזה א 1', 'closed');
+  receiver.log.push(report('x', { team: 2, exps: [{ item: 'מלאי א', box: '', exp: month(12) }] }));
+  await other.page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect.poll(async () => Object.keys((await phone.stored()).weekExps)).toHaveLength(1);
+  expect(Object.keys((await phone.stored()).weekly.open)).toHaveLength(1);
+});
+
+test('a date cleared before version 21 is asked for again', async ({ phone }) => {
   await phone.start();
   await openWeekly(phone);
   await openKit(phone, 'bag');
-  await toStock(phone);
-  await phone.page.click('#wf');
-  await soon(phone, true);
-  await phone.page.selectOption('#si-0', 'מלאי א');
-  await phone.page.fill('#sx-0', month(12));
+  await seal(phone, 'אריזה א 1', 'closed');
+  await phone.page.evaluate(key => {
+    const s = JSON.parse(localStorage.getItem(key)), c = Object.values(s.weekly.open)[0];
+    delete c.last; Object.values(c.marks)[0]['אריזה א 1'].exp = ''; delete s.weekExps; localStorage.setItem(key, JSON.stringify(s));
+  }, STORE);
+  await phone.reopen();
+  await phone.tab('daily');
   await next(phone);
-  await expect(phone.error()).toContainText('התוקף של מלאי א לא קרוב');
+  await expect(phone.error()).toContainText('לכתוב תוקף, או לסמן "לא כתוב": אריזה א 1');
+});
+
+test('a new activation starts with no expiry dates', async ({ phone, receiver }) => {
+  receiver.log.push(report('x', { team: 2, exps: [{ item: 'אריזה א 1', box: '', exp: month(12) }] }, { ts: new Date(Date.now() - 3600e3).toISOString() }));
+  receiver.company.activation = { id: 'new', at: Date.now() - 60e3 };
+  await phone.start();
+  await openWeekly(phone);
+  await openKit(phone, 'bag');
+  await line(phone, 'אריזה א 1').locator('[data-v="closed"]').click();
+  await expect(line(phone, 'אריזה א 1').locator('.bexp')).toHaveValue('');
+});
+
+test('a receiver that keeps no expiry dates changes nothing in the check', async ({ phone, receiver }) => {
+  receiver.beforeExps = true;
+  await phone.start();
+  await openWeekly(phone);
+  await fullBag(phone);
+  await phone.send();
+  await expect(phone.saved()).toBeVisible();
+  await phone.page.click('#back');
+  await bagAgain(phone);
+});
+
+test('the lead sees what is about to expire also from a check of an earlier week', async ({ phone, receiver }) => {
+  receiver.log.push(report('x', { exps: [{ item: 'מלאי א', box: '', exp: month(1) }, { item: 'מלאי ב', box: '', exp: month(12) }] }, { ts: new Date(Date.now() - 20 * 24 * 3600e3).toISOString() }));
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await expect(phone.page.locator('#wk')).toContainText('פג תוקף או יפוג בקרוב');
+  await expect(phone.page.locator('#wk')).toContainText('מלאי א');
+  await expect(phone.page.locator('#wk')).not.toContainText('מלאי ב');
 });
 
 test('opening a kit only to look does not mark it as started', async ({ phone }) => {

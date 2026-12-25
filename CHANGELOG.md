@@ -5,6 +5,9 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 ## Version 21
 
 - The app no longer says "חתום" about closed kits and boxes. It says "סגור בפלומבה או בשקית" everywhere.
+- The weekly check asks for the expiry of every item that has one, and of every closed kit. "לא כתוב" is for an item with no date on it.
+- The expiries are filled in from the last weekly check of that kit, from any phone, until a new activation. Only what changed has to be written again. Quantities are still counted every time.
+- A date that passed or is near is marked in red, and the equipment lead sees it in הפלוגה also when the kit was last checked in an earlier week. The question about items that are about to expire is gone.
 
 ## Version 20
 
