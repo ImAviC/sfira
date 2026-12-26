@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 23, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 24, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -61,9 +61,9 @@ Nobody can start a count until the equipment lead opens counting for the company
 
 | On the הפלוגה tab | What it does |
 |---|---|
-| "פתיחת הספירה לפלוגה" | Opens counting until the end of the day in Israel |
-| "סגירת הספירה עכשיו" | Closes it now. Deletes nothing, and holds against a planned opening that already passed that day |
-| "פתיחה אוטומטית" | Opens counting on chosen days at a chosen hour, until the end of the day. Several hours can be set for different days |
+| "פתיחת ספירת הסמים לפלוגה" | Opens counting until the end of the day in Israel |
+| "סגירת ספירת הסמים עכשיו" | Closes it now. Deletes nothing, and holds against a planned opening that already passed that day |
+| "פתיחה אוטומטית של ספירת הסמים" | Opens counting on chosen days at a chosen hour, until the end of the day. Several hours can be set for different days |
 | "קבלת תיק באפליקציה" | Turns the full handover on or off, see below. It starts as off |
 | "בדיקה יומית היום" | Shows which teams checked today and what has to be completed. Needs reception |
 | "בדיקה שבועית, השבוע" | Shows which kits each team checked this week and what has to be completed. Needs reception |
@@ -504,7 +504,7 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 21. As the equipment lead, in airplane mode, report more than 40 kits together. Turn reception back on, and expect the number on the שליחה tab to reach zero without pressing anything, and each kit once in `ספירות`.
 22. Only on a test copy of the sheet: save a report in airplane mode, change `ACCESS_CODE` in the script's properties, and turn reception on. Expect the yellow note. Press "הזנת קוד", enter a wrong code and then the new one. Expect the settings to stay and the report to arrive once.
 23. Only on a test copy of the sheet: change the name of one drug in `סמים`, and count that kit. Expect "הגיע לגיליון ✓" and under it a yellow note that names the drug. Then restore the name, count again and expect no note.
-24. As the equipment lead, enter the lead's code in הגדרות and open הפלוגה. On a second phone set up as a medic, expect "הספירה עוד לא נפתחה". Press "פתיחת הספירה לפלוגה" on the first, and within a minute expect the count on the second.
+24. As the equipment lead, enter the lead's code in הגדרות and open הפלוגה. On a second phone set up as a medic, expect "ספירת הסמים עוד לא נפתחה". Press "פתיחת ספירת הסמים לפלוגה" on the first, and within a minute expect the count on the second.
 25. Close counting. Put the second phone in airplane mode, open the app and expect "אין קליטה". Press "אמרו לי שנפתחה, להתחיל", count and send. Turn reception on and expect the report in the sheet, although counting is closed.
 26. Set an automatic opening for today, a few minutes ahead. Open the app on the second phone with reception, then put it in airplane mode. Expect the count to appear within a minute of that hour.
 27. With "קבלת תיק באפליקציה" off, press "קבלה ממט״ב אחר" on a senior medic's phone and pick the bag of another one, with both ticks. In the sheet expect two lines in `העברות`, the new name in `סמים` and in `ציוד קבוע`, and the same quantities. On the other medic's phone expect the bag to disappear, with a note that names who took it.

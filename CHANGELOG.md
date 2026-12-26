@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 24
+
+- The texts about opening and closing the count now say that it is the drug count (ספירת הסמים), so it is not mistaken for the equipment checks. This includes the automatic opening in הפלוגה.
+
 ## Version 23
 
 - The equipment lead checks the company's own equipment in הפלוגה: a full count about once a month, with a reminder when it is due, and each week one short screen that asks whether the boxes are there.
