@@ -390,6 +390,7 @@ test('numbers asked for just before the app was closed are given back', async ({
   await phone.page.evaluate(() => { window.fetch = (real => (u, o) => { real(u, o).catch(() => {}); return new Promise(() => {}); })(window.fetch); document.querySelector('#sv').click(); });
   await expect.poll(() => receiver.holds.filter(h => h.by && h.no === 3).length).toBe(2);
   receiver.mode = 'ok';
+  await phone.page.evaluate(() => { const s = JSON.parse(localStorage['sfira.v3']); s.free.forEach(f => { f.asked -= 90e3; }); s.freeAt += 1; localStorage['sfira.v3'] = JSON.stringify(s); }); // as if opened later
   await phone.reopen();
   await expect.poll(() => receiver.holds.filter(h => h.by).map(h => h.no)).toEqual([1, 1]);
   expect((await phone.stored()).mine.vest).toBe('1');
@@ -423,4 +424,97 @@ test('receiving from one person ticks only what that person holds', async ({ pho
   await phone.page.click('#got');
   await expect(phone.page.locator('#t-vest-drugs')).toBeChecked();
   await expect(phone.page.locator('#t-vest-bag')).not.toBeChecked();
+});
+
+test('settings can be changed and a number given up after the clock was moved back', async ({ phone, receiver }) => {
+  await phone.open();
+  await phone.page.clock.setFixedTime(new Date(Date.now() + 24 * 3600e3));
+  await phone.start({ kits: { mm: '2' } });
+  await phone.page.clock.setFixedTime(new Date());
+  await phone.tab('setup');
+  await phone.page.fill('#nm', 'גל');
+  await phone.page.click('#sv');
+  await expect(phone.page.locator('.kit')).toBeVisible();
+  expect((await phone.stored()).name).toBe('גל');
+  receiver.mode = 'loseReply';
+  await phone.tab('setup');
+  await phone.page.check('#off');
+  await phone.page.click('#sv');
+  await expect.poll(async () => (await phone.stored()).mine.medic).toBe('');
+  receiver.mode = 'ok';
+  await comeBack(phone);
+  await expect.poll(() => names(receiver)).toEqual([`${MEDIC}|2|drugs|`]);
+});
+
+test('a kit just received stays, also when an earlier free number is given back', async ({ phone, receiver }) => {
+  receiver.holds = [held(MEDIC, 5, 'איתי')];
+  receiver.company.handover = false;
+  receiver.mode = 'loseReply';
+  await medic(phone, 'auto', 'שירה');
+  await expect(phone.error()).toBeVisible();
+  receiver.mode = 'ok';
+  await phone.page.click('[data-own="recv"]');
+  await phone.page.click('#sv');
+  await phone.page.selectOption('#fs', '5');
+  receiver.mode = 'loseReply';
+  await phone.page.click('#go');
+  await expect(phone.saved()).toBeVisible();
+  await phone.tab('count');
+  receiver.mode = 'reject';
+  await comeBack(phone);
+  await phone.page.waitForTimeout(400);
+  expect(names(receiver)).toContain(`${MEDIC}|5|drugs|שירה`);
+  receiver.mode = 'ok';
+  await phone.tab('outbox'); await phone.page.click('#sn');
+  await phone.tab('count'); await comeBack(phone);
+  await expect.poll(() => names(receiver)).toEqual([`${MEDIC}|1|drugs|`, `${MEDIC}|5|drugs|שירה`]);
+});
+
+test('settings open in one copy do not undo a number changed in the other', async ({ phone, receiver }) => {
+  await phone.start({ role: 'mtb', kits: { mv: '2' }, name: 'נועה' });
+  const other = await secondCopy(phone);
+  await other.tab('setup');
+  await expect(other.page.locator('#mv')).toHaveValue('2');
+  await phone.tab('setup');
+  await phone.page.selectOption('#mv', '3');
+  await phone.page.click('#sv');
+  await expect(phone.page.locator('.kit').first()).toHaveAttribute('data-no', '3');
+  await comeBack(other);
+  await expect(other.page.locator('#mv')).toHaveValue('3');
+  await other.page.click('#st button[data-s="אתר ב"]');
+  await other.page.click('#sv');
+  await expect(other.page.locator('.kit').first()).toHaveAttribute('data-no', '3');
+  expect((await other.stored()).site).toBe('אתר ב');
+  expect(receiver.holds.filter(h => h.by).map(h => h.no)).toEqual([3, 3]);
+});
+
+test('another open copy does not give back a number that is being asked for', async ({ phone, receiver }) => {
+  await phone.start({ kits: { mm: '2' } });
+  const other = await secondCopy(phone);
+  await phone.page.evaluate(() => { window.fetch = (real => (u, o) => { real(u, o).catch(() => {}); return new Promise(() => {}); })(window.fetch); });
+  await phone.tab('setup');
+  await phone.page.click('#chg');
+  await phone.page.click('[data-own="auto"]');
+  await phone.page.click('#sv');
+  await expect.poll(() => names(receiver)).toContain(`${MEDIC}|1|drugs|בודק`);
+  await comeBack(other);
+  await other.page.waitForTimeout(400);
+  expect(names(receiver)).toContain(`${MEDIC}|1|drugs|בודק`);
+});
+
+test('a new activation during a handover says to finish it before saving another number', async ({ phone, receiver }) => {
+  receiver.holds = [held(MEDIC, 5, 'איתי')];
+  await medic(phone, 'recv', 'שירה');
+  await phone.page.selectOption('#fs', '5');
+  await phone.page.click('#go');
+  await expect(phone.page.locator('#cam')).toBeAttached();
+  receiver.company = { ...receiver.company, activation: { id: 'next', at: Date.now() } };
+  await phone.tab('setup');
+  await phone.page.uncheck('#off');
+  await phone.page.click('[data-own="auto"]');
+  await phone.page.click('#sv');
+  await expect(phone.error()).toBeVisible();
+  await phone.page.waitForTimeout(300);
+  await phone.page.click('#sv');
+  await expect(phone.error()).toContainText('קודם לסיים או לבטל');
 });

@@ -235,19 +235,23 @@ function mergeChecks(text){
   S.weekExps=newestOf(S.weekExps,s.weekExps); S.depot=newestOf(S.depot,s.depot);
   if(shown&&now.open[now.at]!==shown) setTimeout(redrawCheck);
 }
+/** @param {number} [last] - When this was last changed. @returns {number} The time of a change made now: always later than the last one, also after the phone's clock was moved back. Otherwise the stored copy would undo it. */
+const nextTime=last=>Math.max(Date.now(),(last||0)+1);
 /**
  * Takes in what another open copy of the app changed about this person: settings, and which numbers are carried. Each part is as
  * its last change left it. Otherwise a copy that still shows an old number would register it again.
  * @param {string|null|undefined} text - The stored JSON.
- * Side effects: changes S, and draws the count screen again when it showed something else and nobody is counting.
+ * Side effects: changes S. Settings that are open show the new number, unless the person already chose another one there. The count screen is
+ * drawn again when it showed something else and nobody is counting.
  */
 function mergeHeld(text){
   let o; try{ o=JSON.parse(text); }catch(e){} if(!o?.bag||o.act!==S.act) return; // those of another activation stay out
-  let changed=false;
+  let changed=false; const had={...S.mine}, hadBag={...S.bag};
   if(o.setAt>S.setAt){ ['role','name','site','siteAt','again','leadCode','setAt'].forEach(f=>{ S[f]=o[f]; }); changed=true; }
   if(o.freeAt>S.freeAt){ S.free=o.free; S.freeAt=o.freeAt; }
   [['mine','mineAt'],['bag','bagAt']].forEach(([no,at])=>Object.entries(o[at]||{}).forEach(([k,t])=>{
     if(!(t>(S[at][k]||0))) return; if(S[no][k]!==o[no][k]) changed=true; S[no][k]=o[no][k]; S[at][k]=t; }));
+  if(changed&&view==='setup') refreshPicks(had,hadBag);
   if(changed) setTimeout(()=>{ if(view==='count'&&!busy&&!$('#sst')&&!hasDraft()&&!qSel.size) go('count'); });
 }
 /**
@@ -536,6 +540,7 @@ function chosenBags(){
  */
 async function saveSettings(me=false){
   if(busy) return;
+  takeStored(); // another open copy may have changed the numbers
   const b=$('#sv'), r=roleNow(), name=$('#nm').value.trim(), site=S._s??S.site; clearErr(); $('#tk').innerHTML='';
   if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl')); if(!site) return errAt(b,'בחר/י מיקום',$('#st'));
   const {want,auto,err,el}=chosenKits(r), who={r,name,site}, receives=r==='medic'&&ownKit==='recv'; if(err) return errAt(b,err,el);
@@ -548,7 +553,7 @@ async function saveSettings(me=false){
     told=true; if(auto){ no=String(j.no); want.push({k:'medic',no,part:'drugs'}); }
   }
   keepSettings(who,want,told);
-  if(no) return vNumber(no);
+  if(no){ vNumber(no); refreshHolds(); return; }
   go(receives?'receive':'count'); refreshHolds();
 }
 /**
@@ -560,11 +565,12 @@ async function saveSettings(me=false){
  */
 function keepSettings({r,name,site},want,told){
   const left=[...S.free,...holding().filter(h=>!want.some(w=>sameHold(h,w)))];
-  setFree(!keepsNumbers()?[]:told?left.filter(waitsToSend):left);
+  const waiting=!keepsNumbers()?[]:told?left.filter(heldBack):left;
   if(!S.role) joinActivation(); S.again=false; // a phone set up now needs no choosing again
+  setFree(waiting); // after joining, which forgets those of an earlier activation
   if(r!==S.role) dropRecv();
   if(r!=='q') S.leadCode='';
-  S.role=r; S.setAt=Date.now(); if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.name=name; delete S._r; delete S._s;
+  S.role=r; S.setAt=nextTime(S.setAt); if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.name=name; delete S._r; delete S._s;
   const noOf=(k,part)=>String(want.find(w=>w.k===k&&w.part===part)?.no||'');
   Object.keys(S.mine).forEach(k=>takePart('drugs',k,noOf(k,'drugs'))); BAGS.forEach(k=>takePart('bag',k,noOf(k,'bag')));
   cameBack(want.map(w=>goneKey(w.part,w.k)));
@@ -1358,7 +1364,7 @@ const freshRecv=()=>S.recv&&Date.now()-S.recv.ts<12*3600e3?S.recv:null;
  * @param {string} no - Kit number, or '' for none.
  * Side effects: changes S.mine or S.bag. The time is kept so that an older handover of the same bag does not take it off again.
  */
-function takePart(part,k,no){ const o=owned(part); if(o.no[k]!==no) o.at[k]=Math.max(Date.now(),(o.at[k]||0)+1); o.no[k]=no; } // always later than the last change, which wins between two open copies
+function takePart(part,k,no){ const o=owned(part); if(o.no[k]!==no) o.at[k]=nextTime(o.at[k]); o.no[k]=no; }
 /**
  * Puts what was just received on this medic, after its reports were made.
  * @param {string} part - A key of PARTS.
@@ -1367,13 +1373,16 @@ function takePart(part,k,no){ const o=owned(part); if(o.no[k]!==no) o.at[k]=Math
  */
 function received(part,bags){
   const o=owned(part);
-  bags.forEach(([k,no])=>{ if(part==='drugs'&&String(o.no[k])!==String(no)) delete S.draft[`${k}-${o.no[k]}`]; o.no[k]=String(no); o.at[k]=Date.now()+1000; }); // later than the report, or it would take the bag off this phone too
+  bags.forEach(([k,no])=>{ if(part==='drugs'&&String(o.no[k])!==String(no)) delete S.draft[`${k}-${o.no[k]}`]; o.no[k]=String(no); o.at[k]=Math.max(Date.now()+1000,nextTime(o.at[k])); }); // later than the report, or it would take the bag off this phone too
   cameBack(bags.map(([k])=>goneKey(part,k)));
 }
-/** @returns {Function} Puts back what is on this medic as it is now, after a save that failed. */
+/** @returns {Function} Puts back what is on this medic as it is now, after a save that failed. As a new change, because a slow write may still have stored the failed one. */
 function rememberHeld(){
   const was={mine:{...S.mine},mineAt:{...S.mineAt},bag:{...S.bag},bagAt:{...S.bagAt},draft:{...S.draft},gone:S.gone,recv:S.recv};
-  return ()=>Object.assign(S,was);
+  return ()=>{
+    [['mineAt',S.mineAt],['bagAt',S.bagAt]].forEach(([at,now])=>Object.keys(now).forEach(k=>{ if(now[k]!==was[at][k]) was[at][k]=nextTime(now[k]); }));
+    Object.assign(S,was);
+  };
 }
 /** @param {string} part - A key of PARTS. @param {string} k - Kit key. @returns {string} Its key in S.gone.bags. */
 const goneKey=(part,k)=>part==='bag'?k+'-bag':k;
@@ -1420,6 +1429,17 @@ function dropPick(k){
   if(now.no) Object.keys(PARTS).forEach(part=>{ $(`#${id}-${part}`).checked=now[part]; });
 }
 
+/**
+ * Shows in open settings what another open copy changed. A field where the person already chose something else stays.
+ * @param {object} mine - S.mine before the change. @param {object} bag - S.bag before it.
+ * Side effects: changes fields on the screen, or draws a medic's settings again.
+ */
+function refreshPicks(mine,bag){
+  BAGS.filter(k=>mine[k]!==S.mine[k]||bag[k]!==S.bag[k]).forEach(k=>{ if([mine[k],bag[k]].some(no=>$('#'+MINE_ID[k])?.value===String(no||''))) dropPick(k); });
+  if(mine.tisp!==S.mine.tisp&&$('#mt')?.value===String(mine.tisp||'')) $('#mt').value=S.mine.tisp||'';
+  if(mine.medic!==S.mine.medic&&$('#hasno')) setTimeout(()=>{ if(view==='setup'&&!busy&&$('#hasno')) go('setup'); });
+}
+
 /* ============ WHO HOLDS EACH NUMBER ============ */
 /* The sheet keeps one holder for each number. A new number needs reception, because only the sheet knows whether it is free.
    Whoever already has one goes on counting with no reception. */
@@ -1450,10 +1470,16 @@ const sameHold=(a,b)=>a.k===b.k&&a.part===b.part&&String(a.no)===String(b.no);
 const holdOut=h=>({kit:KITS[h.k].name,no:+h.no,part:h.part,since:owned(h.part).at[h.k]||0});
 /** @param {object} h - As holding() gives. @returns {boolean} True when it was received and its report waits here, so the sheet still has its giver. */
 const waitsToSend=h=>S.records.some(r=>!r.sent&&(r.ho||r.took)&&r.kit===KITS[h.k]?.name&&String(r.no)===String(h.no)&&(r.part||'drugs')===h.part);
+/**
+ * @param {object} f - An entry of S.free.
+ * @returns {boolean} True when the sheet must not hear about it yet: its handover waits here, another open copy is asking for it right now, or it
+ * has no number while a kit just received waits, which the sheet would take off this person too.
+ */
+const heldBack=f=>waitsToSend(f)||(!f.no&&holding().some(h=>h.k===f.k&&h.part===f.part&&waitsToSend(h)))||(!!f.asked&&Math.abs(Date.now()-f.asked)<REPLY_MS+10e3);
 /** @param {object[]} keep - What stays. @returns {object[]} What was given up and the sheet can hear about now, as holding() gives it. */
-const givenUp=keep=>S.free.filter(f=>KITS[f.k]&&!waitsToSend(f)&&!keep.some(h=>sameHold(h,f)));
+const givenUp=keep=>S.free.filter(f=>KITS[f.k]&&!heldBack(f)&&!keep.some(h=>sameHold(h,f)));
 /** Keeps what was given up. @param {object[]} list Side effects: changes S. The caller saves it. */
-function setFree(list){ S.free=list; S.freeAt=Date.now(); }
+function setFree(list){ S.free=list; S.freeAt=nextTime(S.freeAt); }
 /** @returns {number} The start of the activation that this phone's choices belong to. A new phone joins the current one. */
 const holdAct=()=>S.role?S.act:C.company?activationAt():companyNow();
 /**
@@ -1467,15 +1493,18 @@ const holdAct=()=>S.role?S.act:C.company?activationAt():companyNow();
  * Side effects: network and phone storage. After a lost reply the numbers may be taken without this phone knowing, so they stay in S.free.
  */
 async function askHold(btn,who,want,auto,me){
-  if(!mayLoseHolds()&&activationAt()>S.act&&S.role){ errAt(btn,RT.finish); return null; }
+  if(S.role&&activationAt()>S.act&&(!mayLoseHolds()||receiving())){ errAt(btn,RT.finish); return null; }
   const before=S.free, mine=holding(), given=[...givenUp(want),...mine.filter(h=>!want.some(w=>sameHold(h,w))&&!waitsToSend(h))];
   // Kept before asking, because the app may be closed before the answer. A number the sheet chooses is not known here, so it has none.
-  setFree([...before,...want.filter(w=>!mine.some(h=>sameHold(h,w))),...(auto?[{k:'medic',no:'',part:'drugs'}]:[])]); saveLocal();
+  // `asked` tells another open copy not to give it back while the request is on its way.
+  setFree([...before,...[...want.filter(w=>!mine.some(h=>sameHold(h,w))),...(auto?[{k:'medic',no:'',part:'drugs'}]:[])].map(x=>({...x,asked:Date.now()}))]); saveLocal();
   let answered=true; busy=true; // new lists must not replace the ones these numbers were chosen from
   const j=await adminSave(btn,()=>post({action:'hold',by:who.name,phone:phoneId(),loc:who.site,act:holdAct(),kits:want.filter(w=>!waitsToSend(w)).map(holdOut),free:given.filter(f=>f.no||!auto).map(holdOut),...(auto&&{auto:KITS.medic.name}),...(me&&{me})})
     .then(o=>{ answered=o.ok; return o; },()=>{ answered=false; return {ok:false,error:RT.noNet}; }));
   busy=false;
-  if(answered&&(j.again||j.taken)){ setFree(before); saveLocal(); } // nothing was written
+  if(answered&&(j.again||j.taken))setFree(before); // nothing was written
+  else setFree(S.free.map(({asked,...f})=>f));
+  saveLocal();
   if(!j) return null;
   if(j.again){ errAt(btn,RT.again); refreshCompany(); return null; }
   if(j.taken){ showTaken(who,j.taken); return null; }
@@ -2330,7 +2359,7 @@ const canSwap=()=>!busy&&!qSel.size&&!hasDraft()&&view!=='receive'&&view!=='dail
 /** @returns {number} When the current activation started, in milliseconds, or 0. */
 const activationAt=()=>C.company?.activation?.at||0;
 /** Drop what the phone remembers from an earlier activation: last batches and expiries, places and open checks. Reports stay. Changes memory only. */
-function forgetOld(){ S.last={}; S.kitSeen={}; S.gone=null; setFree([]); S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={}; S.depot={}; }
+function forgetOld(){ S.last={}; S.kitSeen={}; S.gone=null; S.free=[]; S.freeAt=0; S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={}; S.depot={}; }
 
 /**
  * Count a phone with no role as part of the current activation, so that it is not asked to choose again. An admin may have

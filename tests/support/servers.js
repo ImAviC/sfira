@@ -146,8 +146,8 @@ function holdReply(r, body) {
   if (body.action === 'holders') return { ok: true, holders: r.holds.filter(h => h.kit === body.kit && h.by && h.part === 'drugs').map(h => ({ no: h.no, by: h.by })) };
   if (body.act < (r.company?.activation?.at || 0)) return { ok: true, again: true };
   const { by, phone, loc } = body, own = h => h.phone === phone, at = k => r.holds.find(h => sameHold(h, k));
-  const put = (k, who) => { const h = at(k); if (h) Object.assign(h, who); else r.holds.push({ kit: k.kit, no: k.no, part: k.part, ...who }); };
-  const release = h => Object.assign(h, { by: '', phone: '' });
+  const put = (k, who) => { const h = at(k); if (h) Object.assign(h, who, { at: Date.now() }); else r.holds.push({ kit: k.kit, no: k.no, part: k.part, ...who, at: Date.now() }); };
+  const release = h => Object.assign(h, { by: '', phone: '', at: Date.now() });
   const free = keep => (body.free || []).forEach(f => r.holds.filter(h => own(h) && (f.no ? sameHold(h, f) : h.kit === f.kit) && !keep.some(k => sameHold(k, h))).forEach(release));
   if (body.action === 'holdCheck') {
     free(body.kits); const lost = body.kits.filter(k => at(k) && (at(k).by ? !own(at(k)) : own(at(k))));
@@ -170,13 +170,14 @@ function holdReply(r, body) {
 /** Writes who holds what was received, as Code.js does. @param {object} r - The stand-in receiver. @param {object[]} records Side effects: changes `r.holds`. */
 function passHolds(r, records) {
   for (const x of records.filter(rec => rec.ho || rec.took)) {
-    const k = { kit: x.kit, no: +x.no, part: x.part || 'drugs' };
-    r.holds = [...r.holds.filter(h => !sameHold(h, k)), { ...k, by: x.by, phone: x.phone, loc: x.loc }];
+    const k = { kit: x.kit, no: +x.no, part: x.part || 'drugs' }, at = Date.parse(x.ts);
+    if (r.holds.find(h => sameHold(h, k))?.at >= at) continue; // something newer is there
+    r.holds = [...r.holds.filter(h => !sameHold(h, k)), { ...k, by: x.by, phone: x.phone, loc: x.loc, at }];
   }
 }
 
 /** @param {object} r - The stand-in receiver. @returns {object} What the lead sees: who holds what, with `counted` and `problems` as a test set them in `r.holds`. */
-const leadHolders = r => ({ ok: true, holders: r.holds.filter(h => h.by).map(({ phone, ...h }) => ({ counted: '', problems: [], ...h })) });
+const leadHolders = r => ({ ok: true, holders: r.holds.filter(h => h.by).map(({ phone, at, ...h }) => ({ counted: '', problems: [], ...h })) });
 
 /**
  * Answers the requests around a handover as Code.js does.
