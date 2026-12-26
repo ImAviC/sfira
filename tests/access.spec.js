@@ -39,6 +39,9 @@ test('settings need a name, a role, a place and a kit', async ({ phone }) => {
   await expect(phone.error()).toHaveText('לא נשמר. בחר/י מיקום');
   await phone.page.click('#st button[data-s="אתר א"]');
   await phone.page.click('#sv');
+  await expect(phone.error()).toHaveText('לא נשמר. לבחור אחת מהאפשרויות, או לסמן "לא בכוננות"');
+  await phone.page.click('[data-own="known"]');
+  await phone.page.click('#sv');
   await expect(phone.error()).toHaveText('לא נשמר. בחר/י מספר ערכה');
 });
 

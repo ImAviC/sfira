@@ -88,6 +88,7 @@ input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;width:100%
 .slot+.slot{border-top:1px solid var(--line);margin-top:12px}
 .menu{display:grid;gap:8px;margin-top:10px}
 .menu .on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.menu .on .sub{color:inherit}
 .line{padding:6px 0}
 .line input[type=number]{width:76px;flex:none;text-align:center}
 .line button{flex:none}
@@ -129,6 +130,7 @@ summary{cursor:pointer;min-height:32px}
 .box3 .y{background:var(--okbg);border-color:var(--ok);color:var(--pri);font-weight:700}
 .box3 .w{background:var(--warnbg);border-color:var(--warn);font-weight:700}
 .box3 .n{background:var(--badbg);border-color:var(--bad);color:var(--bad);font-weight:700}
+.bigno{font-size:84px;font-weight:800;color:var(--pri);line-height:1.15}
 .link{border:0;background:none;padding:0 4px;color:var(--pri);text-decoration:underline}
 .did{border:0;background:none;color:var(--ok);font-weight:700}
 .did.n{color:var(--bad)}
@@ -166,7 +168,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='24';
+const VER='25';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -198,8 +200,8 @@ function upgraded(s){
   Object.values(out.weekly.open).filter(c=>!c.last).forEach(c=>{ c.last={}; Object.values(c.marks).flatMap(Object.values).forEach(m=>{ if(m.exp==='') m.exp=null; }); });
   return out;
 }
-/* depot: the newest checks of the company's own equipment as the sheet last told them, by kit. weekExps: the expiry dates the next weekly check of a kit starts from, by team, kit and number. cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
-function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{},done:{}},weekExps:{},depot:{}}; }
+/* free: numbers this person gave up that the sheet has not heard about yet. depot: the newest checks of the company's own equipment as the sheet last told them, by kit. weekExps: the expiry dates the next weekly check of a kit starts from, by team, kit and number. cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
+function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,free:[],leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{},done:{}},weekExps:{},depot:{}}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
@@ -323,7 +325,7 @@ function monthsTo(ym){ if(!ym) return 99; const [y,m]=ym.split('-').map(Number);
 const lkey=(k,no,sub,drug)=>[k,no,sub,drug].join('|');
 function badge(){ const n=S.records.filter(r=>!r.sent).length; $('#obc').innerHTML=n?'<span class="badge">'+n+'</span>':''; }
 function net(){ const on=navigator.onLine, el=$('#net'); el.textContent=on?'מחובר':'ללא קליטה, נשמר במכשיר'; el.classList.toggle('off',!on); }
-addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refreshBags();refreshCompany();refreshLast();refreshExps();}); addEventListener('offline',()=>{net();reached=false;redrawShut();});
+addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refreshKits();refreshCompany();refreshLast();refreshExps();}); addEventListener('offline',()=>{net();reached=false;redrawShut();});
 
 /* ============ NAV ============ */
 let view='count';
@@ -396,7 +398,7 @@ function vCode(){
     if(!j.ok){ say.textContent=j.error||'הכניסה נכשלה'; return; }
     S.code=code; S.codeAt=Date.now(); noteCode(false); await save();
     if(view==='code') go('outbox');
-    trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); refreshExps();
+    trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); refreshExps();
   };
 }
 function vJoin(){
@@ -415,71 +417,166 @@ function vJoin(){
 }
 
 /* ============ SETUP ============ */
+/* What this medic chose about a kit in settings, before saving: 'auto' (it has no number yet), 'recv' (it came from another medic),
+   'known' (a number is written on it), or '' when nothing was chosen. */
+let ownKit='';
 /**
  * Settings screen. A name is required, because every count in the sheet needs someone to ask about it.
  * A senior medic has at least the drugs or the equipment of one bag, or says there is none, so that a forgotten choice is not taken for being off duty.
- * Side effects: saving writes the choices to phone storage.
+ * Side effects: saving is done by saveSettings().
  */
 function vSetup(){
   if(admin) return vAdminSetup();
-  const sel=(id,n,v)=>`<select id="${id}"><option value="">—</option>${Array.from({length:n},(_,i)=>`<option ${String(v)===String(i+1)?'selected':''}>${i+1}</option>`).join('')}</select>`;
-  main.innerHTML=`${S.again?`<div class="note">${AT.again}</div>`:''}<div class="card"><h2>הגדרות</h2>${S.role&&S.site&&!S.name?'<div class="note">חסר שם. צריך למלא אותו לפני הספירה הבאה.</div>':''}
+  ownKit='';
+  main.innerHTML=`${goneNote()}${S.again?`<div class="note">${AT.again}</div>`:''}<div class="card"><h2>הגדרות</h2>${S.role&&S.site&&!S.name?'<div class="note">חסר שם. צריך למלא אותו לפני הספירה הבאה.</div>':''}
     <label>${NAME_LABEL}</label><input id="nm" value="${esc(S.name)}" autocomplete="name">
     <label>תפקיד</label><div class="seg" id="rl">${Object.entries(ROLES).map(([k,l])=>`<button type="button" data-r="${k}" class="${S.role===k?'on':''}">${l}</button>`).join('')}</div>
     <label>מיקום עיקרי</label><div class="seg" id="st">${LOCS.filter(l=>!isStore(l)).map(l=>`<button type="button" data-s="${l}" class="${S.site===l?'on':''}">${l}</button>`).join('')}</div>
-    <div id="mineBox"></div>
+    <div id="mineBox"></div><div id="tk"></div>
     <div style="margin-top:14px"><button type="button" class="primary" id="sv">שמירה</button></div></div>
     <div class="card"><h3 style="margin-top:0">התקנה על הטלפון</h3>
     <p class="sub">אייפון: לפתוח ב-Safari ← כפתור השיתוף ← "הוספה למסך הבית".<br>אנדרואיד: לפתוח ב-Chrome ← תפריט ⋮ ← "הוספה למסך הבית" / "התקנת אפליקציה".<br>אחרי ההתקנה לפתוח רק מהאייקון ולמלא כאן שוב את ההגדרות.</p>
-    <p class="sub">${SYNC()?'כתובת שליחה מוגדרת ✓':'<span class="bad">כתובת השליחה עוד לא הוגדרה (config.js). הדיווחים נשמרים במכשיר.</span>'}<br>גרסה ${VER}</p></div>${admin?'':'<button type="button" class="quiet" id="adm">כניסת מנהל</button>'}`;
-  if(!admin) $('#adm').onclick=()=>go('admin');
-  const role=()=>S._r??S.role;
-  function mine(){
-    const r=role(), m=S.mine;
-    $('#mineBox').innerHTML = r==='mtb'? `<h3>${PT.mine}</h3>${BAGS.map(k=>bagPick(MINE_ID[k],k,heldNow(k))+(S.mine[k]&&S.bag[k]&&String(S.mine[k])!==String(S.bag[k])?`<p class="sub" id="${MINE_ID[k]}-apart">${PT.apart(S.mine[k],S.bag[k])}</p>`:'')).join('')}
-      <label for="mt">ארגז שחלוף/תספוקת מס׳ (אם באמבולנס)</label>${sel('mt',KITS.tisp.n,m.tisp)}
-      <label class="chk"><input type="checkbox" id="off" ${S.role==='mtb'&&!S.again&&!holdsAny()?'checked':''}>${PT.off}</label>`
-      : r==='medic'? `<h3>הערכה שעליי</h3><label>ערכת חובש מס׳</label>${sel('mm',KITS.medic.n,m.medic)}`
-      : r==='q'? `<p class="sub">במסך הספירה תראה/י את כל הערכות, כולל מצב מחסן פלוגתי לסימון מהיר.</p>${S.leadCode||C.company===false?'':`<label for="lc">קוד אחראי/ת צר״פ (פעם אחת, צריך קליטה)</label><input id="lc" dir="ltr" autocapitalize="characters" autocomplete="off">`}` : '';
-    const off=$('#off'); if(!off) return;
-    BAGS.forEach(k=>wirePick(MINE_ID[k]));
-    const lock=()=>['#mv','#ma','#mt'].forEach(i=>{ $(i).disabled=off.checked; if(off.checked){ $(i).value=''; $(i).onchange?.(); } });
-    off.onchange=lock; lock();
-  }
-  $('#rl').onclick=e=>{const k=e.target.closest('button')?.dataset.r; if(!k)return; S._r=k; $$('#rl button').forEach(b=>b.classList.toggle('on',b.dataset.r===k)); mine();};
+    <p class="sub">${SYNC()?'כתובת שליחה מוגדרת ✓':'<span class="bad">כתובת השליחה עוד לא הוגדרה (config.js). הדיווחים נשמרים במכשיר.</span>'}<br>גרסה ${VER}</p></div><button type="button" class="quiet" id="adm">כניסת מנהל</button>`;
+  $('#adm').onclick=()=>go('admin');
+  $('#rl').onclick=e=>{const k=e.target.closest('button')?.dataset.r; if(!k)return; S._r=k; ownKit=''; $$('#rl button').forEach(b=>b.classList.toggle('on',b.dataset.r===k)); $('#tk').innerHTML=''; drawMine();};
   $('#st').onclick=e=>{const k=e.target.closest('button')?.dataset.s; if(!k)return; S._s=k; $$('#st button').forEach(b=>b.classList.toggle('on',b.dataset.s===k));};
-  mine();
-  $('#sv').onclick=async()=>{
-    const b=$('#sv'), r=role(), name=$('#nm').value.trim(); if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl'));
-    const site=S._s??S.site; if(!site) return errAt(b,'בחר/י מיקום',$('#st'));
-    const picks=r==='mtb'?BAGS.map(k=>[k,readPick(MINE_ID[k])]):[], blankPick=picks.find(([,p])=>p.no&&!p.drugs&&!p.bag);
-    if(r==='mtb'&&!$('#off').checked&&!picks.some(([,p])=>p.no)) return errAt(b,'בחר/י לפחות ווסט או תיק אר״ן, או סמן/י "לא בכוננות"',$('#mineBox'));
-    if(blankPick) return errAt(b,PT.noPart,$('#'+MINE_ID[blankPick[0]]));
-    if(r==='medic'&&!$('#mm').value) return errAt(b,'בחר/י מספר ערכה',$('#mineBox'));
-    if(r==='q'&&!await enterLead(b,$('#lc'))) return;
-    if(r!=='q') S.leadCode='';
-    if(r==='mtb'){ picks.forEach(([k,p])=>keepPick(k,p)); S.mine.tisp=$('#mt').value; }
-    if(r==='medic') S.mine.medic=$('#mm').value;
-    if(!S.role) joinActivation(); S.again=false; // a phone set up now needs no choosing again
-    S.role=r; if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.name=name; delete S._r; delete S._s;
-    save(); go('count');
-  };
+  drawMine(); $('#sv').onclick=()=>saveSettings();
+}
+/** @returns {string} The role chosen in settings, also before it is saved. */
+const roleNow=()=>S._r??S.role;
+/** Draws the part of settings about what this person carries. Side effects: replaces that part. */
+function drawMine(){
+  const r=roleNow(), box=$('#mineBox');
+  if(r==='mtb'){ box.innerHTML=bagsHtml(); wireTeam(); }
+  else if(r==='medic'&&keepsNumbers()){ box.innerHTML=ownKitHtml(); wireOwnKit(); }
+  else if(r==='medic') box.innerHTML=`<h3>${RT.mine}</h3><label for="mm">${esc(KITS.medic.label)} מס׳</label>${numberSelect('mm','medic',S.mine.medic)}`;
+  else box.innerHTML=r==='q'?`<p class="sub">במסך הספירה תראה/י את כל הערכות, כולל מצב מחסן פלוגתי לסימון מהיר.</p>${S.leadCode||C.company===false?'':`<label for="lc">קוד אחראי/ת צר״פ (פעם אחת, צריך קליטה)</label><input id="lc" dir="ltr" autocapitalize="characters" autocomplete="off">`}`:'';
+}
+/** @returns {string} HTML of what a senior medic carries. The number of the team fills in both bags, because they have the same one. */
+function bagsHtml(){
+  const teams=Math.min(S.cfg.daily?.teams||Infinity,Math.max(...BAGS.map(k=>KITS[k].n)));
+  const apart=k=>S.mine[k]&&S.bag[k]&&String(S.mine[k])!==String(S.bag[k])?`<p class="sub" id="${MINE_ID[k]}-apart">${PT.apart(S.mine[k],S.bag[k])}</p>`:'';
+  return `<h3>${RT.team}</h3><div class="chips" id="tm">${Array.from({length:teams},(_,i)=>`<button type="button" data-t="${i+1}">${i+1}</button>`).join('')}</div><p class="sub">${RT.teamIs}</p>
+    ${BAGS.map(k=>bagPick(MINE_ID[k],k,heldNow(k))+apart(k)).join('')}
+    <label for="mt">ארגז שחלוף/תספוקת מס׳ (אם באמבולנס)</label>${numberSelect('mt','tisp',S.mine.tisp)}
+    <label class="chk"><input type="checkbox" id="off" ${S.role==='mtb'&&!S.again&&!holdsAny()?'checked':''}>${PT.off}</label>`;
+}
+/** Wires bagsHtml(). Choosing a team ends "off duty". */
+function wireTeam(){
+  const off=$('#off'), nos=()=>BAGS.map(k=>$('#'+MINE_ID[k]).value).filter(Boolean);
+  const mark=()=>{ const all=new Set(nos()); $$('#tm button').forEach(b=>b.classList.toggle('on',all.size===1&&all.has(b.dataset.t))); };
+  const lock=()=>{ ['#mv','#ma','#mt'].forEach(i=>{ $(i).disabled=off.checked; if(off.checked){ $(i).value=''; $(i).onchange?.(); } }); mark(); };
+  BAGS.forEach(k=>{ wirePick(MINE_ID[k]); $('#'+MINE_ID[k]).addEventListener('change',mark); });
+  $('#tm').onclick=e=>{ const no=e.target.closest('button')?.dataset.t; if(!no) return;
+    $('#tk').innerHTML=''; off.checked=false; lock();
+    BAGS.forEach(k=>{ const pick=$('#'+MINE_ID[k]); pick.value=+no<=KITS[k].n?no:''; pick.onchange(); }); mark(); };
+  off.onchange=lock; lock();
+}
+/** @returns {string} HTML of what a medic carries: the number, or the ways to get one. Medics do not know the numbers of their kits, so they are not asked to pick. */
+function ownKitHtml(){
+  const no=S.role==='medic'?S.mine.medic:'', off=S.role==='medic'&&!S.again&&!no&&!goneToday().medic;
+  const way=([k,[title,text]])=>`<button type="button" data-own="${k}"><b>${title}</b><div class="sub">${text}</div></button>`;
+  return `<h3>${RT.mine}</h3>${no?`<div id="hasno"><p><b>${esc(partName('drugs','medic',no))}</b></p><button type="button" id="chg">${RT.change}</button></div>`:''}
+    <div id="ways" class="${no||off?'hidden':''}"><label>${RT.which}</label><div class="menu">${Object.entries(RT.ways).map(way).join('')}</div>
+      <div id="known" class="hidden"><label for="mm">${esc(KITS.medic.label)} מס׳</label>${numberSelect('mm','medic','')}</div><p class="sub">${RT.needsNet}</p></div>
+    <label class="chk"><input type="checkbox" id="off" ${off?'checked':''}>${PT.off}</label>`;
+}
+/** Wires ownKitHtml(). */
+function wireOwnKit(){
+  const off=$('#off'), ways=$('#ways'), show=()=>{ $$('[data-own]').forEach(b=>b.classList.toggle('on',b.dataset.own===ownKit)); $('#known').classList.toggle('hidden',ownKit!=='known'); };
+  $$('[data-own]').forEach(b=>b.onclick=()=>{ ownKit=b.dataset.own; $('#tk').innerHTML=''; show(); });
+  if($('#chg')) $('#chg').onclick=()=>{ $('#hasno').remove(); off.checked=false; ways.classList.remove('hidden'); };
+  off.onchange=()=>{ ownKit=''; show(); ways.classList.toggle('hidden',off.checked||!!$('#hasno')); };
+}
+/**
+ * What the person chose to carry in settings.
+ * @param {string} r - The chosen role.
+ * @returns {{want?: object[], auto?: boolean, err?: string, el?: HTMLElement}} `want` as holding() gives it, `auto` when a number is needed, or what is missing.
+ */
+function chosenKits(r){
+  if(r==='mtb') return chosenBags();
+  if(r!=='medic') return {want:[]};
+  if(!keepsNumbers()) return $('#mm').value?{want:[{k:'medic',no:$('#mm').value,part:'drugs'}]}:F($('#mineBox'),'בחר/י מספר ערכה');
+  if($('#off').checked) return {want:[]};
+  if($('#hasno')||ownKit==='recv') return {want:S.role==='medic'?holding():[]};
+  if(ownKit==='auto') return {want:[],auto:true};
+  if(!ownKit) return F($('#ways'),RT.noWay);
+  return $('#mm').value?{want:[{k:'medic',no:$('#mm').value,part:'drugs'}]}:F($('#mm'),'בחר/י מספר ערכה');
+}
+/** @returns {object} As chosenKits(), for a senior medic. A type of bag that was not changed stays as it is, because its drugs and its equipment may have two numbers and the screen shows one. */
+function chosenBags(){
+  const now=S.role==='mtb'?holding():[], picks=BAGS.map(k=>[k,readPick(MINE_ID[k])]), blankPick=picks.find(([,p])=>p.no&&!p.drugs&&!p.bag);
+  if(!$('#off').checked&&!picks.some(([,p])=>p.no)) return F($('#mineBox'),'בחר/י לפחות ווסט או תיק אר״ן, או סמן/י "לא בכוננות"');
+  if(blankPick) return F($('#'+MINE_ID[blankPick[0]]),PT.noPart);
+  const same=(k,p)=>{ const h=S.role==='mtb'?heldNow(k):{no:''}; return p.no===String(h.no)&&(!p.no||p.drugs===h.drugs&&p.bag===h.bag); };
+  const want=picks.flatMap(([k,p])=>same(k,p)?now.filter(h=>h.k===k):Object.keys(PARTS).filter(part=>p.no&&p[part]).map(part=>({k,no:p.no,part})));
+  if($('#mt').value) want.push({k:'tisp',no:$('#mt').value,part:'drugs'});
+  return {want};
+}
+/**
+ * Checks and saves settings. A number that this phone does not have yet is taken in the sheet first, so that two people never get the same one.
+ * @param {boolean} [me] - True after the person said that the same name on another phone is theirs.
+ * @returns {Promise<void>}
+ * Side effects: network when a number is taken or the lead's code is checked. Writes phone storage and opens the next screen. Without an answer nothing is saved.
+ */
+async function saveSettings(me=false){
+  if(busy) return;
+  const b=$('#sv'), r=roleNow(), name=$('#nm').value.trim(), site=S._s??S.site; clearErr(); $('#tk').innerHTML='';
+  if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl')); if(!site) return errAt(b,'בחר/י מיקום',$('#st'));
+  const {want,auto,err,el}=chosenKits(r), who={r,name,site}, receives=r==='medic'&&ownKit==='recv'; if(err) return errAt(b,err,el);
+  if(r==='q'&&!await enterLead(b,$('#lc'))) return;
+  let no='', told=false;
+  if(keepsNumbers()&&(auto||want.some(w=>!holding().some(h=>sameHold(h,w))))){
+    const j=await askHold(b,who,want,auto,me); if(!j) return;
+    told=true; if(auto){ no=String(j.no); want.push({k:'medic',no,part:'drugs'}); }
+  }
+  keepSettings(who,want,told);
+  if(no) return vNumber(no);
+  go(receives?'receive':'count'); refreshHolds();
+}
+/**
+ * Keeps settings on the phone.
+ * @param {{r: string, name: string, site: string}} who
+ * @param {object[]} want - What this person carries from now on, as holding() gives it.
+ * @param {boolean} told - True when the sheet already knows what was given up.
+ * Side effects: writes phone storage. An unfinished handover of another role is forgotten.
+ */
+function keepSettings({r,name,site},want,told){
+  const left=holding().filter(h=>!want.some(w=>sameHold(h,w)));
+  S.free=told||!keepsNumbers()?[]:[...S.free,...left];
+  if(!S.role) joinActivation(); S.again=false; // a phone set up now needs no choosing again
+  if(r!==S.role){ recv=null; S.recv=null; }
+  if(r!=='q') S.leadCode='';
+  S.role=r; if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.name=name; delete S._r; delete S._s;
+  const noOf=(k,part)=>String(want.find(w=>w.k===k&&w.part===part)?.no||'');
+  Object.keys(S.mine).forEach(k=>takePart('drugs',k,noOf(k,'drugs'))); BAGS.forEach(k=>takePart('bag',k,noOf(k,'bag')));
+  cameBack(want.map(w=>goneKey(w.part,w.k)));
+  save();
+}
+/** Shows a medic the number that the kit just got. @param {string} no Side effects: replaces the screen. */
+function vNumber(no){
+  go('count');
+  main.innerHTML=`<div class="card shut" id="sst"><h2>${RT.yours}</h2><div class="bigno">${no}</div><p>${RT.remember}</p><p>${RT.write(no)}</p><p class="sub">${esc(RT.keptFor(S.name))}</p>
+    <button type="button" class="primary" id="ok">${RT.wrote}</button></div>`;
+  $('#ok').onclick=()=>go('count'); scrollTo(0,0);
 }
 
 /* ============ COUNT ============ */
 /** @returns {Array<[string, string]>} Kit key and number of each kit this medic carries. The equipment lead carries none. */
 const carried=()=>(({mtb:['vest','aran','tisp'],medic:['medic']})[S.role]||[]).filter(k=>S.mine[k]).map(k=>[k,S.mine[k]]);
 /**
- * The count screen of whoever carries kits, or the storage screen. A senior medic also starts receiving a bag here.
+ * The count screen of whoever carries kits, or the storage screen. Whoever can receive a kit from another person also starts it here.
  */
 function vCount(){
   if(!mayCount()) return vShut();
   if(S.role==='q'||admin) return vStore();
-  const kits=carried(), senior=S.role==='mtb', holds=senior&&holdsAny();
-  if(!kits.length&&!senior) return go('setup');
-  const take=senior?takeButton():'';
+  const kits=carried(), pass=passes(), holds=pass&&holdsAny(), medic=S.role==='medic';
+  if(!kits.length&&!pass) return go('setup');
+  const take=pass?takeButton()+(medic&&holds?`<p class="sub">${RT.gave}</p>`:''):'';
   if(!kits.length&&!holds){
-    main.innerHTML=goneNote()+`<div class="card"><h2>לא בכוננות</h2><p class="sub">אין עליך תיק כרגע. ${inFull()?PT.offHint:''}</p>${take}</div>`;
+    main.innerHTML=goneNote()+(medic?`<div class="card"><h2>${RT.none}</h2>${take}<button type="button" id="gn" style="width:100%">${RT.toSetup}</button></div>`
+      :`<div class="card"><h2>לא בכוננות</h2><p class="sub">אין עליך תיק כרגע. ${inFull()?PT.offHint:''}</p>${take}</div>`);
+    if(medic) $('#gn').onclick=()=>go('setup');
     $('#rc').onclick=()=>go('receive'); askOthers(); return;
   }
   const top=holds?mineCard(take):take;
@@ -1047,10 +1144,10 @@ function roleFor(r){
  * Adds one report to memory. The caller saves it, and then calls allowSending(), because until then it is not sent.
  * @param {{kit: string, mkt: string, no: string|number, loc: string, rows: object[], ho?: object, took?: boolean, part?: string, gear?: object[], daily?: object}} r - What was
  *   counted, or received. `part` is "bag" for a bag with its permanent equipment, and `gear` what was found in it. `took` is only marked, with no numbers. `daily` is a daily check, see dailyReport().
- * @returns {string} The new report's id.
+ * @returns {string} The new report's id. What was received carries the phone's random id, so that the sheet knows on which phone the number is now.
  * Side effects: changes S.records and the number on the tab.
  */
-function addRecord(r){ const id=uid(); saving.add(id); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:roleFor(r),kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,...(r.ho&&{ho:r.ho}),...(r.took&&{took:true}),...(r.part==='bag'&&{part:r.part,...(r.gear&&{gear:r.gear})}),...(r.daily&&{part:'daily',daily:r.daily}),...(r.weekly&&{part:'weekly',weekly:r.weekly}),sent:false}); badge(); return id; }
+function addRecord(r){ const id=uid(); saving.add(id); S.records.push({id,ts:new Date().toISOString(),by:S.name,role:roleFor(r),kit:r.kit,mkt:r.mkt,no:r.no,loc:r.loc,rows:r.rows,...(r.ho&&{ho:r.ho}),...(r.took&&{took:true}),...((r.ho||r.took)&&{phone:phoneId()}),...(r.part==='bag'&&{part:r.part,...(r.gear&&{gear:r.gear})}),...(r.daily&&{part:'daily',daily:r.daily}),...(r.weekly&&{part:'weekly',weekly:r.weekly}),sent:false}); badge(); return id; }
 
 /* ============ BATCHES AND EXPIRIES FROM THE SHEET ============ */
 /* The last count of a kit may have been made on another phone, so the sheet's batches and expiries replace the ones remembered here.
@@ -1170,6 +1267,10 @@ function fillCard(k,no,was){
 
 /* ============ RECEIVING A BAG FROM ANOTHER SENIOR MEDIC ============ */
 const BAGS=['vest','aran'], MAX_PHOTOS=6;
+/** @returns {string[]} The kit keys that this medic can receive from another one. */
+const passKinds=()=>S.role==='medic'?['medic']:BAGS;
+/** @returns {boolean} True when kits pass between people like this one. A medic's kit does only when the receiver knows who holds each number. */
+const passes=()=>S.role==='mtb'||(S.role==='medic'&&keepsNumbers());
 /* The drugs of a bag, and the bag with its permanent equipment, change hands and are signed for apart. */
 const PARTS={drugs:'סמים',bag:'תיק וציוד קבוע'};
 const PT={
@@ -1186,13 +1287,13 @@ const PT={
   signed:{drugs:'את הסמים שמופיעים למעלה.',bag:'את התיק והציוד שמופיעים למעלה.'},
 };
 /** @param {string} part - A key of PARTS. @param {string} k - Kit key. @param {string|number} no @returns {string} What it is called on the screen. */
-const partName=(part,k,no)=>part==='bag'?`${KITS[k].label} מס׳ ${no} וציוד קבוע`:`${PT.drugsOf} ${KITS[k].label} מס׳ ${no}`;
+const partName=(part,k,no)=>!BAGS.includes(k)?`${KITS[k].label} מס׳ ${no}`:part==='bag'?`${KITS[k].label} מס׳ ${no} וציוד קבוע`:`${PT.drugsOf} ${KITS[k].label} מס׳ ${no}`;
 /** @param {string} part - A key of PARTS. @returns {{no: object, at: object}} The numbers this medic has of it, and since when. Both are the stored objects themselves. */
 const owned=part=>part==='bag'?{no:S.bag,at:S.bagAt}:{no:S.mine,at:S.mineAt};
 /** @param {object} r - A report. @returns {boolean} True when it is about drugs, and not about a bag's equipment or a daily check. */
 const ofDrugs=r=>!r.part||r.part==='drugs';
-/** @returns {boolean} True when this medic has the drugs or the equipment of any bag. */
-const holdsAny=()=>BAGS.some(k=>S.mine[k]||S.bag[k]);
+/** @returns {boolean} True when this medic has the drugs or the equipment of anything that passes between people. */
+const holdsAny=()=>passKinds().some(k=>S.mine[k]||S.bag[k]);
 /** @param {string} k - Kit key. @returns {{no: string, drugs: boolean, bag: boolean}} What this medic has of that type. */
 const heldNow=k=>({no:S.mine[k]||S.bag[k],drugs:!!S.mine[k],bag:!!S.bag[k]});
 /**
@@ -1201,7 +1302,7 @@ const heldNow=k=>({no:S.mine[k]||S.bag[k],drugs:!!S.mine[k],bag:!!S.bag[k]});
  * @returns {string} HTML. The drugs of one number and the equipment of another are two lines.
  */
 function mineCard(button){
-  const lines=BAGS.flatMap(k=>[...new Set([S.mine[k],S.bag[k]].filter(Boolean).map(String))].map(no=>{
+  const lines=passKinds().flatMap(k=>[...new Set([S.mine[k],S.bag[k]].filter(Boolean).map(String))].map(no=>{
     const has=[['drugs',S.mine[k]],['bag',S.bag[k]]].filter(([,n])=>String(n)===no).map(([part])=>part);
     return `<div class="rec"><b>${esc(KITS[k].label)} מס׳ ${no}</b><div>${has.map(part=>PARTS[part]+' ✓').join(' · ')}</div>${has.includes('drugs')?'':`<div class="sub">${PT.notMine}</div>`}</div>`;
   }));
@@ -1229,17 +1330,6 @@ function wirePick(id){
 }
 /** @param {string} id - As for bagPick(). @returns {{no: string, drugs: boolean, bag: boolean}} */
 const readPick=id=>({no:$('#'+id).value,drugs:$(`#${id}-drugs`).checked,bag:$(`#${id}-bag`).checked});
-/**
- * Keeps what was chosen in settings for one type of bag.
- * @param {string} k - Kit key.
- * @param {{no: string, drugs: boolean, bag: boolean}} p - From readPick().
- * Side effects: changes what is on this medic. Without a change nothing is touched, because the screen shows one number, and the
- *   drugs of one bag may be here with the equipment of another.
- */
-function keepPick(k,p){
-  const now=heldNow(k); if(p.no===String(now.no)&&(!p.no||p.drugs===now.drugs&&p.bag===now.bag)) return;
-  Object.keys(PARTS).forEach(part=>takePart(part,k,p[part]?p.no:''));
-}
 /* The handover being filled in: what is received (`what`) and which part is on the screen, the chosen bags, their places, what was found in them and the photos. Photos stay in memory until everything is saved. */
 let recv=null;
 /** @returns {object|null} The bags chosen for a handover that the phone interrupted, for example when the camera closed the app. */
@@ -1277,21 +1367,34 @@ const goneKey=(part,k)=>part==='bag'?k+'-bag':k;
  * because sending it would put the bag back on this medic in the sheet.
  */
 async function refreshBags(){
-  const held=Object.keys(PARTS).flatMap(part=>BAGS.filter(k=>owned(part).no[k]&&KITS[k]).map(k=>({part,k})));
-  if(S.role!=='mtb'||!held.length||!SYNC()||!navigator.onLine) return;
+  const held=Object.keys(PARTS).flatMap(part=>passKinds().filter(k=>owned(part).no[k]&&KITS[k]).map(k=>({part,k})));
+  if(!passes()||!held.length||!SYNC()||!navigator.onLine) return;
   const kits=held.map(({part,k})=>({kit:KITS[k].name,no:owned(part).no[k],part,since:owned(part).at[k]||0}));
   let j; try{ j=await post({action:'bags',kits}); }catch(e){ return; }
   const gone=(j.moved||[]).flatMap(m=>{
     const i=kits.findIndex(x=>x.kit===m.kit&&String(x.no)===String(m.no)&&x.part===(m.part||'drugs')), {part,k}=held[i]||{};
     const same=i>=0&&owned(part).no[k]===kits[i].no&&(owned(part).at[k]||0)===kits[i].since;
     if(!same||busy) return [];
-    const text=part==='bag'?`${partName(part,k,m.no)} עבר אל ${m.to}`:`${partName(part,k,m.no)} עברו אל ${m.to}`;
+    const text=part==='bag'?`${partName(part,k,m.no)} עבר אל ${m.to}`:k==='medic'?`${partName(part,k,m.no)} עברה אל ${m.to}`:`${partName(part,k,m.no)} עברו אל ${m.to}`;
     if(part==='drugs') delete S.draft[`${k}-${m.no}`];
-    takePart(part,k,''); S.gone={day:dayOf(Date.now()),bags:{...goneToday(),[goneKey(part,k)]:text}}; dropPick(k); return [text];
+    letGo(part,k,text); return [text];
   });
-  if(!gone.length) return;
-  if(!holdsAny()){ S.mine.tisp=''; if(view==='setup'&&$('#mt')) $('#mt').value=''; }
-  save(); if(view==='count'&&!$('#sst')) go('count'); toast(gone.join('\n'),6000);
+  if(gone.length) showGone(gone);
+}
+/**
+ * Takes a part of a kit off this person, with a note of where it went.
+ * @param {string} part - A key of PARTS. @param {string} k - Kit key. @param {string} text - The note.
+ * Side effects: changes what is on this person, S.gone, and settings when they are open. Finish with showGone().
+ */
+function letGo(part,k,text){ takePart(part,k,''); S.gone={day:dayOf(Date.now()),bags:{...goneToday(),[goneKey(part,k)]:text}}; dropPick(k); }
+/**
+ * Saves and shows what left this phone. The exchange box is part of a team's equipment, so it goes with the last bag.
+ * @param {string[]} texts
+ * Side effects: writes phone storage and may redraw the screen.
+ */
+function showGone(texts){
+  if(S.role==='mtb'&&!holdsAny()&&S.mine.tisp){ S.free.push({k:'tisp',no:S.mine.tisp,part:'drugs'}); S.mine.tisp=''; if(view==='setup'&&$('#mt')) $('#mt').value=''; }
+  save(); if((view==='count'&&!$('#sst'))||(view==='setup'&&S.role==='medic')) go(view); toast(texts.join('\n'),6000);
 }
 /** Shows in settings, if they are open, what is still on this medic after a part left. The number too, because each part can have its own. @param {string} k - Kit key. */
 function dropPick(k){
@@ -1300,12 +1403,174 @@ function dropPick(k){
   if(now.no) Object.keys(PARTS).forEach(part=>{ $(`#${id}-${part}`).checked=now[part]; });
 }
 
+/* ============ WHO HOLDS EACH NUMBER ============ */
+/* The sheet keeps one holder for each number. A new number needs reception, because only the sheet knows whether it is free.
+   Whoever already has one goes on counting with no reception. */
+const RT={
+  team:'באיזה צוות את/ה?', teamIs:'מספר התיקים הוא מספר הצוות. אין לך אחד מהם? לבחור בו "—".',
+  mine:'הערכה שעליי', which:'איזו ערכת חובש יש לך?', change:'החלפת מספר', needsNet:'צריך קליטה, כדי ששני אנשים לא יקבלו אותו מספר.', noWay:'לבחור אחת מהאפשרויות, או לסמן "לא בכוננות"',
+  ways:{auto:['ערכה בלי מספר','האפליקציה תיתן לה מספר פנוי'],recv:['קיבלתי ערכה מחובש/ת אחר/ת','מי שמסר/ה חותם/ת, והמספר עובר אליך'],known:['כבר רשום מספר על הסמים או על הדף','בוחרים את המספר שרשום, אם הוא פנוי']},
+  yours:'הערכה שלך היא מספר', remember:'זה המספר שלך, לזכור אותו.', write:no=>`לרשום <b>${no}</b> על הסמים עצמם, וגם על דף הספירה שבערכה, אם יש.`,
+  keptFor:name=>`המספר רשום על ${name}, ואף אחד אחר לא יכול לקבל אותו. הוא מופיע תמיד במסך הספירה ובהגדרות.`, wrote:'רשמתי, להמשיך',
+  taken:(by,list)=>`כבר רשום על ${by}: ${list}. אי אפשר לבחור.`, wrong:'<b>טעית במספר?</b> לבחור מספר אחר.', got:by=>`<b>קיבלת מ${by}?</b> ללחוץ כאן:`, reallyMine:'<b>זה באמת שלך?</b> לפנות לאחראי/ת צר״פ, שיכול/ה לשחרר את המספר.',
+  twin:(by,list)=>`השם ${by} כבר רשום בטלפון אחר, על: ${list}.`, isIt:'זה את/ה, בטלפון חדש?', yes:'כן, זה אני', no:'לא', surname:'יש כבר מישהו בשם הזה. להוסיף שם משפחה.',
+  noNet:'אין קליטה, ולכן אי אפשר לבדוק אם המספר פנוי. לנסות שוב כשיש קליטה.', again:'הרשימות התעדכנו. לשמור שוב.',
+  lostTo:(what,to)=>`${what}: רשום עכשיו על ${to}. אם זו טעות, לפנות לאחראי/ת צר״פ.`, elsewhere:what=>`${what}: רשום עכשיו בטלפון אחר שלך.`, released:what=>`${what}: אחראי/ת הצר״פ שחרר/ה את המספר. צריך לבחור מספר מחדש בהגדרות.`,
+  none:'אין עליך ערכה כרגע', toSetup:'לקבלת מספר לערכה, בהגדרות', start:'קבלת ערכה מחובש/ת אחר/ת', gave:'<b>מסרת את הערכה?</b> מי שקיבל/ה לוחץ/ת על הכפתור הזה בטלפון שלו/ה, והיא יורדת ממך לבד.',
+  receive:'קבלת ערכה', from:'ממי קיבלת?', asking:'בודק…', unlisted:'לא ברשימה', byNo:'מה המספר שרשום על הערכה?', noList:'אין קליטה, ולכן אין כאן רשימת שמות. לבחור לפי המספר שרשום על הערכה.',
+  thenCount:'אחר כך סופרים יחד את הסמים, כמו בספירה רגילה.', toCount:'להמשיך לספירה', noFrom:'לבחור ממי קיבלת, או את מספר הערכה', leftFrom:by=>`הערכה ירדה מ${by}.`,
+  other:what=>`רשומה עליך כבר ${what}. אחרי השמירה היא תרד מהטלפון הזה, אבל תישאר רשומה על שמך עד שחובש/ת אחר/ת יקבל/תקבל אותה, או שאחראי/ת הצר״פ ישחרר/תשחרר את המספר.`, lostCount:'הספירה שהתחלת שלה לא תישמר.',
+};
+/** @returns {boolean} True when the receiver keeps who holds each number. One from before version 25 does not. */
+const keepsNumbers=()=>!!S.cfg?.holds;
+/** @returns {{k: string, no: string, part: string}[]} What this person carries, by the role saved here. `part` is a key of PARTS. */
+const holding=()=>(({mtb:[...BAGS.flatMap(k=>[[k,'drugs'],[k,'bag']]),['tisp','drugs']],medic:[['medic','drugs']]})[S.role]||[])
+  .map(([k,part])=>({k,part,no:String(owned(part).no[k]||'')})).filter(h=>h.no&&KITS[h.k]);
+/** @param {object} a - As holding() gives. @param {object} b @returns {boolean} */
+const sameHold=(a,b)=>a.k===b.k&&a.part===b.part&&String(a.no)===String(b.no);
+/** @param {object} h - As holding() gives. @returns {object} It in the receiver's words. */
+const holdOut=h=>({kit:KITS[h.k].name,no:+h.no,part:h.part,since:owned(h.part).at[h.k]||0});
+/** @param {object[]} keep - What stays. @returns {object[]} What was given up and the sheet may not know, as holding() gives it. */
+const givenUp=keep=>S.free.filter(f=>KITS[f.k]&&!keep.some(h=>sameHold(h,f)));
+/** @returns {number} The start of the activation that this phone's choices belong to. A new phone joins the current one. */
+const holdAct=()=>S.role?S.act:C.company?activationAt():companyNow();
+/**
+ * Takes numbers in the sheet, all or none.
+ * @param {HTMLButtonElement} btn - The save button, for an error beside it.
+ * @param {{r: string, name: string, site: string}} who
+ * @param {object[]} want - As holding() gives it.
+ * @param {boolean} auto - True to get a free number for a medic's kit.
+ * @param {boolean} me - See saveSettings().
+ * @returns {Promise<object|null>} The reply when everything was taken. Otherwise what is wrong is on the screen.
+ * Side effects: network. After a lost reply the numbers may be taken without this phone knowing, so they are kept as given up.
+ */
+async function askHold(btn,who,want,auto,me){
+  const free=[...givenUp(want),...holding().filter(h=>!want.some(w=>sameHold(h,w))&&!(auto&&h.k==='medic'))];
+  let lost=false; busy=true; // new lists must not replace the ones these numbers were chosen from
+  const j=await adminSave(btn,()=>post({action:'hold',by:who.name,phone:phoneId(),loc:who.site,act:holdAct(),kits:want.map(holdOut),free:free.map(holdOut),...(auto&&{auto:KITS.medic.name}),...(me&&{me})})
+    .catch(()=>{ lost=true; return {ok:false,error:RT.noNet}; }));
+  busy=false;
+  if(lost){ S.free.push(...want.filter(w=>!holding().some(h=>sameHold(h,w)))); saveLocal(); }
+  if(!j) return null;
+  if(j.again){ errAt(btn,RT.again); refreshCompany(); return null; }
+  if(j.taken){ showTaken(who,j.taken); return null; }
+  return j;
+}
+/** @param {object[]} list - Items with the kit's name, no and part. @returns {string} Their names, with both parts of one bag as one. */
+function thingsIn(list){
+  const by=new Map();
+  list.forEach(x=>{ const k=kitKeyOf(x.kit); if(!k) return; const id=`${k}-${x.no}`, h=by.get(id)||{k,no:x.no,parts:[]}; h.parts.push(x.part||'drugs'); by.set(id,h); });
+  return [...by.values()].map(h=>h.parts.length>1?`${KITS[h.k].label} מס׳ ${h.no}`:partName(h.parts[0],h.k,h.no)).join(', ');
+}
+/** @param {string} name - A kit's full name. @returns {string|undefined} Its key in the lists. */
+const kitKeyOf=name=>Object.keys(KITS).find(k=>plainName(KITS[k].name)===plainName(name));
+/**
+ * Says in settings who holds the chosen numbers, and what to do about it.
+ * @param {{r: string, name: string, site: string}} who
+ * @param {object[]} taken - From the receiver: kit, no, part, by and same (the holder has this person's name).
+ * Side effects: fills its place in settings.
+ */
+function showTaken(who,taken){
+  const box=$('#tk'); if(!box) return;
+  const others=taken.filter(t=>!t.same), red=t=>`<div class="errbox" role="alert">${esc(t)}</div>`;
+  if(!others.length){
+    box.innerHTML=red(RT.twin(who.name,thingsIn(taken)))+`<p><b>${RT.isIt}</b></p><div class="toolbar"><button type="button" class="soft" id="me">${RT.yes}</button><button type="button" id="notme">${RT.no}</button></div>`;
+    $('#me').onclick=()=>saveSettings(true);
+    $('#notme').onclick=()=>{ box.innerHTML=''; errAt($('#sv'),RT.surname,$('#nm')); };
+  }else{
+    const names=[...new Set(others.map(t=>t.by))], can=who.r==='medic'?['medic']:BAGS, pass=others.filter(t=>t.by===names[0]&&can.includes(kitKeyOf(t.kit)));
+    box.innerHTML=names.map(by=>red(RT.taken(by,thingsIn(others.filter(t=>t.by===by))))).join('')+`<p class="sub">${RT.wrong}</p>`
+      +(pass.length?`<p class="sub">${RT.got(esc(names[0]))}</p><button type="button" class="soft" id="got" style="width:100%">${who.r==='medic'?RT.start:PT.start}</button>`:'')+`<p class="sub">${RT.reallyMine}</p>`;
+    if(pass.length) $('#got').onclick=()=>receiveFrom(who,pass);
+  }
+  box.scrollIntoView({block:'center'});
+}
+/* What was chosen in settings, for the screen that receives it: kit keys to numbers, and `from`. Null when nothing was. */
+let preset=null;
+/**
+ * Goes from a number that is taken to receiving it from its holder.
+ * @param {{r: string, name: string, site: string}} who
+ * @param {object[]} taken - The holder's kits that were chosen.
+ * Side effects: keeps the name, role and place, and opens the receiving screen.
+ */
+function receiveFrom(who,taken){
+  keepSettings(who,who.r===S.role?holding():[],false);
+  preset={from:taken[0].by,...Object.fromEntries(taken.map(t=>[kitKeyOf(t.kit),String(t.no)]))}; go('receive');
+}
+
+/* Whether a question about the numbers is on its way. */
+let checkingHolds=false;
+/** @returns {boolean} True when a number may leave the screen. A count or a handover under way is finished first. */
+const mayLoseHolds=()=>!busy&&!S.again&&view!=='receive'&&!hasDraft();
+/** Asks what left this phone: first what someone received, then what is written on someone else. @returns {Promise<void>} Side effects: as refreshBags() and refreshHolds(). */
+async function refreshKits(){ await refreshBags(); await refreshHolds(); }
+/**
+ * Compares the numbers here with the sheet. It registers those of a phone from before version 25, tells the sheet what was given up,
+ * and takes off this phone what is written on someone else. What was received and not sent yet is left out, because the sheet still has its giver.
+ * @returns {Promise<void>}
+ * Side effects: network, may change what is on this person, save to the phone and redraw the screen. A failure is silent, because counting does not depend on it.
+ */
+async function refreshHolds(){
+  if(!keepsNumbers()||!SYNC()||!navigator.onLine||checkingHolds||!S.name||!mayLoseHolds()) return;
+  const waits=h=>S.records.some(r=>!r.sent&&(r.ho||r.took)&&r.kit===KITS[h.k].name&&String(r.no)===h.no&&(r.part||'drugs')===h.part);
+  const mine=holding().filter(h=>!waits(h)).map(h=>({...h,out:holdOut(h)})), free=givenUp(holding()); if(!mine.length&&!free.length) return;
+  checkingHolds=true;
+  const j=await post({action:'holdCheck',by:S.name,phone:phoneId(),loc:S.site,act:S.act,kits:mine.map(h=>h.out),free:free.map(holdOut)}).catch(()=>null);
+  checkingHolds=false;
+  if(j?.again) return refreshCompany();
+  if(!j?.ok||!Array.isArray(j.lost)||!mayLoseHolds()) return;
+  if(free.length){ S.free=S.free.filter(f=>!free.includes(f)); saveLocal(); }
+  const texts=j.lost.flatMap(l=>{
+    const h=mine.find(x=>x.out.kit===l.kit&&x.out.no===+l.no&&x.part===l.part);
+    if(!h||!holding().some(x=>sameHold(x,h))||(owned(h.part).at[h.k]||0)!==h.out.since) return []; // chosen again meanwhile
+    const what=partName(h.part,h.k,h.no), text=!l.to?RT.released(what):l.to===S.name?RT.elsewhere(what):RT.lostTo(what,l.to);
+    letGo(h.part,h.k,text); return [text];
+  });
+  if(texts.length) showGone(texts);
+}
+
+/* ---- a medic's kit from another medic ---- */
+/* Who holds the medics' kits, for the list on the screen: {no, by} each. Null when the sheet gave no answer. */
+let medicHolders=null;
+/**
+ * Lets a medic say from whom the kit came. People know the name, not the number. With the full handover on, the count and the
+ * signatures follow; otherwise this is the whole thing, and people sign on paper.
+ * @returns {Promise<void>}
+ * Side effects: network, and replaces the screen.
+ */
+async function vFrom(){
+  const full=inFull(), was=full?{no:recv.medic,by:recv.from}:{no:preset?.medic||'',by:''}; preset=null;
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.cancel}</button></div>
+    <div class="card"><h2>${RT.receive}</h2><div id="fr"><p class="sub">${RT.asking}</p></div><div id="tw"></div><p class="sub">${full?RT.thenCount:TT.note}</p>
+      <button type="button" class="primary" id="go">${full?RT.toCount:TT.done}</button></div>`;
+  $('#bk').onclick=cancelRecv; $('#go').onclick=full?countFrom:submitTook;
+  const box=$('#fr'), j=await post({action:'holders',kit:KITS.medic.name},ASK_MS).catch(()=>null); if(!box.isConnected) return;
+  medicHolders=j?.ok&&Array.isArray(j.holders)?j.holders.filter(h=>String(h.no)!==String(S.mine.medic)):null;
+  const known=medicHolders?.some(h=>String(h.no)===String(was.no));
+  box.innerHTML=(medicHolders?`<label for="fs">${RT.from}</label><select id="fs"><option value="">—</option>${medicHolders.map(h=>`<option value="${esc(h.no)}" ${String(h.no)===String(was.no)?'selected':''}>${esc(h.by)} · ערכה ${esc(h.no)}</option>`).join('')}<option value="?" ${was.no&&!known?'selected':''}>${RT.unlisted}</option></select>`:`<p class="sub">${RT.noList}</p>`)
+    +`<div id="fb"><label for="fm">${RT.byNo}</label>${numberSelect('fm','medic',was.no)}</div>`;
+  const show=()=>{ $('#fb').classList.toggle('hidden',!!$('#fs')&&$('#fs').value!=='?'); $('#tw').innerHTML=otherBag('drugs','medic',fromNow().no); };
+  box.onchange=show; show();
+}
+/** @returns {{no: string, by: string}} The kit chosen in vFrom(), and its giver when the sheet knows. Empty while the list is on its way. */
+function fromNow(){
+  const list=$('#fs')?.value; if(list===undefined||list==='?') return {no:$('#fm')?.value||'',by:''};
+  return {no:list,by:medicHolders.find(h=>String(h.no)===list)?.by||''};
+}
+/** Goes from the giver's name to the photos and the count. Side effects: remembers the choice on the phone. */
+function countFrom(){
+  const {no,by}=fromNow(); clearErr(); if(!no) return errAt($('#go'),RT.noFrom,$('#fr'));
+  if(recv.medic!==no){ forgetCount('medic'); recv.loc={}; }
+  Object.assign(recv,{medic:no,from:by||recv.from,what:'drugs',part:'drugs'}); keepRecv(); vReceive(); scrollTo(0,0);
+}
+
+
 /** @returns {boolean} True when a bag is received with photos, a count and signatures. One already started can be finished. */
 const inFull=()=>fullHandover()||receiving();
 /** @returns {boolean} True when receiving was started and not finished. */
 const receiving=()=>!!(recv?.what||freshRecv());
 /** @returns {string} HTML of the button that starts receiving a bag, in the way the lead chose. */
-const takeButton=()=>`<div class="toolbar"><button type="button" class="soft" id="rc" data-full="${inFull()}">${receiving()?PT.resume:PT.start}</button></div>`;
+const takeButton=()=>`<div class="toolbar"><button type="button" class="soft" id="rc" data-full="${inFull()}">${receiving()?PT.resume:S.role==='medic'?RT.start:PT.start}</button></div>`;
 const TT={
   note:'בלי ספירה, צילום או חתימה כאן. חותמים על הדף.', done:'קיבלתי', lost:'הספירה שהתחלת שלהם לא תישמר.',
   none:'בחר/י ווסט או תיק אר״ן', saved:list=>`רשום עליך: ${list}.`,
@@ -1329,6 +1594,7 @@ function cameBack(keys){ const bags={...goneToday()}; keys.forEach(k=>delete bag
  */
 function otherBag(part,k,no){
   const now=owned(part).no[k]; if(!no||!now||String(now)===String(no)) return '';
+  if(k==='medic') return `<div class="note">${esc(RT.other(partName(part,k,now)))}${S.draft[`${k}-${now}`]?' '+RT.lostCount:''}</div>`;
   if(part==='bag') return `<div class="note">רשום עליך כבר ${esc(partName(part,k,now))}. אחרי השמירה הוא יירד מהטלפון הזה, אבל בגיליון הוא יישאר על שמך עד שמט״ב אחר יקבל אותו.</div>`;
   const lost=S.draft[`${k}-${now}`]?' '+TT.lost:'';
   return `<div class="note">רשומים עליך כבר ${esc(partName(part,k,now))}. אחרי השמירה הם יירדו מהטלפון הזה, אבל בגיליון הם יישארו על שמך עד שמט״ב אחר יקבל אותם.${lost}</div>`;
@@ -1339,13 +1605,14 @@ function otherBag(part,k,no){
  */
 function vTook(){
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.cancel}</button></div>
-    <div class="card"><h2>${PT.what}</h2><div id="tb">${BAGS.map(k=>bagPick('t-'+k,k)).join('')}</div><div id="tw"></div><p class="sub">${TT.note}</p>
+    <div class="card"><h2>${PT.what}</h2><div id="tb">${BAGS.map(k=>bagPick('t-'+k,k,preset?.[k]?{no:preset[k],drugs:true,bag:true}:undefined)).join('')}</div><div id="tw"></div><p class="sub">${TT.note}</p>
       <button type="button" class="primary" id="go">${TT.done}</button></div>`;
   $('#bk').onclick=()=>go('count'); $('#go').onclick=submitTook; BAGS.forEach(k=>wirePick('t-'+k));
-  $('#tb').addEventListener('change',()=>{ $('#tw').innerHTML=tookNow().map(([part,k,no])=>otherBag(part,k,no)).join(''); });
+  const warn=()=>{ $('#tw').innerHTML=tookNow().map(([part,k,no])=>otherBag(part,k,no)).join(''); };
+  preset=null; $('#tb').addEventListener('change',warn); warn();
 }
-/** @returns {Array<[string, string, string]>} Part, kit key and number of each thing ticked on the screen of vTook(). */
-const tookNow=()=>BAGS.flatMap(k=>{ const p=readPick('t-'+k); return Object.keys(PARTS).filter(part=>p.no&&p[part]).map(part=>[part,k,p.no]); });
+/** @returns {Array<[string, string, string]>} Part, kit key and number of each thing ticked on the screen of vTook(), or of the kit chosen in vFrom(). */
+const tookNow=()=>S.role==='medic'?[fromNow()].filter(f=>f.no).map(f=>['drugs','medic',f.no]):BAGS.flatMap(k=>{ const p=readPick('t-'+k); return Object.keys(PARTS).filter(part=>p.no&&p[part]).map(part=>[part,k,p.no]); });
 /**
  * Saves on the phone what was received, then sends it. The drugs and the equipment of each bag are reports of their own, with no numbers.
  * @returns {Promise<void>}
@@ -1353,9 +1620,9 @@ const tookNow=()=>BAGS.flatMap(k=>{ const p=readPick('t-'+k); return Object.keys
  */
 async function submitTook(){
   if(busy) return; clearErr();
-  const btn=$('#go'), took=tookNow(), noPart=BAGS.find(k=>$('#t-'+k).value&&!took.some(t=>t[1]===k));
+  const btn=$('#go'), took=tookNow(), giver=S.role==='medic'?fromNow().by:'', noPart=BAGS.find(k=>$('#t-'+k)?.value&&!took.some(t=>t[1]===k));
   if(noPart) return errAt(btn,PT.noPart,$('#t-'+noPart));
-  if(!took.length) return errAt(btn,TT.none,$('#tb'));
+  if(!took.length) return S.role==='medic'?errAt(btn,RT.noFrom,$('#fr')):errAt(btn,TT.none,$('#tb'));
   // Without a list the receiver is from before version 17, and would take the bag for its drugs.
   const noList=took.find(([part,k])=>part==='bag'&&!gearOf(k).length); if(noList) return errAt(btn,PT.noList,$('#t-'+noList[1]));
   busy=true; btn.disabled=true; btn.textContent='שומר…';
@@ -1363,16 +1630,17 @@ async function submitTook(){
   const ids=took.map(([part,k,no])=>addRecord({kit:KITS[k].name,mkt:KITS[k].mkt,no,loc:S.site,rows:[],took:true,part}));
   took.forEach(([part,k,no])=>received(part,[[k,no]])); const ok=await save(); busy=false;
   if(!ok){ dropRecords(ids); undo(); return notSaved(btn); }
-  await showSaved([],ids,TT.saved(took.map(([part,k,no])=>partName(part,k,no)).join(', ')));
+  await showSaved([],ids,TT.saved(took.map(([part,k,no])=>partName(part,k,no)).join(', '))+(giver?' '+RT.leftFrom(giver):''));
 }
 
 /** Opens the screen that fits how far the handover got. */
 function vReceive(){
-  if(!inFull()) return vTook();
-  const kept=freshRecv();
+  const medic=S.role==='medic', kept=freshRecv();
+  if(!inFull()) return medic?vFrom():vTook();
   // One started before version 17 was about the drugs.
-  recv ||= {vest:'',aran:'',loc:{},gear:{},from:'',...kept,what:kept?kept.what??'drugs':'',part:kept?.part||'drugs',photos:[]};
-  if(!recv.what) return vWhat();
+  recv ||= {vest:'',aran:'',medic:'',loc:{},gear:{},from:'',...kept,what:kept?kept.what??'drugs':'',part:kept?.part||'drugs',photos:[]};
+  if(preset) Object.assign(recv,preset); preset=null;
+  if(!recv.what) return medic?vFrom():vWhat();
   if(recv.part==='bag') vGear(); else vDrugs();
 }
 /**
@@ -1382,9 +1650,11 @@ function vReceive(){
 function vWhat(){
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.cancel}</button></div>
     <div class="card"><h2>${PT.what}</h2><p class="sub">${PT.together}</p><div class="menu">${Object.entries(PT.menu).filter(([what])=>!recv.drugsDone||what==='bag').map(([what,[title,text]])=>`<button type="button" data-what="${what}"><b>${title}</b><div class="sub">${text}</div></button>`).join('')}</div></div>`;
-  $('#bk').onclick=()=>{ BAGS.forEach(forgetCount); recv=null; S.recv=null; saveLocal(); go('count'); };
+  $('#bk').onclick=cancelRecv;
   $$('[data-what]').forEach(b=>b.onclick=()=>{ recv.what=b.dataset.what; recv.part=recv.what==='bag'?'bag':'drugs'; keepRecv(); vReceive(); scrollTo(0,0); });
 }
+/** Gives up receiving. Side effects: forgets what was filled in, on the phone too, and opens the count screen. */
+function cancelRecv(){ if(recv) passKinds().forEach(forgetCount); recv=null; S.recv=null; saveLocal(); go('count'); }
 /** Goes back to the first screen. Side effects: the phone remembers it, so that what was filled in stays until it is finished or cancelled. */
 function backToWhat(){ recv.what=''; keepRecv(); vReceive(); scrollTo(0,0); }
 /** @returns {string} HTML that says which of two parts this is, or nothing when there is one. */
@@ -1402,11 +1672,12 @@ function wireBags(draw){ BAGS.forEach(k=>{ $('#r-'+k).onchange=e=>{ forgetCount(
  * Side effects: remembers the chosen bags on the phone.
  */
 function vDrugs(){
+  const medic=S.role==='medic'; // a medic chose the kit together with its giver, on the screen before
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.back}</button></div>
-    <div class="card">${stepLine()}<h2>${PARTS.drugs}</h2>${bagFields(PT.whose)}
+    <div class="card">${stepLine()}${medic?`<h2>${esc(partName('drugs','medic',recv.medic))}</h2>`:`<h2>${PARTS.drugs}</h2>${bagFields(PT.whose)}`}
       <label class="snap" id="snap">📷 ${PT.photo}<input type="file" accept="image/*" capture="environment" id="cam"></label><div class="shots" id="shots"></div><p class="sub">${PT.count}</p></div>
     <div id="rk"></div><div class="card"><button type="button" class="primary" id="go">המשך לחתימות</button></div>`;
-  wireBags(recvKits); $('#bk').onclick=backToWhat; $('#cam').onchange=addPhoto; $('#go').onclick=reviewHandover;
+  if(!medic) wireBags(recvKits); $('#bk').onclick=backToWhat; $('#cam').onchange=addPhoto; $('#go').onclick=reviewHandover;
   showPhotos(); recvKits();
 }
 
@@ -1500,11 +1771,11 @@ async function submitGear(out,pads){
  */
 function forgetCount(k){ if(recv[k]&&recv[k]!==S.mine[k]) delete S.draft[`${k}-${recv[k]}`]; }
 /** @returns {Array<[string, string]>} Kit key and number of each bag chosen for the handover. */
-const recvBags=()=>BAGS.filter(k=>recv[k]).map(k=>[k,recv[k]]);
+const recvBags=()=>passKinds().filter(k=>recv[k]).map(k=>[k,recv[k]]);
 /** Remembers the handover on the phone, in case the camera closes the app. */
 function keepRecv(){ S.recv=recvState(); saveLocal(); }
 /** @returns {object} What the phone keeps of an unfinished handover. Photos and signatures are not in it. */
-const recvState=()=>{ const {what,part,drugsDone,vest,aran,loc,gear,from}=recv; return {what,part,drugsDone,vest,aran,loc,gear,from,ts:Date.now()}; };
+const recvState=()=>{ const {what,part,drugsDone,vest,aran,medic,loc,gear,from}=recv; return {what,part,drugsDone,vest,aran,medic,loc,gear,from,ts:Date.now()}; };
 /**
  * Draws the count cards of the chosen bags. It also says what happens to another bag of the same type that this medic
  * already has, because the phone shows only one of each.
@@ -1597,6 +1868,8 @@ function vSign(out,last){
       ${signFields('drugs',recv.what==='both'?PT.next:PT.send)}</div>`;
   const pads=wireSigns(); $('#go').onclick=()=>submitHandover(out,pads,gaps); scrollTo(0,0);
 }
+/** @returns {string} Who gives the kit, in the words of the signature screen. */
+const giverIs=()=>S.role==='medic'?'החובש/ת שמוסר/ת':'המט״ב שמוסר';
 /**
  * The giver's name, both signature boxes and the button that saves. Call wireSigns() after drawing it.
  * @param {string} part - A key of PARTS: what is signed for.
@@ -1605,7 +1878,7 @@ function vSign(out,last){
  */
 function signFields(part,button){
   const pad=(id,title,text)=>`<h3>${title}</h3><p class="sub">${text} ${PT.signed[part]}</p><canvas class="sign" id="${id}" width="600" height="200" aria-label="${title}"></canvas><button type="button" class="quiet" data-c="${id}">ניקוי החתימה</button>`;
-  return `<label for="gf">שם המט״ב שמוסר</label><input id="gf" value="${esc(recv.from)}" autocomplete="off">
+  return `<label for="gf">שם ${giverIs()}</label><input id="gf" value="${esc(recv.from)}" autocomplete="off">
       ${pad('sf','חתימת המוסר/ת','מסרתי')}${pad('st2','חתימת המקבל/ת: '+esc(S.name),'קיבלתי')}
       <button type="button" class="primary" id="go">${button}</button>`;
 }
@@ -1619,7 +1892,7 @@ function wireSigns(){
 /** @param {HTMLElement} btn @param {{sf: object, st2: object}} pads @returns {string} The giver's name, or '' after showing what is missing. */
 function checkSigns(btn,pads){
   const from=$('#gf').value.trim(), bad=(text,el)=>{ errAt(btn,text,$(el)); return ''; };
-  if(!from) return bad('חסר שם המט״ב שמוסר','#gf');
+  if(!from) return bad('חסר שם '+giverIs(),'#gf');
   if(from===S.name) return bad('שם המוסר זהה לשם שלך. אם זה לא אותו אדם, להוסיף שם משפחה.','#gf');
   if(!pads.sf.signed()) return bad('חסרה חתימה של המוסר/ת','#sf');
   if(!pads.st2.signed()) return bad('חסרה חתימה של המקבל/ת','#st2');
@@ -2029,7 +2302,7 @@ const canSwap=()=>!busy&&!qSel.size&&!hasDraft()&&view!=='receive'&&view!=='dail
 /** @returns {number} When the current activation started, in milliseconds, or 0. */
 const activationAt=()=>C.company?.activation?.at||0;
 /** Drop what the phone remembers from an earlier activation: last batches and expiries, places and open checks. Reports stay. Changes memory only. */
-function forgetOld(){ S.last={}; S.kitSeen={}; S.gone=null; S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={}; S.depot={}; }
+function forgetOld(){ S.last={}; S.kitSeen={}; S.gone=null; S.free=[]; S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={}; S.depot={}; }
 
 /**
  * Count a phone with no role as part of the current activation, so that it is not asked to choose again. An admin may have
@@ -2077,7 +2350,7 @@ const CT={
   leadOpenT:'ספירת הסמים פתוחה ✓', leadOpen:at=>`נפתחה היום ב-${at}. תיסגר לבד בסוף היום.`, close:'סגירת ספירת הסמים עכשיו', keeps:'סגירה לא מוחקת כלום.',
   auto:'פתיחה אוטומטית של ספירת הסמים', autoOff:'<b>כבויה.</b> פותחים את ספירת הסמים בלחיצה.', days:'באילו ימים?', hour:'באיזו שעה?',
   autoSays:(days,at)=>`ספירת הסמים תיפתח בימים ${days} ב-${at}, לכל היום.`, more:'+ שעה אחרת לימים אחרים', less:'הסרה', noDays:'בחר/י לפחות יום אחד', noHour:'בחר/י שעה',
-  hand:'קבלת תיק באפליקציה', handOn:'<b>פועלת.</b> מט״ב שמקבל תיק מצלם, סופר, ושני המט״בים חותמים בטלפון.', handOff:'<b>כבויה.</b> בלי צילום, ספירה וחתימות. מי שמקבל תיק רק מסמן שקיבל, וחותמים על הדף.',
+  hand:'קבלת תיק באפליקציה', handOn:'<b>פועלת.</b> מי שמקבל תיק או ערכה מצלם, סופר, ושני הצדדים חותמים בטלפון.', handOff:'<b>כבויה.</b> בלי צילום, ספירה וחתימות. מי שמקבל תיק או ערכה רק מסמן שקיבל, וחותמים על הדף.',
   noNet:'אין חיבור לגיליון. צריך קליטה כדי לשנות.', noCode:'הזן/י את קוד אחראי/ת צר״פ', newCode:'קוד אחראי/ת צר״פ השתנה. צריך להזין אותו שוב.', saved:'נשמר ✓',
 };
 const WEEK=['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'];
@@ -2155,7 +2428,7 @@ function redrawShut(){
 /** The count tab while counting is closed, or while the phone cannot know. Side effects: replaces the screen. */
 function vShut(){
   const known=reached&&navigator.onLine, card=(t,text,rest)=>`<div class="card shut" id="shut"><h2>${t}</h2><p>${text}</p>${rest}</div>`;
-  const hand=S.role==='mtb'?`<div class="card">${takeButton()}</div>`:'';
+  const hand=passes()?`<div class="card">${takeButton()}</div>`:'';
   main.innerHTML=goneNote()+(askingCompany&&!known?card(CT.asking,'','')
     :known?card(CT.closedT,CT.closed,isLead()?`<button type="button" class="primary" id="tc">${CT.toCompany}</button>`:`<p class="sub">${CT.soon}</p>`)
     :card(CT.offT,CT.off,`<button type="button" class="primary" id="wd">${CT.word}</button><p class="sub">${CT.offNote}</p>`))+hand;
@@ -2182,6 +2455,8 @@ async function enterLead(btn,field){
   keepCompany(j.company||false,j.now); return true;
 }
 
+/** @returns {object} The code that a request of the lead or the admin is sent with. */
+const leadCode=()=>admin?{adminCode:admin}:{leadCode:S.leadCode};
 /**
  * Sends a request of the equipment lead, or of the admin, from a button.
  * @param {HTMLButtonElement} btn - The pressed button.
@@ -2190,10 +2465,9 @@ async function enterLead(btn,field){
  * Side effects: network. A code that was replaced is forgotten, and settings ask for the new one.
  */
 async function leadSend(btn,o){
-  const code=admin?{adminCode:admin}:{leadCode:S.leadCode};
   let wrong=false;
   const j=await adminSave(btn,async()=>{
-    const reply=await post({by:S.name,...code,...o}).catch(()=>({ok:false,error:CT.noNet}));
+    const reply=await post({by:S.name,...leadCode(),...o}).catch(()=>({ok:false,error:CT.noNet}));
     wrong=!reply.ok&&!!reply.wrongLead; return reply;
   });
   if(wrong&&!admin){ S.leadCode=''; saveLocal(); go('setup'); toast(CT.newCode,6000); }
@@ -2220,10 +2494,11 @@ function vCompany(){
   const sw=(id,on,label)=>`<button type="button" class="switch" id="${id}" role="switch" aria-checked="${on}" aria-label="${label}"><i></i></button>`;
   main.innerHTML=(at?`<div class="card"><h2 class="ok">${CT.leadOpenT}</h2><p class="sub">${CT.leadOpen(at)}</p><button type="button" id="cl" style="width:100%">${CT.close}</button><p class="sub">${CT.keeps}</p></div>`
       :`<div class="card"><h2>${CT.leadClosedT}</h2><p class="sub">${CT.leadClosed}</p><button type="button" class="primary" id="op">${CT.open}</button></div>`)
-    +(S.cfg.weekly?.company?'<div id="dp"></div>':'')+(S.cfg.daily?`<div id="dy"></div>${S.cfg.weekly?'<div id="wk"></div>'+standardsCard():''}${extrasCard()}`:'')
+    +(keepsNumbers()?'<div class="card" id="hl"></div>':'')+(S.cfg.weekly?.company?'<div id="dp"></div>':'')+(S.cfg.daily?`<div id="dy"></div>${S.cfg.weekly?'<div id="wk"></div>'+standardsCard():''}${extrasCard()}`:'')
     +`<div class="card"><div class="rtop"><h2>${CT.auto}</h2>${sw('au',!!(plan||c.auto).length,CT.auto)}</div><div id="pl"></div></div>`
     +`<div class="card"><div class="rtop"><h2>${CT.hand}</h2>${sw('ha',c.handover,CT.hand)}</div><p class="sub">${c.handover?CT.handOn:CT.handOff}</p></div>`
     +(c.activation?`<div class="card"><h2>${AT.title}</h2><p class="sub">${AT.about}</p><button type="button" id="ns" style="width:100%">${AT.begin}</button></div>`:'');
+  if(keepsNumbers()) showHolders();
   if(S.cfg.daily){ wireExtras(); showDailyToday(); }
   if(S.cfg.weekly?.company) drawDepot();
   if(S.cfg.weekly){ $('#st').onclick=vStandards; showWeek(); }
@@ -2263,6 +2538,91 @@ function drawPlan(slots){
     setCompany(e.currentTarget,{auto:slots});
   };
 }
+
+/* ---- who holds what ---- */
+/* The lead calls people, not numbers, so the list opens by name. */
+const LT={
+  title:'מי מחזיק מה', views:{name:'לפי שם',place:'לפי מיקום',no:'לפי מספר'}, find:'חיפוש שם', onlyBad:'רק מי שיש אצלו בעיה', fine:'הכול תקין ✓', uncounted:'עוד לא נספר', today:at=>`נספר היום ב-${at}`, on:at=>`נספר ב-${at}`,
+  nobody:'עוד אף אחד לא רשום.', noMatch:'אין מישהו כזה ברשימה.', noPlace:'מיקום לא ידוע', placeNote:'המיקום הוא מהספירה האחרונה של הערכה. לפני הספירה הראשונה, המיקום שנבחר בהגדרות.',
+  about:'מספר תפוס עד שמעבירים אותו, מוותרים עליו בהגדרות, או משחררים אותו כאן.', free:'פנוי', release:'שחרור', ask:(what,by)=>`לשחרר את ${what} מ${by}?`, after:by=>`הספירות שכבר נשמרו לא יימחקו. בטלפון של ${by} תופיע הודעה לבחור מספר מחדש.`, yes:'כן, לשחרר', cancel:'ביטול', done:'המספר שוחרר ✓',
+};
+/* How the list is shown: which view, the name searched, only people with a problem, and the number about to be released. `list` is the newest answer of the sheet. */
+let hold={view:'name',find:'',bad:false,ask:null,list:null};
+/** Asks the sheet who holds what and shows it on the lead's screen. @returns {Promise<void>} Side effects: network, and fills its place. */
+async function showHolders(){
+  const fill=text=>{ const box=$('#hl'); if(box) keepPlace(box,()=>{ box.innerHTML=`<h2>${LT.title}</h2><p class="sub">${text}</p>`; }); };
+  hold.ask=null; if(hold.list) drawHolders(); else fill(DT.asking);
+  const j=await post({action:'leadHolders',by:S.name,...leadCode()}).catch(()=>null);
+  if(!j?.ok||!Array.isArray(j.holders)){ hold.list=null; return fill(esc(j?.error||DT.noNet)); }
+  hold.list=j.holders; const box=$('#hl'); if(box&&!hold.ask) keepPlace(box,drawHolders);
+}
+/** Draws the list and what it is chosen by. Side effects: fills its place on the lead's screen. */
+function drawHolders(){
+  const box=$('#hl'), byNo=hold.view==='no'; if(!box) return;
+  box.innerHTML=`<h2>${LT.title}</h2><div class="box3">${Object.entries(LT.views).map(([v,t])=>`<button type="button" data-hv="${v}" class="${v===hold.view?'y':''}" aria-pressed="${v===hold.view}">${t}</button>`).join('')}</div>
+    ${byNo?`<p class="sub">${LT.about}</p>`:`${hold.view==='name'?`<input id="hf-n" placeholder="${LT.find}" aria-label="${LT.find}" value="${esc(hold.find)}" autocomplete="off" style="margin-top:10px">`:''}<label class="chk"><input type="checkbox" id="hb" ${hold.bad?'checked':''}>${LT.onlyBad}</label>`}<div id="hr"></div>`;
+  const rows=()=>{ $('#hr').innerHTML=byNo?numbersHtml():peopleHtml(); if(byNo) wireRelease(); };
+  $$('[data-hv]').forEach(b=>b.onclick=()=>{ hold.view=b.dataset.hv; hold.ask=null; drawHolders(); });
+  if($('#hf-n')) $('#hf-n').oninput=e=>{ hold.find=e.target.value; rows(); };
+  if($('#hb')) $('#hb').onchange=e=>{ hold.bad=e.target.checked; rows(); };
+  rows();
+}
+/**
+ * Puts the parts and kits of each person together.
+ * @param {object[]} list - From the sheet, see section 7 of the spec.
+ * @returns {{by: string, places: string[], kits: object[]}[]} By name. Each kit has kit, no, parts, counted and problems.
+ */
+function peopleIn(list){
+  const people=new Map();
+  list.forEach(h=>{
+    const id=plainName(h.by), p=people.get(id)||{by:h.by,places:[],kits:[]}; people.set(id,p);
+    const place=h.loc||LT.noPlace; if(!p.places.includes(place)) p.places.push(place);
+    let kit=p.kits.find(x=>x.kit===h.kit&&x.no===h.no); if(!kit) p.kits.push(kit={kit:h.kit,no:h.no,parts:[],counted:'',problems:[]});
+    kit.parts.push(h.part); if(h.part==='drugs') Object.assign(kit,{counted:h.counted,problems:h.problems});
+  });
+  return [...people.values()].sort((a,b)=>a.by.localeCompare(b.by,'he'));
+}
+/** @returns {string} HTML of the people, all together or under each place. A person with kits in two places is under both. */
+function peopleHtml(){
+  const byPlace=hold.view==='place', find=plainName(hold.find);
+  const people=list=>peopleIn(list).filter(p=>(byPlace||plainName(p.by).includes(find))&&(!hold.bad||p.kits.some(k=>k.problems.length)));
+  const places=[...new Set(hold.list.map(h=>h.loc||''))].sort((a,b)=>!a-!b||a.localeCompare(b,'he'));
+  const html=byPlace?places.map(l=>{ const in_=people(hold.list.filter(h=>(h.loc||'')===l)); return in_.length?`<h3>📍 ${esc(l||LT.noPlace)}</h3>${in_.map(p=>personHtml(p,false)).join('')}`:''; }).join('')
+    :people(hold.list).map(p=>personHtml(p,true)).join('');
+  return (html||`<p class="sub">${hold.list.length?LT.noMatch:LT.nobody}</p>`)+(byPlace?`<p class="sub">${LT.placeNote}</p>`:'');
+}
+/** @param {object} p - From peopleIn(). @param {boolean} places - Whether to say where. @returns {string} HTML. */
+function personHtml(p,places){
+  const drugs=p.kits.filter(k=>k.parts.includes('drugs')), many=drugs.length>1, label=k=>KITS[kitKeyOf(k.kit)]?.label||k.kit;
+  const bad=drugs.flatMap(k=>k.problems.map(x=>`${x.status}: ${x.drug}${x.sub?` (${x.sub})`:''}${x.count===x.std?'':`, ${x.count} מתוך ${x.std}`}${many?`, ב${label(k)}`:''}`));
+  const when=k=>!k.counted?LT.uncounted:dayOf(k.counted)===dayOf(Date.now())?LT.today(hourOf(k.counted)):LT.on(fmt(k.counted));
+  const times=[...new Set(drugs.map(when))], said=times.length>1?drugs.map(k=>`${label(k)}: ${when(k)}`):times;
+  return `<div class="rec person"><b>${esc(p.by)}</b>${places?` · 📍 ${esc(p.places.join(', '))}`:''}<div>${esc(p.kits.map(k=>thingsIn(k.parts.map(part=>({kit:k.kit,no:k.no,part})))).join(' · '))}</div>
+    ${bad.map(t=>`<div class="bad"><b>${esc(t)}</b></div>`).join('')}${!bad.length&&drugs.length&&drugs.every(k=>k.counted)?`<div class="ok">${LT.fine}</div>`:''}${said.map(t=>`<div class="sub">${esc(t)}</div>`).join('')}</div>`;
+}
+/** @returns {string} HTML of every number of the kits that people carry, with its holder and a button that releases it. */
+function numbersHtml(){
+  const row=(k,no)=>{
+    const held=peopleIn(hold.list.filter(h=>kitKeyOf(h.kit)===k&&+h.no===no)); if(!held.length) return `<div class="rtop line"><div class="name"><b>${no}</b> · <span class="sub">${LT.free}</span></div></div>`;
+    return held.map(p=>{ const parts=p.kits[0].parts, id=[k,no,parts.join('+')].join('|'), part=BAGS.includes(k)&&parts.length===1?` · ${PARTS[parts[0]]}`:'';
+      return `<div class="rtop line"><div class="name"><b>${no}</b> · ${esc(p.by)}${part} · 📍 ${esc(p.places.join(', '))}</div><button type="button" data-free="${id}" data-by="${esc(p.by)}">${LT.release}</button></div>`+(hold.ask===id?releaseHtml(k,no,parts,p.by):''); }).join('');
+  };
+  return [...BAGS,'medic','tisp'].filter(k=>KITS[k]?.n>0).map(k=>`<h3>${esc(KITS[k].label)}</h3>${Array.from({length:KITS[k].n},(_,i)=>row(k,i+1)).join('')}`).join('');
+}
+/** @param {string} k - Kit key. @param {number} no @param {string[]} parts @param {string} by @returns {string} HTML of the question before a number is released. */
+const releaseHtml=(k,no,parts,by)=>`<div class="note" id="rq">${esc(LT.ask(thingsIn(parts.map(part=>({kit:KITS[k].name,no,part}))),by))}<br>${esc(LT.after(by))}<div class="toolbar"><button type="button" class="soft" id="ry">${LT.yes}</button><button type="button" id="rn">${LT.cancel}</button></div></div>`;
+/** Wires numbersHtml(). Side effects of a confirmed release: network, and the sheet's new list is drawn. */
+function wireRelease(){
+  $$('[data-free]').forEach(b=>b.onclick=()=>{ hold.ask=b.dataset.free; drawHolders(); });
+  if(!hold.ask||!$('#ry')) return;
+  const [k,no,parts]=hold.ask.split('|'), from=$$('[data-free]').find(b=>b.dataset.free===hold.ask).dataset.by;
+  $('#rn').onclick=()=>{ hold.ask=null; drawHolders(); };
+  $('#ry').onclick=async e=>{
+    const j=await leadSend(e.currentTarget,{action:'leadFree',kit:KITS[k].name,no:+no,parts:parts.split('+'),from}); if(!j) return;
+    hold.ask=null; hold.list=j.holders; drawHolders(); toast(LT.done);
+  };
+}
+
 
 /* ============ THE DAILY CHECK ============ */
 /* Seeing that an ambulance's equipment is there: one check for each team, once a day. It works at any hour, also while counting
@@ -3216,7 +3576,7 @@ async function askOthers(){
     else if(j.ok){
       kits.forEach(x=>x.ago===undefined?announced.delete(nameKey(x)):announced.set(nameKey(x),x));
       others={counted:j.counted,counting:j.counting,got:Date.now()};
-      if(BAGS.some(k=>KITS[k]&&S.mine[k]&&countedByOthers(nameKey({kit:KITS[k].name,no:S.mine[k]})).some(r=>r.hand))) await refreshBags(); // before a notice invites counting a bag that is gone
+      if(passKinds().some(k=>KITS[k]&&S.mine[k]&&countedByOthers(nameKey({kit:KITS[k].name,no:S.mine[k]})).some(r=>r.hand))) await refreshBags(); // before a notice invites counting a bag that is gone
       showOthers();
     }
   }catch(e){}
@@ -3279,7 +3639,7 @@ function markTold(kit,no){ addTold(countedByOthers(nameKey({kit,no}))); }
  * @returns {boolean} For the medic who gave the bag, the count it was received with. For the one who received it,
  *   the giver's earlier counts.
  */
-const signedFor=(mine,other)=>S.role==='mtb'&&(other.at>mine.ts?!!other.hand:!!mine.ho&&other.by===mine.ho.from);
+const signedFor=(mine,other)=>passes()&&(other.at>mine.ts?!!other.hand:!!mine.ho&&other.by===mine.ho.from);
 /**
  * Today's reports by others on kits this phone reported too, which its user was not told about yet.
  * @returns {{id: string, at: string, text: string}[]}
@@ -3422,9 +3782,9 @@ async function sendBatch(list){
 setInterval(()=>{ trySync().then(askOthers); if($('#shut')) refreshCompany(); },60000);
 /* Another open copy of the app may have changed the check on this screen. */
 addEventListener('storage',e=>{ if(e.key===KEY&&!busy) mergeChecks(e.newValue); });
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ takeStored(); trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); } });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ takeStored(); trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); } });
 
-net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshBags(); refreshCompany(); refreshLast(); refreshExps();
+net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); refreshExps();
 }
 </script>
 </body>

@@ -116,18 +116,66 @@ function setStandards({ daily, weekly }, changes) {
  * @param {object} r - The stand-in receiver.
  * @param {object} body - The request.
  * @returns {object} The reply.
- * Side effects: adds the request to `r.lead` and changes `r.company`.
+ * Side effects: adds the request to `r.lead` and changes `r.company` or `r.holds`.
  */
 function leadReply(r, body) {
   if (body.leadCode !== LEAD_CODE && body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד אחראי/ת צר״פ שגוי', wrongLead: true };
+  if (body.action === 'leadHolders') return leadHolders(r); // only a question, so tests that look for changes do not see it
   r.lead.push(body);
   if (body.action === 'leadActivate') return activate(r, body);
   if (body.action === 'leadStandards') { setStandards(r.config, body.changes); return lists(r.config); }
+  if (body.action === 'leadFree') r.holds.filter(h => h.by === body.from && body.parts.some(part => sameHold(h, { ...body, part }))).forEach(h => { h.by = ''; });
+  if (body.action === 'leadFree') return leadHolders(r);
   if (typeof body.open === 'boolean') r.company[body.open ? 'opened' : 'closed'] = Date.now();
   for (const field of ['auto', 'handover']) if (field in body) r.company[field] = body[field];
   if (body.daily) r.company.daily = { ...r.company.daily, ...body.daily };
   return { ok: true, company: r.company };
 }
+
+/** @param {object} a - kit, no and part. @param {object} b @returns {boolean} */
+const sameHold = (a, b) => a.kit === b.kit && +a.no === +b.no && (a.part || 'drugs') === (b.part || 'drugs');
+
+/**
+ * Answers the requests about who holds each number, as Code.js does, without its checks, which are tested in sfira-backend.
+ * @param {object} r - The stand-in receiver.
+ * @param {object} body - The request.
+ * @returns {object} The reply.
+ * Side effects: changes `r.holds`.
+ */
+function holdReply(r, body) {
+  if (body.action === 'holders') return { ok: true, holders: r.holds.filter(h => h.kit === body.kit && h.by && h.part === 'drugs').map(h => ({ no: h.no, by: h.by })) };
+  if (body.act < (r.company?.activation?.at || 0)) return { ok: true, again: true };
+  const { by, phone, loc } = body, own = h => h.phone === phone, at = k => r.holds.find(h => sameHold(h, k));
+  const put = (k, who) => { const h = at(k); if (h) Object.assign(h, who); else r.holds.push({ kit: k.kit, no: k.no, part: k.part, ...who }); };
+  const free = () => (body.free || []).forEach(f => { if (at(f) && own(at(f))) put(f, { by: '', phone: '' }); });
+  if (body.action === 'holdCheck') {
+    free(); const lost = body.kits.filter(k => at(k) && (at(k).by ? !own(at(k)) : own(at(k))));
+    body.kits.filter(k => !lost.includes(k)).forEach(k => put(k, { by, phone, loc }));
+    return { ok: true, lost: lost.map(k => ({ kit: k.kit, no: k.no, part: k.part, to: at(k).by })) };
+  }
+  const kits = [...body.kits]; let no = 0;
+  if (body.auto) {
+    const all = r.holds.filter(h => h.kit === body.auto && h.by), mine = all.find(h => own(h) || (body.me && h.by === by)), twin = all.find(h => h.by === by);
+    if (!mine && twin) return { ok: true, taken: [{ ...twin, same: true }] };
+    no = mine?.no || Array.from({ length: 99 }, (_, i) => i + 1).find(n => !at({ kit: body.auto, no: n })?.by);
+    kits.push({ kit: body.auto, no, part: 'drugs' });
+  }
+  const taken = kits.map(at).filter(h => h?.by && !own(h) && !(body.me && h.by === by));
+  if (taken.length) return { ok: true, taken: taken.map(({ kit, no: n, part, by: who }) => ({ kit, no: n, part, by: who, same: who === by })) };
+  free(); kits.forEach(k => put(k, { by, phone, loc }));
+  return { ok: true, held: kits, ...(no && { no }) };
+}
+
+/** Writes who holds what was received, as Code.js does. @param {object} r - The stand-in receiver. @param {object[]} records Side effects: changes `r.holds`. */
+function passHolds(r, records) {
+  for (const x of records.filter(rec => rec.ho || rec.took)) {
+    const k = { kit: x.kit, no: +x.no, part: x.part || 'drugs' };
+    r.holds = [...r.holds.filter(h => !sameHold(h, k)), { ...k, by: x.by, phone: x.phone, loc: x.loc }];
+  }
+}
+
+/** @param {object} r - The stand-in receiver. @returns {object} What the lead sees: who holds what, with `counted` and `problems` as a test set them in `r.holds`. */
+const leadHolders = r => ({ ok: true, holders: r.holds.filter(h => h.by).map(({ phone, ...h }) => ({ counted: '', problems: [], ...h })) });
 
 /**
  * Answers the requests around a handover as Code.js does.
@@ -193,6 +241,7 @@ function companyReply(r) {
  * like a script from before version 13. `lead` keeps the lead's requests, and `companyAsks` counts the questions about it.
  * `now` is left out unless a test sets it, because most tests with a clock of their own change only the phone's.
  * `code` is the access code it accepts, `missing` the items that have no line in סמים, and `hangs` picks reports whose request gets no answer.
+ * `holds` is who holds each number: kit, no, part, by, phone and loc. Delete `config.holds` to answer like a script from before version 25.
  * `rows` is what the sheet holds for a kit, and `admin` keeps the admin requests that had the right admin code.
  * @returns {Promise<object>} The server plus `mode`, `config`, `log` (reports kept), `posts` (ids in each request)
  *   and `release`.
@@ -210,6 +259,10 @@ async function startReceiver() {
       if (body.action === 'config') return reply(lists(r.config));
       if (body.action === 'company') { r.companyAsks++; return reply({ ok: true, ...(r.company && { company: r.company }), ...(r.now && { now: r.now() }) }); }
       if (body.action?.startsWith('lead')) return reply(r.company ? leadReply(r, body) : { ok: true, received: [] });
+      if (['hold', 'holdCheck', 'holders'].includes(body.action)) {
+        const answer = holdReply(r, body);
+        return r.mode === 'loseReply' ? req.socket.destroy() : reply(answer);
+      }
       if (body.action === 'today') return reply(todayReply(r, body));
       if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team), company: companyReply(r) }) });
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
@@ -219,11 +272,12 @@ async function startReceiver() {
       if (r.mode === 'reject') return reply({ ok: false, error: 'שגיאת בדיקה', received: [] });
       if (r.mode === 'hold') await new Promise(go => { r.release = go; });
       const received = keepOnce(r.log, r.mode === 'partial' ? body.records.slice(0, 1) : body.records);
+      passHolds(r, r.log.filter(x => received.includes(x.id)));
       if (r.mode === 'loseReply') return req.socket.destroy();
       reply({ ok: true, received, ...(!r.beforeHandovers && { hands: received }), missing: missingIn(r, body.records) });
     });
   });
-  return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], photos: [], asks: [], counting: [], old: false, lead: [], companyAsks: 0,
+  return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], holds: [], photos: [], asks: [], counting: [], old: false, lead: [], companyAsks: 0,
     company: { opened: Date.now(), closed: 0, auto: [], handover: true, activation: { id: '', at: 0 } },
     rows: [{ sub: '', drug: 'פריט א', tak: 9, count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א', status: 'חסר' }], release: () => {} });
 }

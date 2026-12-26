@@ -43,6 +43,9 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - A new activation never touches stored reports. What it clears on a phone goes through `chooseAgain()`, after the new lists and never during a count.
 - Only a senior medic is ever written as responsible for an אר״ן bag. A count by the lead or the admin keeps the name, so every report takes its role from `roleFor()`.
 - `S.mine` is whose drugs are on this medic, and `S.bag` whose bag and permanent equipment. Reach them through `owned(part)`, and never let one part move the other. A report with no `part` is about the drugs.
+- A kit number has one holder, kept by the receiver (`מי מחזיק מה`). A new number is saved only after `askHold()` succeeded, never with no reception. A count is never refused because of its number.
+- A number leaves a phone only through `letGo()`, never during a count (`mayLoseHolds()`), and never while its handover waits to be sent. What a person gives up goes to `S.free` until the sheet has heard of it.
+- Without `S.cfg.holds` the receiver is from before version 25, and everything about holders stays off.
 - The names of the equipment (`gear`, `daily` and `weekly`) are private kit data, like the drugs: they come from the receiver and never appear here.
 - A check (`part: 'daily'` or `part: 'weekly'`) is not a drug count: read drug reports through `ofDrugs()`. It never blocks or is blocked by counting, and an optional item is never a shortage.
 - A screen can stay open overnight, so every change to a check asks `checkEnded()` or `weekEnded()` first.

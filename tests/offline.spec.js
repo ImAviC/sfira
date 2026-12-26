@@ -47,14 +47,20 @@ test('a count made with no reception is saved, survives closing the app, and is 
   expect(receiver.posts).toEqual([[report.id]]);
 });
 
-test('settings can be changed with no reception', async ({ phone }) => {
+test('the place can be changed with no reception, and a new number cannot', async ({ phone }) => {
   await phone.start();
   await phone.readyForOffline();
   await phone.airplane(true);
   await phone.tab('setup');
   await phone.setup({ kits: { mm: '5' }, site: 'אתר ב' });
+  await expect(phone.error()).toHaveText('לא נשמר. אין קליטה, ולכן אי אפשר לבדוק אם המספר פנוי. לנסות שוב כשיש קליטה.');
   await phone.reopen();
-  await expect(phone.page.locator('.kit')).toHaveAttribute('data-no', '5');
+  await expect(phone.page.locator('.kit')).toHaveAttribute('data-no', '2');
+  await phone.tab('setup');
+  await phone.setup({ kits: {}, site: 'אתר ב' });
+  await phone.reopen();
+  expect((await phone.stored()).site).toBe('אתר ב');
+  await expect(phone.page.locator('.kit')).toHaveAttribute('data-no', '2');
 });
 
 test('reports saved in airplane mode are sent on the next opening with reception', async ({ phone, receiver }) => {
