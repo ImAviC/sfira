@@ -200,8 +200,8 @@ function upgraded(s){
   Object.values(out.weekly.open).filter(c=>!c.last).forEach(c=>{ c.last={}; Object.values(c.marks).flatMap(Object.values).forEach(m=>{ if(m.exp==='') m.exp=null; }); });
   return out;
 }
-/* free: numbers this person gave up that the sheet has not heard about yet. depot: the newest checks of the company's own equipment as the sheet last told them, by kit. weekExps: the expiry dates the next weekly check of a kit starts from, by team, kit and number. cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
-function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,free:[],leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{},done:{}},weekExps:{},depot:{}}; }
+/* free: numbers this person gave up that the sheet has not heard about yet, and freeAt when that changed. An entry with no number means one that the sheet may have given and this phone never heard. setAt: when settings were last saved. depot: the newest checks of the company's own equipment as the sheet last told them, by kit. weekExps: the expiry dates the next weekly check of a kit starts from, by team, kit and number. cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
+function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,free:[],freeAt:0,setAt:0,leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{},done:{}},weekExps:{},depot:{}}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
@@ -236,14 +236,29 @@ function mergeChecks(text){
   if(shown&&now.open[now.at]!==shown) setTimeout(redrawCheck);
 }
 /**
+ * Takes in what another open copy of the app changed about this person: settings, and which numbers are carried. Each part is as
+ * its last change left it. Otherwise a copy that still shows an old number would register it again.
+ * @param {string|null|undefined} text - The stored JSON.
+ * Side effects: changes S, and draws the count screen again when it showed something else and nobody is counting.
+ */
+function mergeHeld(text){
+  let o; try{ o=JSON.parse(text); }catch(e){} if(!o?.bag||o.act!==S.act) return; // those of another activation stay out
+  let changed=false;
+  if(o.setAt>S.setAt){ ['role','name','site','siteAt','again','leadCode','setAt'].forEach(f=>{ S[f]=o[f]; }); changed=true; }
+  if(o.freeAt>S.freeAt){ S.free=o.free; S.freeAt=o.freeAt; }
+  [['mine','mineAt'],['bag','bagAt']].forEach(([no,at])=>Object.entries(o[at]||{}).forEach(([k,t])=>{
+    if(!(t>(S[at][k]||0))) return; if(S[no][k]!==o[no][k]) changed=true; S[no][k]=o[no][k]; S[at][k]=t; }));
+  if(changed) setTimeout(()=>{ if(view==='count'&&!busy&&!$('#sst')&&!hasDraft()&&!qSel.size) go('count'); });
+}
+/**
  * Combines the reports in a stored copy with those in memory. The app may be open twice on one phone, and
  * each copy rewrites the whole store, so whatever another copy saved has to be taken in before writing.
  * @param {string|null|undefined} text - The stored JSON that is about to be replaced.
  * Side effects: replaces S.records and refreshes the number on the tab. A report sent by either copy stays sent.
- * It also takes a newer access code, see keepNewestCode(). Past 400 reports the oldest sent ones go, here rather than after a send, or the other copy would bring them back.
+ * It also takes a newer access code and what is carried, see keepNewestCode() and mergeHeld(). Past 400 reports the oldest sent ones go, here rather than after a send, or the other copy would bring them back.
  */
 function mergeRecords(text){
-  keepNewestCode(text); mergeChecks(text);
+  keepNewestCode(text); mergeChecks(text); mergeHeld(text);
   const byId=new Map();
   const both=[...recordsIn(text),...S.records].filter(r=>!dropped.has(r.id));
   both.forEach(r=>{ if(r.sent) arrived.add(r.id); });
@@ -293,13 +308,13 @@ async function idbRead(){ try{ const d=await idb(); return await new Promise((ok
  */
 async function idbWrite(){ try{ const d=await idb(); return await new Promise(ok=>{
   const x=d.transaction('s','readwrite',{durability:'strict'}), s=x.objectStore('s'), q=s.get(KEY);
-  q.onsuccess=()=>{ mergeRecords(q.result); s.put(JSON.stringify({...S,company:C}),KEY); }; // the second copy also restores what the lead decided
+  q.onsuccess=()=>{ mergeRecords(q.result); s.put(JSON.stringify({...S,company:C,phone:phoneId()}),KEY); }; // the second copy also restores what the lead decided, and who this phone is in the sheet
   x.oncomplete=()=>ok(true); x.onerror=x.onabort=()=>ok(false); }); }catch(e){ return false; } }
 const merged=(async()=>{ // bring back anything the second copy has and the first one lost
   const t=await within(idbRead(),3000); if(!t) return; let o; try{ o=JSON.parse(t); }catch(e){ return; }
   const have=new Set(S.records.map(r=>r.id)), lost=(o.records||[]).filter(r=>!have.has(r.id)&&!r.sent);
-  const {company,...rest}=o;
-  if(!S.cfg&&o.cfg){ S=upgraded(rest); if(company&&C.company===null){ C=company; storeCompany(); } KITS=S.cfg.kits; LOCS=S.cfg.locs; saveLocal(); badge(); go(S.role?'count':'setup'); trySync(); refreshCompany(); }
+  const {company,phone,...rest}=o;
+  if(!S.cfg&&o.cfg){ S=upgraded(rest); keepPhoneId(phone); if(company&&C.company===null){ C=company; storeCompany(); } KITS=S.cfg.kits; LOCS=S.cfg.locs; saveLocal(); badge(); go(S.role?'count':'setup'); trySync(); refreshCompany(); refreshKits(); }
   else if(lost.length){ S.records.push(...lost); saveLocal(); badge(); if(view==='outbox') vOutbox(); trySync(); }
 })().catch(()=>{});
 // true only when at least one copy is confirmed on the phone
@@ -525,6 +540,8 @@ async function saveSettings(me=false){
   if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl')); if(!site) return errAt(b,'בחר/י מיקום',$('#st'));
   const {want,auto,err,el}=chosenKits(r), who={r,name,site}, receives=r==='medic'&&ownKit==='recv'; if(err) return errAt(b,err,el);
   if(r==='q'&&!await enterLead(b,$('#lc'))) return;
+  const open=keepsNumbers()&&holding().find(h=>h.part==='drugs'&&!want.some(w=>sameHold(h,w))&&Date.now()-S.draft[`${h.k}-${h.no}`]?.ts<12*3600e3);
+  if(open) return errAt(b,RT.openCount(partName('drugs',open.k,open.no)));
   let no='', told=false;
   if(keepsNumbers()&&(auto||want.some(w=>!holding().some(h=>sameHold(h,w))))){
     const j=await askHold(b,who,want,auto,me); if(!j) return;
@@ -542,12 +559,12 @@ async function saveSettings(me=false){
  * Side effects: writes phone storage. An unfinished handover of another role is forgotten.
  */
 function keepSettings({r,name,site},want,told){
-  const left=holding().filter(h=>!want.some(w=>sameHold(h,w)));
-  S.free=told||!keepsNumbers()?[]:[...S.free,...left];
+  const left=[...S.free,...holding().filter(h=>!want.some(w=>sameHold(h,w)))];
+  setFree(!keepsNumbers()?[]:told?left.filter(waitsToSend):left);
   if(!S.role) joinActivation(); S.again=false; // a phone set up now needs no choosing again
-  if(r!==S.role){ recv=null; S.recv=null; }
+  if(r!==S.role) dropRecv();
   if(r!=='q') S.leadCode='';
-  S.role=r; if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.name=name; delete S._r; delete S._s;
+  S.role=r; S.setAt=Date.now(); if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.name=name; delete S._r; delete S._s;
   const noOf=(k,part)=>String(want.find(w=>w.k===k&&w.part===part)?.no||'');
   Object.keys(S.mine).forEach(k=>takePart('drugs',k,noOf(k,'drugs'))); BAGS.forEach(k=>takePart('bag',k,noOf(k,'bag')));
   cameBack(want.map(w=>goneKey(w.part,w.k)));
@@ -556,7 +573,7 @@ function keepSettings({r,name,site},want,told){
 /** Shows a medic the number that the kit just got. @param {string} no Side effects: replaces the screen. */
 function vNumber(no){
   go('count');
-  main.innerHTML=`<div class="card shut" id="sst"><h2>${RT.yours}</h2><div class="bigno">${no}</div><p>${RT.remember}</p><p>${RT.write(no)}</p><p class="sub">${esc(RT.keptFor(S.name))}</p>
+  main.innerHTML=`<div class="card shut" id="sst"><h2>${RT.yours}</h2><div class="bigno">${esc(no)}</div><p>${RT.remember}</p><p>${RT.write(esc(no))}</p><p class="sub">${esc(RT.keptFor(S.name))}</p>
     <button type="button" class="primary" id="ok">${RT.wrote}</button></div>`;
   $('#ok').onclick=()=>go('count'); scrollTo(0,0);
 }
@@ -1341,7 +1358,7 @@ const freshRecv=()=>S.recv&&Date.now()-S.recv.ts<12*3600e3?S.recv:null;
  * @param {string} no - Kit number, or '' for none.
  * Side effects: changes S.mine or S.bag. The time is kept so that an older handover of the same bag does not take it off again.
  */
-function takePart(part,k,no){ const o=owned(part); if(o.no[k]!==no) o.at[k]=Date.now(); o.no[k]=no; }
+function takePart(part,k,no){ const o=owned(part); if(o.no[k]!==no) o.at[k]=Math.max(Date.now(),(o.at[k]||0)+1); o.no[k]=no; } // always later than the last change, which wins between two open copies
 /**
  * Puts what was just received on this medic, after its reports were made.
  * @param {string} part - A key of PARTS.
@@ -1362,15 +1379,15 @@ function rememberHeld(){
 const goneKey=(part,k)=>part==='bag'?k+'-bag':k;
 /**
  * Asks the sheet whether this phone's bags were received by someone else, and stops showing those that were.
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} False when the sheet did not answer.
  * Side effects: may change S.mine and S.bag, save to the phone and redraw the screen. An unfinished count of drugs that left is dropped,
  * because sending it would put the bag back on this medic in the sheet.
  */
 async function refreshBags(){
   const held=Object.keys(PARTS).flatMap(part=>passKinds().filter(k=>owned(part).no[k]&&KITS[k]).map(k=>({part,k})));
-  if(!passes()||!held.length||!SYNC()||!navigator.onLine) return;
+  if(!passes()||!held.length) return true; if(!SYNC()||!navigator.onLine) return false;
   const kits=held.map(({part,k})=>({kit:KITS[k].name,no:owned(part).no[k],part,since:owned(part).at[k]||0}));
-  let j; try{ j=await post({action:'bags',kits}); }catch(e){ return; }
+  let j; try{ j=await post({action:'bags',kits}); }catch(e){ return false; }
   const gone=(j.moved||[]).flatMap(m=>{
     const i=kits.findIndex(x=>x.kit===m.kit&&String(x.no)===String(m.no)&&x.part===(m.part||'drugs')), {part,k}=held[i]||{};
     const same=i>=0&&owned(part).no[k]===kits[i].no&&(owned(part).at[k]||0)===kits[i].since;
@@ -1379,7 +1396,7 @@ async function refreshBags(){
     if(part==='drugs') delete S.draft[`${k}-${m.no}`];
     letGo(part,k,text); return [text];
   });
-  if(gone.length) showGone(gone);
+  if(gone.length) showGone(gone); return !!j.ok;
 }
 /**
  * Takes a part of a kit off this person, with a note of where it went.
@@ -1393,7 +1410,7 @@ function letGo(part,k,text){ takePart(part,k,''); S.gone={day:dayOf(Date.now()),
  * Side effects: writes phone storage and may redraw the screen.
  */
 function showGone(texts){
-  if(S.role==='mtb'&&!holdsAny()&&S.mine.tisp){ S.free.push({k:'tisp',no:S.mine.tisp,part:'drugs'}); S.mine.tisp=''; if(view==='setup'&&$('#mt')) $('#mt').value=''; }
+  if(S.role==='mtb'&&!holdsAny()&&S.mine.tisp){ setFree([...S.free,{k:'tisp',no:String(S.mine.tisp),part:'drugs'}]); takePart('drugs','tisp',''); if(view==='setup'&&$('#mt')) $('#mt').value=''; }
   save(); if((view==='count'&&!$('#sst'))||(view==='setup'&&S.role==='medic')) go(view); toast(texts.join('\n'),6000);
 }
 /** Shows in settings, if they are open, what is still on this medic after a part left. The number too, because each part can have its own. @param {string} k - Kit key. */
@@ -1414,6 +1431,7 @@ const RT={
   keptFor:name=>`המספר רשום על ${name}, ואף אחד אחר לא יכול לקבל אותו. הוא מופיע תמיד במסך הספירה ובהגדרות.`, wrote:'רשמתי, להמשיך',
   taken:(by,list)=>`כבר רשום על ${by}: ${list}. אי אפשר לבחור.`, wrong:'<b>טעית במספר?</b> לבחור מספר אחר.', got:by=>`<b>קיבלת מ${by}?</b> ללחוץ כאן:`, reallyMine:'<b>זה באמת שלך?</b> לפנות לאחראי/ת צר״פ, שיכול/ה לשחרר את המספר.',
   twin:(by,list)=>`השם ${by} כבר רשום בטלפון אחר, על: ${list}.`, isIt:'זה את/ה, בטלפון חדש?', yes:'כן, זה אני', no:'לא', surname:'יש כבר מישהו בשם הזה. להוסיף שם משפחה.',
+  openCount:what=>`יש ספירה פתוחה של ${what}. קודם לשלוח אותה, או ללחוץ בה "התחל מחדש".`, finish:'התחילה הפעלה חדשה. קודם לסיים או לבטל את הספירה או הקבלה הפתוחה.',
   noNet:'אין קליטה, ולכן אי אפשר לבדוק אם המספר פנוי. לנסות שוב כשיש קליטה.', again:'הרשימות התעדכנו. לשמור שוב.',
   lostTo:(what,to)=>`${what}: רשום עכשיו על ${to}. אם זו טעות, לפנות לאחראי/ת צר״פ.`, elsewhere:what=>`${what}: רשום עכשיו בטלפון אחר שלך.`, released:what=>`${what}: אחראי/ת הצר״פ שחרר/ה את המספר. צריך לבחור מספר מחדש בהגדרות.`,
   none:'אין עליך ערכה כרגע', toSetup:'לקבלת מספר לערכה, בהגדרות', start:'קבלת ערכה מחובש/ת אחר/ת', gave:'<b>מסרת את הערכה?</b> מי שקיבל/ה לוחץ/ת על הכפתור הזה בטלפון שלו/ה, והיא יורדת ממך לבד.',
@@ -1430,8 +1448,12 @@ const holding=()=>(({mtb:[...BAGS.flatMap(k=>[[k,'drugs'],[k,'bag']]),['tisp','d
 const sameHold=(a,b)=>a.k===b.k&&a.part===b.part&&String(a.no)===String(b.no);
 /** @param {object} h - As holding() gives. @returns {object} It in the receiver's words. */
 const holdOut=h=>({kit:KITS[h.k].name,no:+h.no,part:h.part,since:owned(h.part).at[h.k]||0});
-/** @param {object[]} keep - What stays. @returns {object[]} What was given up and the sheet may not know, as holding() gives it. */
-const givenUp=keep=>S.free.filter(f=>KITS[f.k]&&!keep.some(h=>sameHold(h,f)));
+/** @param {object} h - As holding() gives. @returns {boolean} True when it was received and its report waits here, so the sheet still has its giver. */
+const waitsToSend=h=>S.records.some(r=>!r.sent&&(r.ho||r.took)&&r.kit===KITS[h.k]?.name&&String(r.no)===String(h.no)&&(r.part||'drugs')===h.part);
+/** @param {object[]} keep - What stays. @returns {object[]} What was given up and the sheet can hear about now, as holding() gives it. */
+const givenUp=keep=>S.free.filter(f=>KITS[f.k]&&!waitsToSend(f)&&!keep.some(h=>sameHold(h,f)));
+/** Keeps what was given up. @param {object[]} list Side effects: changes S. The caller saves it. */
+function setFree(list){ S.free=list; S.freeAt=Date.now(); }
 /** @returns {number} The start of the activation that this phone's choices belong to. A new phone joins the current one. */
 const holdAct=()=>S.role?S.act:C.company?activationAt():companyNow();
 /**
@@ -1442,15 +1464,18 @@ const holdAct=()=>S.role?S.act:C.company?activationAt():companyNow();
  * @param {boolean} auto - True to get a free number for a medic's kit.
  * @param {boolean} me - See saveSettings().
  * @returns {Promise<object|null>} The reply when everything was taken. Otherwise what is wrong is on the screen.
- * Side effects: network. After a lost reply the numbers may be taken without this phone knowing, so they are kept as given up.
+ * Side effects: network and phone storage. After a lost reply the numbers may be taken without this phone knowing, so they stay in S.free.
  */
 async function askHold(btn,who,want,auto,me){
-  const free=[...givenUp(want),...holding().filter(h=>!want.some(w=>sameHold(h,w))&&!(auto&&h.k==='medic'))];
-  let lost=false; busy=true; // new lists must not replace the ones these numbers were chosen from
-  const j=await adminSave(btn,()=>post({action:'hold',by:who.name,phone:phoneId(),loc:who.site,act:holdAct(),kits:want.map(holdOut),free:free.map(holdOut),...(auto&&{auto:KITS.medic.name}),...(me&&{me})})
-    .catch(()=>{ lost=true; return {ok:false,error:RT.noNet}; }));
+  if(!mayLoseHolds()&&activationAt()>S.act&&S.role){ errAt(btn,RT.finish); return null; }
+  const before=S.free, mine=holding(), given=[...givenUp(want),...mine.filter(h=>!want.some(w=>sameHold(h,w))&&!waitsToSend(h))];
+  // Kept before asking, because the app may be closed before the answer. A number the sheet chooses is not known here, so it has none.
+  setFree([...before,...want.filter(w=>!mine.some(h=>sameHold(h,w))),...(auto?[{k:'medic',no:'',part:'drugs'}]:[])]); saveLocal();
+  let answered=true; busy=true; // new lists must not replace the ones these numbers were chosen from
+  const j=await adminSave(btn,()=>post({action:'hold',by:who.name,phone:phoneId(),loc:who.site,act:holdAct(),kits:want.filter(w=>!waitsToSend(w)).map(holdOut),free:given.filter(f=>f.no||!auto).map(holdOut),...(auto&&{auto:KITS.medic.name}),...(me&&{me})})
+    .then(o=>{ answered=o.ok; return o; },()=>{ answered=false; return {ok:false,error:RT.noNet}; }));
   busy=false;
-  if(lost){ S.free.push(...want.filter(w=>!holding().some(h=>sameHold(h,w)))); saveLocal(); }
+  if(answered&&(j.again||j.taken)){ setFree(before); saveLocal(); } // nothing was written
   if(!j) return null;
   if(j.again){ errAt(btn,RT.again); refreshCompany(); return null; }
   if(j.taken){ showTaken(who,j.taken); return null; }
@@ -1485,7 +1510,7 @@ function showTaken(who,taken){
   }
   box.scrollIntoView({block:'center'});
 }
-/* What was chosen in settings, for the screen that receives it: kit keys to numbers, and `from`. Null when nothing was. */
+/* What was chosen in settings, for the screen that receives it: kit keys to numbers, `from`, and `has` with the parts that this person holds. Null when nothing was. */
 let preset=null;
 /**
  * Goes from a number that is taken to receiving it from its holder.
@@ -1495,15 +1520,16 @@ let preset=null;
  */
 function receiveFrom(who,taken){
   keepSettings(who,who.r===S.role?holding():[],false);
-  preset={from:taken[0].by,...Object.fromEntries(taken.map(t=>[kitKeyOf(t.kit),String(t.no)]))}; go('receive');
+  const has={}; taken.forEach(t=>{ const k=kitKeyOf(t.kit); has[k]={...has[k],[t.part||'drugs']:true}; });
+  preset={has,from:taken[0].by,...Object.fromEntries(taken.map(t=>[kitKeyOf(t.kit),String(t.no)]))}; go('receive');
 }
 
 /* Whether a question about the numbers is on its way. */
 let checkingHolds=false;
 /** @returns {boolean} True when a number may leave the screen. A count or a handover under way is finished first. */
 const mayLoseHolds=()=>!busy&&!S.again&&view!=='receive'&&!hasDraft();
-/** Asks what left this phone: first what someone received, then what is written on someone else. @returns {Promise<void>} Side effects: as refreshBags() and refreshHolds(). */
-async function refreshKits(){ await refreshBags(); await refreshHolds(); }
+/** Asks what left this phone: first what someone received, then what is written on someone else. Without the first answer the second waits too, or a giver could be registered again. @returns {Promise<void>} Side effects: as refreshBags() and refreshHolds(). */
+async function refreshKits(){ if(await refreshBags()) await refreshHolds(); }
 /**
  * Compares the numbers here with the sheet. It registers those of a phone from before version 25, tells the sheet what was given up,
  * and takes off this phone what is written on someone else. What was received and not sent yet is left out, because the sheet still has its giver.
@@ -1512,14 +1538,14 @@ async function refreshKits(){ await refreshBags(); await refreshHolds(); }
  */
 async function refreshHolds(){
   if(!keepsNumbers()||!SYNC()||!navigator.onLine||checkingHolds||!S.name||!mayLoseHolds()) return;
-  const waits=h=>S.records.some(r=>!r.sent&&(r.ho||r.took)&&r.kit===KITS[h.k].name&&String(r.no)===h.no&&(r.part||'drugs')===h.part);
-  const mine=holding().filter(h=>!waits(h)).map(h=>({...h,out:holdOut(h)})), free=givenUp(holding()); if(!mine.length&&!free.length) return;
+  takeStored(); // another open copy may have changed the numbers
+  const mine=holding().filter(h=>!waitsToSend(h)).map(h=>({...h,out:holdOut(h)})), free=givenUp(holding()); if(!mine.length&&!free.length) return;
   checkingHolds=true;
   const j=await post({action:'holdCheck',by:S.name,phone:phoneId(),loc:S.site,act:S.act,kits:mine.map(h=>h.out),free:free.map(holdOut)}).catch(()=>null);
   checkingHolds=false;
   if(j?.again) return refreshCompany();
   if(!j?.ok||!Array.isArray(j.lost)||!mayLoseHolds()) return;
-  if(free.length){ S.free=S.free.filter(f=>!free.includes(f)); saveLocal(); }
+  if(free.length){ setFree(S.free.filter(f=>!free.some(x=>sameHold(x,f)))); saveLocal(); }
   const texts=j.lost.flatMap(l=>{
     const h=mine.find(x=>x.out.kit===l.kit&&x.out.no===+l.no&&x.part===l.part);
     if(!h||!holding().some(x=>sameHold(x,h))||(owned(h.part).at[h.k]||0)!==h.out.since) return []; // chosen again meanwhile
@@ -1605,7 +1631,7 @@ function otherBag(part,k,no){
  */
 function vTook(){
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.cancel}</button></div>
-    <div class="card"><h2>${PT.what}</h2><div id="tb">${BAGS.map(k=>bagPick('t-'+k,k,preset?.[k]?{no:preset[k],drugs:true,bag:true}:undefined)).join('')}</div><div id="tw"></div><p class="sub">${TT.note}</p>
+    <div class="card"><h2>${PT.what}</h2><div id="tb">${BAGS.map(k=>bagPick('t-'+k,k,preset?.[k]?{no:preset[k],...preset.has[k]}:undefined)).join('')}</div><div id="tw"></div><p class="sub">${TT.note}</p>
       <button type="button" class="primary" id="go">${TT.done}</button></div>`;
   $('#bk').onclick=()=>go('count'); $('#go').onclick=submitTook; BAGS.forEach(k=>wirePick('t-'+k));
   const warn=()=>{ $('#tw').innerHTML=tookNow().map(([part,k,no])=>otherBag(part,k,no)).join(''); };
@@ -1639,7 +1665,7 @@ function vReceive(){
   if(!inFull()) return medic?vFrom():vTook();
   // One started before version 17 was about the drugs.
   recv ||= {vest:'',aran:'',medic:'',loc:{},gear:{},from:'',...kept,what:kept?kept.what??'drugs':'',part:kept?.part||'drugs',photos:[]};
-  if(preset) Object.assign(recv,preset); preset=null;
+  if(preset){ const {has,...chosen}=preset; Object.assign(recv,chosen); preset=null; }
   if(!recv.what) return medic?vFrom():vWhat();
   if(recv.part==='bag') vGear(); else vDrugs();
 }
@@ -1654,7 +1680,9 @@ function vWhat(){
   $$('[data-what]').forEach(b=>b.onclick=()=>{ recv.what=b.dataset.what; recv.part=recv.what==='bag'?'bag':'drugs'; keepRecv(); vReceive(); scrollTo(0,0); });
 }
 /** Gives up receiving. Side effects: forgets what was filled in, on the phone too, and opens the count screen. */
-function cancelRecv(){ if(recv) passKinds().forEach(forgetCount); recv=null; S.recv=null; saveLocal(); go('count'); }
+function cancelRecv(){ dropRecv(); saveLocal(); go('count'); }
+/** Forgets a handover that was not finished, with the count that was started in it. Side effects: changes S. The caller saves it. */
+function dropRecv(){ recv ||= S.recv; if(recv) passKinds().forEach(forgetCount); recv=null; S.recv=null; }
 /** Goes back to the first screen. Side effects: the phone remembers it, so that what was filled in stays until it is finished or cancelled. */
 function backToWhat(){ recv.what=''; keepRecv(); vReceive(); scrollTo(0,0); }
 /** @returns {string} HTML that says which of two parts this is, or nothing when there is one. */
@@ -2302,7 +2330,7 @@ const canSwap=()=>!busy&&!qSel.size&&!hasDraft()&&view!=='receive'&&view!=='dail
 /** @returns {number} When the current activation started, in milliseconds, or 0. */
 const activationAt=()=>C.company?.activation?.at||0;
 /** Drop what the phone remembers from an earlier activation: last batches and expiries, places and open checks. Reports stay. Changes memory only. */
-function forgetOld(){ S.last={}; S.kitSeen={}; S.gone=null; S.free=[]; S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={}; S.depot={}; }
+function forgetOld(){ S.last={}; S.kitSeen={}; S.gone=null; setFree([]); S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={}; S.depot={}; }
 
 /**
  * Count a phone with no role as part of the current activation, so that it is not asked to choose again. An admin may have
@@ -2337,6 +2365,7 @@ async function refreshCfg(){
   if(again&&!admin){ if(!$('#sst')) go('setup'); } // the admin carries no kit to choose again
   else if(!admin&&S.role&&!S.site){ go('setup'); toast('רשימת המיקומים השתנתה. בחר/י מיקום ושמור/י.',6000); }
   else if(view==='count'&&!$('#sst')) go('count'); // leave the "saved" screen up
+  refreshHolds(); // these may be the first lists that say the sheet keeps numbers
 }
 
 /* ============ THE COMPANY ============ */
@@ -2602,12 +2631,13 @@ function personHtml(p,places){
 }
 /** @returns {string} HTML of every number of the kits that people carry, with its holder and a button that releases it. */
 function numbersHtml(){
+  const last=k=>Math.max(KITS[k].n,...hold.list.filter(h=>kitKeyOf(h.kit)===k).map(h=>+h.no)); // a holder of a number that no longer exists has to be released too
   const row=(k,no)=>{
     const held=peopleIn(hold.list.filter(h=>kitKeyOf(h.kit)===k&&+h.no===no)); if(!held.length) return `<div class="rtop line"><div class="name"><b>${no}</b> · <span class="sub">${LT.free}</span></div></div>`;
     return held.map(p=>{ const parts=p.kits[0].parts, id=[k,no,parts.join('+')].join('|'), part=BAGS.includes(k)&&parts.length===1?` · ${PARTS[parts[0]]}`:'';
       return `<div class="rtop line"><div class="name"><b>${no}</b> · ${esc(p.by)}${part} · 📍 ${esc(p.places.join(', '))}</div><button type="button" data-free="${id}" data-by="${esc(p.by)}">${LT.release}</button></div>`+(hold.ask===id?releaseHtml(k,no,parts,p.by):''); }).join('');
   };
-  return [...BAGS,'medic','tisp'].filter(k=>KITS[k]?.n>0).map(k=>`<h3>${esc(KITS[k].label)}</h3>${Array.from({length:KITS[k].n},(_,i)=>row(k,i+1)).join('')}`).join('');
+  return [...BAGS,'medic','tisp'].filter(k=>KITS[k]?.n>0).map(k=>`<h3>${esc(KITS[k].label)}</h3>${Array.from({length:last(k)},(_,i)=>row(k,i+1)).join('')}`).join('');
 }
 /** @param {string} k - Kit key. @param {number} no @param {string[]} parts @param {string} by @returns {string} HTML of the question before a number is released. */
 const releaseHtml=(k,no,parts,by)=>`<div class="note" id="rq">${esc(LT.ask(thingsIn(parts.map(part=>({kit:KITS[k].name,no,part}))),by))}<br>${esc(LT.after(by))}<div class="toolbar"><button type="button" class="soft" id="ry">${LT.yes}</button><button type="button" id="rn">${LT.cancel}</button></div></div>`;
@@ -3530,6 +3560,8 @@ async function sendStart(btn){
 
 const mineToday=()=>S.records.filter(r=>r.sent&&!r.took&&ofDrugs(r)&&dayOf(r.ts)===dayOf(Date.now()));
 
+/** Goes on with the id this phone had before its first storage was lost, or the sheet would take it for another phone. @param {string} [id] Side effects: writes phone storage. */
+function keepPhoneId(id){ if(id) try{ localStorage.setItem('sfira.phone',id); }catch(e){} }
 /**
  * A random id for this phone, so that it is not told about its own count. It has its own storage key, or two
  * open copies of the app would each make one up.
@@ -3717,7 +3749,7 @@ let syncing=false;
  * @returns {Promise<string>} The result for the reports, in words for the user.
  * Side effects: as sendReports() and sendPhotos(), and may redraw the שליחה screen.
  */
-async function trySync(){ const m=await sendReports(); refreshOutbox(); sendPhotos(); return m; }
+async function trySync(){ const m=await sendReports(); refreshOutbox(); sendPhotos(); if(S.free.length) refreshHolds(); return m; }
 const MAX_BATCH=40;
 /* Reports and photos that got no answer, the last one tried at the end. They go after the others, so one that never gets through does not block the rest. */
 const late=new Set();
@@ -3769,7 +3801,7 @@ async function sendReports(){
  */
 async function sendBatch(list){
   let j;
-  try{ j=await post({records:list.map(({sent,...r})=>r)},list.some(r=>r.ho)?BIG_MS:REPLY_MS); }
+  try{ j=await post({now:Date.now(),records:list.map(({sent,...r})=>r)},list.some(r=>r.ho)?BIG_MS:REPLY_MS); }
   catch(e){ batch=Math.max(1,Math.floor(list.length/4)); goLast(list.map(r=>r.id)); throw e; }
   batch=Math.min(MAX_BATCH,batch*2);
   const hands=new Set(j.hands||[]);

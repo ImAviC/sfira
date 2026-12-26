@@ -325,3 +325,102 @@ test('a new activation forgets numbers that were given up in the one before', as
   expect((await phone.stored()).free).toEqual([]);
   expect(receiver.holds).toEqual([]);
 });
+
+test('a kit that was received and given up before its report arrived does not stay with this medic', async ({ phone, receiver }) => {
+  receiver.holds = [held(MEDIC, 5, 'איתי')];
+  receiver.company.handover = false;
+  await medic(phone, 'recv', 'שירה');
+  await phone.page.selectOption('#fs', '5');
+  receiver.mode = 'reject';
+  await phone.page.click('#go');
+  await expect(phone.saved()).toBeVisible();
+  await phone.tab('setup');
+  await phone.page.check('#off');
+  await phone.page.click('#sv');
+  await comeBack(phone);
+  await phone.page.waitForTimeout(300);
+  expect((await phone.stored()).free).toHaveLength(1);
+  receiver.mode = 'ok';
+  await phone.tab('outbox'); await phone.page.click('#sn');
+  await expect.poll(() => names(receiver)).toEqual([`${MEDIC}|5|drugs|`]);
+});
+
+test('a phone whose first storage was lost is still the same phone for the sheet', async ({ phone, receiver }) => {
+  await phone.start({ kits: { mm: '2' } });
+  await phone.page.waitForTimeout(300);
+  await phone.page.evaluate(() => localStorage.clear());
+  await phone.reopen();
+  await expect(phone.page.locator('.kit')).toHaveAttribute('data-no', '2');
+  await comeBack(phone);
+  await phone.page.waitForTimeout(300);
+  await expect(phone.page.locator('.kit')).toHaveAttribute('data-no', '2');
+  expect(receiver.holds).toHaveLength(1);
+});
+
+test('a number changed in one open copy changes in the other, and only one stays taken', async ({ phone, receiver }) => {
+  await phone.start({ kits: { mm: '2' } });
+  const other = await secondCopy(phone);
+  await expect(other.page.locator('.kit')).toHaveAttribute('data-no', '2');
+  await phone.tab('setup');
+  await phone.setup({ kits: { mm: '5' } });
+  await expect(phone.page.locator('.kit')).toHaveAttribute('data-no', '5');
+  await comeBack(other);
+  await expect(other.page.locator('.kit')).toHaveAttribute('data-no', '5');
+  await other.page.waitForTimeout(300);
+  expect(names(receiver).filter(n => n.endsWith('בודק'))).toEqual([`${MEDIC}|5|drugs|בודק`]);
+  expect((await phone.stored()).mine.medic).toBe('5');
+});
+
+test('a number whose reply was lost is given back when the medic takes none', async ({ phone, receiver }) => {
+  receiver.mode = 'loseReply';
+  await medic(phone, 'auto');
+  await expect(phone.error()).toBeVisible();
+  expect(names(receiver)).toEqual([`${MEDIC}|1|drugs|איתי`]);
+  receiver.mode = 'ok';
+  await phone.page.check('#off');
+  await phone.page.click('#sv');
+  await expect.poll(() => names(receiver)).toEqual([`${MEDIC}|1|drugs|`]);
+});
+
+test('numbers asked for just before the app was closed are given back', async ({ phone, receiver }) => {
+  await phone.start({ role: 'mtb', kits: { mv: '1' }, name: 'נועה' });
+  await phone.tab('setup');
+  receiver.mode = 'loseReply';
+  await phone.page.selectOption('#mv', '3');
+  await phone.page.evaluate(() => { window.fetch = (real => (u, o) => { real(u, o).catch(() => {}); return new Promise(() => {}); })(window.fetch); document.querySelector('#sv').click(); });
+  await expect.poll(() => receiver.holds.filter(h => h.by && h.no === 3).length).toBe(2);
+  receiver.mode = 'ok';
+  await phone.reopen();
+  await expect.poll(() => receiver.holds.filter(h => h.by).map(h => h.no)).toEqual([1, 1]);
+  expect((await phone.stored()).mine.vest).toBe('1');
+});
+
+test('a medic who changes to another kit with no number gets a new number', async ({ phone, receiver }) => {
+  await phone.start({ kits: { mm: '1' } });
+  await phone.tab('setup');
+  await phone.page.click('#chg');
+  await phone.page.click('[data-own="auto"]');
+  await phone.page.click('#sv');
+  await expect(phone.page.locator('.bigno')).toHaveText('2');
+  expect(names(receiver)).toEqual([`${MEDIC}|1|drugs|`, `${MEDIC}|2|drugs|בודק`]);
+});
+
+test('a number with an open count cannot be given up before the count is finished', async ({ phone }) => {
+  await phone.start({ kits: { mm: '2' } });
+  await phone.countAll();
+  await phone.tab('setup');
+  await phone.page.click('#chg');
+  await phone.page.check('#off');
+  await phone.page.click('#sv');
+  await expect(phone.error()).toContainText('יש ספירה פתוחה של דמה 4 מס׳ 2');
+  expect((await phone.stored()).mine.medic).toBe('2');
+});
+
+test('receiving from one person ticks only what that person holds', async ({ phone, receiver }) => {
+  receiver.holds = [held(VEST, 3, 'דנה'), held(VEST, 3, 'נועם', { part: 'bag' })];
+  receiver.company.handover = false;
+  await phone.start({ role: 'mtb', kits: { mv: '3' }, name: 'יואב' });
+  await phone.page.click('#got');
+  await expect(phone.page.locator('#t-vest-drugs')).toBeChecked();
+  await expect(phone.page.locator('#t-vest-bag')).not.toBeChecked();
+});

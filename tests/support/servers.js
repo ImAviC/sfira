@@ -147,22 +147,23 @@ function holdReply(r, body) {
   if (body.act < (r.company?.activation?.at || 0)) return { ok: true, again: true };
   const { by, phone, loc } = body, own = h => h.phone === phone, at = k => r.holds.find(h => sameHold(h, k));
   const put = (k, who) => { const h = at(k); if (h) Object.assign(h, who); else r.holds.push({ kit: k.kit, no: k.no, part: k.part, ...who }); };
-  const free = () => (body.free || []).forEach(f => { if (at(f) && own(at(f))) put(f, { by: '', phone: '' }); });
+  const release = h => Object.assign(h, { by: '', phone: '' });
+  const free = keep => (body.free || []).forEach(f => r.holds.filter(h => own(h) && (f.no ? sameHold(h, f) : h.kit === f.kit) && !keep.some(k => sameHold(k, h))).forEach(release));
   if (body.action === 'holdCheck') {
-    free(); const lost = body.kits.filter(k => at(k) && (at(k).by ? !own(at(k)) : own(at(k))));
+    free(body.kits); const lost = body.kits.filter(k => at(k) && (at(k).by ? !own(at(k)) : own(at(k))));
     body.kits.filter(k => !lost.includes(k)).forEach(k => put(k, { by, phone, loc }));
     return { ok: true, lost: lost.map(k => ({ kit: k.kit, no: k.no, part: k.part, to: at(k).by })) };
   }
   const kits = [...body.kits]; let no = 0;
   if (body.auto) {
-    const all = r.holds.filter(h => h.kit === body.auto && h.by), mine = all.find(h => own(h) || (body.me && h.by === by)), twin = all.find(h => h.by === by);
+    const all = r.holds.filter(h => h.kit === body.auto && h.by && !(body.free || []).some(f => sameHold(f, h))), mine = all.find(h => own(h) || (body.me && h.by === by)), twin = all.find(h => h.by === by);
     if (!mine && twin) return { ok: true, taken: [{ ...twin, same: true }] };
-    no = mine?.no || Array.from({ length: 99 }, (_, i) => i + 1).find(n => !at({ kit: body.auto, no: n })?.by);
+    no = mine?.no || Array.from({ length: 99 }, (_, i) => i + 1).find(n => !at({ kit: body.auto, no: n }));
     kits.push({ kit: body.auto, no, part: 'drugs' });
   }
   const taken = kits.map(at).filter(h => h?.by && !own(h) && !(body.me && h.by === by));
   if (taken.length) return { ok: true, taken: taken.map(({ kit, no: n, part, by: who }) => ({ kit, no: n, part, by: who, same: who === by })) };
-  free(); kits.forEach(k => put(k, { by, phone, loc }));
+  free(kits); kits.forEach(k => put(k, { by, phone, loc }));
   return { ok: true, held: kits, ...(no && { no }) };
 }
 
