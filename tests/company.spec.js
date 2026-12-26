@@ -15,7 +15,7 @@ const decide = (receiver, change) => { receiver.company = { ...CLOSED, ...change
 test('nobody can start a count until the lead opens it, and the screen then opens by itself', async ({ phone, receiver }) => {
   decide(receiver, {});
   await phone.start();
-  await expect(shut(phone)).toContainText('הספירה עוד לא נפתחה');
+  await expect(shut(phone)).toContainText('ספירת הסמים עוד לא נפתחה');
   await expect(phone.page.locator('.kit')).toHaveCount(0);
   decide(receiver, { opened: Date.now() });
   await comeBack(phone);
@@ -28,7 +28,7 @@ test('yesterday\'s opening does not hold today, and a closing ends today\'s', as
   await expect(shut(phone)).toBeVisible();
   decide(receiver, { opened: Date.now() - 2, closed: Date.now() - 1 });
   await phone.reopen();
-  await expect(shut(phone)).toContainText('הספירה עוד לא נפתחה');
+  await expect(shut(phone)).toContainText('ספירת הסמים עוד לא נפתחה');
 });
 
 test('a closed phone with no reception can still count, and the report arrives later', async ({ phone, receiver }) => {
@@ -116,7 +116,7 @@ test('the lead\'s role needs its code, and only that phone sees the company tab'
   await phone.page.click('#sv');
   await phone.page.click('#tc');
   await phone.page.click('#op');
-  await expect(phone.page.getByRole('heading', { name: 'הספירה פתוחה ✓' })).toBeVisible();
+  await expect(phone.page.getByRole('heading', { name: 'ספירת הסמים פתוחה ✓' })).toBeVisible();
   expect(receiver.lead.at(-1)).toMatchObject({ action: 'leadSet', open: true, by: 'אחראי' });
   await phone.reopen();
   await phone.tab('company');
@@ -149,7 +149,7 @@ test('the lead plans openings for several days and hours, and turns them off', a
   await expect(phone.error()).toContainText('לפחות יום אחד');
   await phone.page.click('.slot [data-d="4"]');
   await phone.page.click('.slot [data-d="0"]');
-  await expect(phone.page.locator('.says')).toHaveText('הספירה תיפתח בימים א׳, ה׳ ב-08:00, לכל היום.');
+  await expect(phone.page.locator('.says')).toHaveText('ספירת הסמים תיפתח בימים א׳, ה׳ ב-08:00, לכל היום.');
   await phone.page.click('#pm');
   const second = phone.page.locator('.slot').nth(1);
   await second.locator('[data-d="2"]').click();
@@ -159,6 +159,20 @@ test('the lead plans openings for several days and hours, and turns them off', a
   await expect(phone.page.locator('.slot')).toHaveCount(2);
   await phone.page.click('#au');
   await expect.poll(() => receiver.company.auto).toEqual([]);
+});
+
+// The same screen also has the equipment checks, so each of these texts has to say which count it opens.
+test('the lead\'s screen says that it opens and closes the drug count', async ({ phone, receiver }) => {
+  decide(receiver, {});
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await expect(phone.page.getByRole('heading', { name: 'ספירת הסמים סגורה' })).toBeVisible();
+  await expect(phone.page.getByRole('heading', { name: 'פתיחה אוטומטית של ספירת הסמים' })).toBeVisible();
+  await expect(phone.page.locator('#pl')).toContainText('ספירת הסמים');
+  await expect(phone.page.locator('#op')).toHaveText('פתיחת ספירת הסמים לפלוגה');
+  await phone.page.click('#op');
+  await expect(phone.page.getByRole('heading', { name: 'ספירת הסמים פתוחה ✓' })).toBeVisible();
+  await expect(phone.page.locator('#cl')).toHaveText('סגירת ספירת הסמים עכשיו');
 });
 
 test('a replaced lead code is asked for again', async ({ phone, receiver }) => {
@@ -223,11 +237,11 @@ test('looking at a second open copy does not erase a count under way in the firs
 test('a slow answer shows that the phone is checking, not that there is no reception', async ({ phone, receiver }) => {
   decide(receiver, {});
   await phone.start();
-  await expect(shut(phone)).toContainText('הספירה עוד לא נפתחה');
+  await expect(shut(phone)).toContainText('ספירת הסמים עוד לא נפתחה');
   await phone.close();
   receiver.stalled = true;
   await phone.open();
-  await expect(shut(phone)).toContainText('בודק אם הספירה נפתחה');
+  await expect(shut(phone)).toContainText('בודק אם ספירת הסמים נפתחה');
   await expect(phone.page.locator('#wd')).toHaveCount(0);
 });
 
