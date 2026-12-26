@@ -2,6 +2,16 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 25
+
+- A number of a vest, a bag or a medic's kit belongs to one person. A number that someone holds cannot be chosen, and the app says who has it.
+- Senior medics choose their team, and the vest and the אר״ן bag get its number.
+- Medics no longer pick a number. The app gives the kit a free one and says to write it on the drugs and on the count form.
+- Medics can hand a kit to each other in the app, like senior medics: with a photo, a count and both signatures, or only "קיבלתי" when the lead turned signatures off.
+- A medic can also be "לא בכוננות", with no kit.
+- The equipment lead sees in הפלוגה who holds what, by name, place or number, with what is missing or expired, and can release a number.
+- Choosing a new number needs reception. Counting does not.
+
 ## Version 24
 
 - The texts about opening and closing the count now say that it is the drug count (ספירת הסמים), so it is not mistaken for the equipment checks. This includes the automatic opening in הפלוגה.

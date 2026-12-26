@@ -156,6 +156,7 @@ test('changing a batch does not move the button that is tapped next', async ({ p
   await phone.start();
   const row = phone.row('פריט א');
   await expect(fromLast(phone)).toHaveCount(1);
+  await row.locator('.lotadd').scrollIntoViewIfNeeded();
   await row.locator('.batch').fill('T-3');
   const { x, y, width, height } = await row.locator('.lotadd').boundingBox();
   await phone.page.mouse.click(x + width / 2, y + height / 2, { delay: 60 });
