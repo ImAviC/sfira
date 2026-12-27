@@ -3401,8 +3401,10 @@ const isChanged=c=>c.note.trim()!==(c.fix.note||'')||changesOf(c).length>0;
  * Side effects: replaces the screen. Asks the sheet for the marks when the check came from another phone.
  */
 function vSent(kit,copy,crew){
+  let drawn='';
   const show=()=>{
-    const d=sentCheck(kit,copy,crew), can=d?.marks&&!d.team===!crew.team; if(!d) return go('daily'); // a kit checked in an ambulance has the number it had there
+    const d=sentCheck(kit,copy,crew), can=!!d?.marks&&!d.team===!crew.team; if(!d) return go('daily'); // a kit checked in an ambulance has the number it had there
+    if(drawn===d.id+can) return; drawn=d.id+can; // the same again would only move a button from under a finger
     main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div><div class="card" id="se"><h2>${esc([kitName({...d,whose:crew.whose}),d.team?`${DT.team} ${d.team}`:''].filter(Boolean).join(', '))}</h2><p class="sub">${esc(FT.at(d))}</p>${sumHtml(d)}${d.note?`<h3>${FT.noteT}</h3><p>${esc(d.note)}</p>`:''}</div>
       ${can?`<button type="button" class="primary" id="fx">${FT.fix}</button><p class="sub" style="text-align:center">${FT.about}</p>`:`<p class="sub">${FT.cant}</p>`}<button type="button" id="ag" style="width:100%">${FT.again}</button>`;
     $('#bk').onclick=()=>go('daily'); $('#ag').onclick=()=>startKit(kit,copy,crew); if($('#fx')) $('#fx').onclick=()=>{ const now=sentCheck(kit,copy,crew); if(now?.id===d.id) startFix(kit,d,crew); else show(); };

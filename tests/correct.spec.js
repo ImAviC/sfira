@@ -135,7 +135,7 @@ test('a correction does not undo a newer one by someone else', async ({ phone, r
 });
 
 test('a summary that stayed open until next week does not make the kit look checked in it', async ({ phone }) => {
-  await openTeam(phone); await checkDevice(phone); await phone.page.click('#back');
+  await openTeam(phone); await checkDevice(phone); await phone.airplane(true); await phone.page.click('#back');
   await kit(phone, 'device').click(); await expect(summary(phone)).toBeVisible();
   await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 7 * 24 * 3600e3; });
   await phone.page.click('#fx');
