@@ -543,3 +543,30 @@ test('a standard that changes during a check needs a new mark, and a return to t
   await phone.reopen();
   await expect.poll(async () => (await phone.stored()).cfg.weekly.kits[0].parts[1].items[1].n).toBe(2);
 });
+
+test('an item that another one can stand in for is missing only when there are not enough of both', async ({ phone, receiver }) => {
+  await phone.start();
+  await openWeekly(phone);
+  const count = async (single, reusable) => {
+    await openKit(phone, 'device');
+    for (const q of ['מהבהב?', 'מצפצף?']) await line(phone, q).locator('[data-v="1"]').click();
+    await next(phone);
+    await line(phone, 'חלף א').locator('.left').fill('1');
+    await line(phone, 'חלף רב פעמי').locator('.left').fill(String(reusable));
+    await line(phone, 'תקן 2').locator('.left').fill(String(single));
+  };
+  await count(2, 0);
+  await expect(line(phone, 'חלף רב פעמי')).toHaveClass(/short/);
+  await line(phone, 'תקן 2').locator('.left').fill('3');
+  await expect(line(phone, 'חלף רב פעמי')).not.toHaveClass(/short/);
+  await next(phone);
+  await phone.send();
+  for (const [single, reusable] of [[2, 1], [2, 0], [1, 1]]) {
+    await phone.page.click('#back');
+    await count(single, reusable);
+    await next(phone);
+    await phone.send();
+  }
+  await expect.poll(() => receiver.log.length).toBe(4);
+  expect(receiver.log.map(r => r.weekly.missing.map(m => [m.item, m.n, m.std]))).toEqual([[], [], [['חלף רב פעמי', 0, 1]], [['חלף חד פעמי', 1, 2]]]);
+});

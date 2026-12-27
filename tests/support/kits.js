@@ -25,7 +25,7 @@ const config = {
         { kind: 'stock', title: 'תא דמה', items: [{ item: 'מלאי א', n: 4, exp: true }, { item: 'מלאי ב', n: 2 }] }] },
       { key: 'device', label: 'מכשיר דמה', short: 'מכש', n: 1, als: true, parts: [
         { kind: 'device', title: 'פועל?', asks: [{ q: 'מהבהב?', bad: 'לא מהבהב' }, { q: 'מצפצף?', bad: 'לא מצפצף' }] },
-        { kind: 'stock', title: 'חלפים', items: [{ item: 'חלף א', n: 1 }] }] },
+        { kind: 'stock', title: 'חלפים', items: [{ item: 'חלף א', n: 1 }, { item: 'חלף חד פעמי', n: 2 }, { item: 'חלף רב פעמי', n: 1, or: 'חלף חד פעמי' }] }] },
       { key: 'pouch', label: 'נרתיק דמה', short: 'נרת', n: 3, parts: [{ kind: 'stock', title: 'נרתיק', items: [{ item: 'מלאי א', n: 2 }] }] },
       { key: 'extra', label: 'תוספת דמה', short: 'תוס', n: 1, optional: true, parts: [{ kind: 'stock', title: 'תוספת', items: [{ item: 'מלאי ג', n: null, optional: true }] }] },
     ],

@@ -168,7 +168,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='25';
+const VER='26';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -2991,7 +2991,7 @@ const WT={
   step:(kit,n,all,c)=>`${kit} · שלב ${n} מתוך ${all}${c.team?` · צוות ${c.team}`:''}`, already:c=>`כבר נבדק השבוע: ${WT.when(c.at,c.own?'מהטלפון הזה':c.by)}. בדיקה נוספת תחליף אותה.`,
   sealedAbout:'סגורה בפלומבה או בשקית, ושלמה? לא סופרים מה שבפנים.', closed:'סגורה', open:'פתוחה', gone:'חסרה', later:'כשהיא פתוחה, האפליקציה תשאל בהמשך על כל פריט שבה.', reseal:'פתוחה, צריך לסגור בפלומבה או בשקית',
   gearAbout:'לא מתכלה, ואם הוא אובד משלמים עליו. לכן אין כאן "הכול נמצא".', why:'מה קרה? (חובה)', whys:['לא נמצא, מחפשים','אבד','נשבר / נפגם','בתיקון','הועבר לערכה אחרת','אחר'],
-  fill:'✓ השאר לפי התקן', std:n=>`תקן ${n}`, exp:'תוקף', noExp:'לא כתוב', expAbout:'תוקף: של מה שיפוג ראשון. אם לא כתוב תוקף על הפריט, לסמן "לא כתוב".', past:'פג תוקף', near:'יפוג בקרוב',
+  fill:'✓ השאר לפי התקן', std:n=>`תקן ${n}`, or:i=>`אפשר במקומו עוד "${i}"`, exp:'תוקף', noExp:'לא כתוב', expAbout:'תוקף: של מה שיפוג ראשון. אם לא כתוב תוקף על הפריט, לסמן "לא כתוב".', past:'פג תוקף', near:'יפוג בקרוב',
   fromLast:'התוקף מולא מהבדיקה הקודמת. לבדוק שהוא עדיין נכון, ולשנות רק מה שהשתנה.', broken:'מה לא תקין? (לא חובה)',
   noState:i=>`לסמן "סגורה", "פתוחה" או "חסרה": ${i}`, noWhy:i=>`לבחור מה קרה: ${i}`, noCount:i=>`לכתוב כמה יש: ${i}`, noDate:i=>`לכתוב תוקף, או לסמן "לא כתוב": ${i}`, noAnswer:q=>`לענות על השאלה: ${q}`,
   gearGone:n=>`ציוד קבוע שחסר (${n})`, expiring:n=>`תוקף קרוב או שעבר (${n})`, fine:'הכול תקין.', saved:n=>`${WT.todo(n)}. אחראי/ת הצר״פ יראו במסך הפלוגה.`, toKits:'לערכה הבאה',
@@ -3136,16 +3136,27 @@ function weekSteps(c){
     return [step,...inside.filter(s=>s.items.length)];
   });
 }
-/** @param {object} g - An item. @param {object} [m] - Its marks. @returns {boolean} True when a whole quantity was typed and it is below the standard. An optional item never is. */
-const isLow=(g,m)=>!g.optional&&isCount(m?.n??'')&&+m.n<g.n;
+/** @param {object} g - An item. @param {object} [m] - From lineMarks(). @returns {boolean} True when a whole quantity was typed and it is below the standard, also with what stands in for it. An optional item never is. */
+const isLow=(g,m)=>!g.optional&&isCount(m?.n??'')&&+m.n+(m.spare||0)<g.n;
+/**
+ * Some items can stand in for another one, for example a disposable part for a reusable one.
+ * @param {object[]} [items] - Of the step.
+ * @param {object} [marks] - Of the step, by item.
+ * @param {string} name - The item that may be missing.
+ * @returns {number} How many of its stand-in there are above the stand-in's own standard.
+ */
+function spareFor(items,marks,name){
+  const or=items?.find(g=>g.item===name)?.or, other=or&&items.find(g=>g.item===or), n=other&&marks?.[or]?.n;
+  return isCount(n??'')?Math.max(0,+n-(other.n||0)):0;
+}
 /**
  * The marks of one line, with its expiry: what was set in this check, or the one from the check before.
  * @param {object} c - From weekNow().
  * @param {object} step - From weekSteps().
  * @param {string} name - The line's name.
- * @returns {object} `exp` is YYYY-MM, '' when none is written on it, and null or undefined when it is not known.
+ * @returns {object} `exp` is YYYY-MM, '' when none is written on it, and null or undefined when it is not known. `spare` is from spareFor().
  */
-function lineMarks(c,step,name){ const m=c.marks[step.id]?.[name], exp=m?.exp; return {...m,exp:exp===undefined?c.last?.[`${step.box||''}|${name}`]:exp}; }
+function lineMarks(c,step,name){ const m=c.marks[step.id]?.[name], exp=m?.exp; return {...m,exp:exp===undefined?c.last?.[`${step.box||''}|${name}`]:exp,spare:spareFor(step.items,c.marks[step.id],name)}; }
 /** @param {object} g - An item. @param {object} m - From lineMarks(). @returns {boolean} True when it is there and has an expiry. */
 const needsExp=(g,m)=>!!g.exp&&isCount(m.n??'')&&+m.n>0;
 /** @param {string} [exp] @returns {string} What to say about a date that passed or is about to, or ''. */
@@ -3189,7 +3200,7 @@ const PARTS_OF={
   stock:{
     about:'', lines:s=>s.items.map(g=>({g,name:g.item})), html:stockHtml, wire:wireStock,
     todo:({g},m)=>!isCount(m?.n??'')&&!(g.optional&&!m?.n)?WT.noCount(g.item):g.gear&&isLow(g,m)&&!m.why?WT.noWhy(g.item):needsExp(g,m)&&typeof m.exp!=='string'?WT.noDate(g.item):'',
-    add:(s,marks,d)=>{ s.items.filter(g=>needsExp(g,marks[g.item])).forEach(g=>d.exps.push({item:g.item,box:s.box||'',exp:marks[g.item].exp})); s.items.filter(g=>isLow(g,marks[g.item])).forEach(g=>d.missing.push({item:g.item,box:s.box||'',n:+marks[g.item].n,std:g.n,why:g.gear?marks[g.item].why:'',gear:!!g.gear})); },
+    add:(s,marks,d)=>{ s.items.filter(g=>needsExp(g,marks[g.item])).forEach(g=>d.exps.push({item:g.item,box:s.box||'',exp:marks[g.item].exp})); s.items.filter(g=>isLow(g,marks[g.item])).forEach(g=>d.missing.push({item:g.item,box:s.box||'',n:+marks[g.item].n+marks[g.item].spare,std:g.n,why:g.gear?marks[g.item].why:'',gear:!!g.gear})); },
   },
   device:{
     about:'', lines:s=>s.asks.map(a=>({g:a,name:a.q})), html:askHtml, wire:wireAsk,
@@ -3220,8 +3231,8 @@ function wireTool(row,{g},mark,set,draw){
 }
 /** @param {{g: object}} u - An item that is counted. @param {object} [m] - Its marks. @param {number} i - Its place on the screen. @returns {string} HTML of its line. */
 function stockHtml({g},m,i){
-  const about=[g.n===null?'':WT.std(g.n),g.optional?WT.optional:''].filter(Boolean).join(' · ');
-  return `<div class="rtop"><label for="n-${i}" class="name">${esc(g.item)}<div class="sub">${about}</div></label><div class="step"><button type="button" class="mn" aria-label="פחות">−</button><input type="number" inputmode="numeric" min="0" id="n-${i}" class="left" value="${esc(m?.n??'')}"><button type="button" class="pl" aria-label="יותר">+</button></div></div>
+  const about=[g.n===null?'':WT.std(g.n),g.or?WT.or(g.or):'',g.optional?WT.optional:''].filter(Boolean).join(' · ');
+  return `<div class="rtop"><label for="n-${i}" class="name">${esc(g.item)}<div class="sub">${esc(about)}</div></label><div class="step"><button type="button" class="mn" aria-label="פחות">−</button><input type="number" inputmode="numeric" min="0" id="n-${i}" class="left" value="${esc(m?.n??'')}"><button type="button" class="pl" aria-label="יותר">+</button></div></div>
     ${g.gear?`<div class="flag lowbox">${whyHtml(`w-${i}`,WT.why,WT.whys,m?.why)}</div>`:''}${g.exp?`<div class="dated hidden">${expHtml(`e-${i}`,m.exp)}</div>`:''}`;
 }
 /** Wires stockHtml(). The line is never drawn again, so that no button moves under a finger. @param {HTMLElement} row @param {object} u @param {Function} mark @param {Function} set - As for wireItem(). */
@@ -3231,7 +3242,7 @@ function wireStock(row,{g},mark,set){
   left.oninput=()=>{ set({n:left.value}); show(); }; $('.mn',row).onclick=()=>move(-1); $('.pl',row).onclick=()=>move(1);
   if($('.why',row)) $('.why',row).onchange=e=>set({why:e.target.value});
   if(g.exp) wireExp(row,mark,set);
-  show();
+  row.recheck=show; show();
 }
 /** @param {{g: object}} u - A question about a device. @param {object} [m] - Its marks. @param {number} i - Its place on the screen. @returns {string} HTML of its line. */
 function askHtml({g},m,i){
@@ -3253,7 +3264,7 @@ function keepSeen(c,step){ Object.entries(c.marks[step.id]||{}).forEach(([name,m
 function vWeekPart(c,steps){
   const step=steps[c.step], part=PARTS_OF[step.kind], lines=part.lines(step), look=c.kit===S.cfg.weekly.company?.look.key, done=c.step||!c.team?null:weekChecks(c.team).get(`${c.kit}|${c.copy}`);
   const filled=()=>lines.some(u=>c.last?.[`${step.box||''}|${u.name}`]);
-  const mark=u=>lineMarks(c,step,u.name), set=(u,o)=>{ if(weekEnded()) return; c.marks[step.id]={...c.marks[step.id],[u.name]:{...c.marks[step.id]?.[u.name],...o}}; keepWeek(); clearErr(); };
+  const mark=u=>lineMarks(c,step,u.name), set=(u,o)=>{ if(weekEnded()) return; c.marks[step.id]={...c.marks[step.id],[u.name]:{...c.marks[step.id]?.[u.name],...o}}; keepWeek(); clearErr(); rows.forEach(row=>row.recheck?.()); }; // one item can stand in for another
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div>${done?`<div class="note">${esc(WT.already(done))}</div>`:''}
     <div class="card" id="wp">${look?'':`<div class="sub">${esc(WT.step(kitName(c),c.step+1,steps.length,c))}</div>`}<h2>${esc(step.title)}</h2>${look?`<p class="sub">${HT.look}</p>`:part.about?`<p class="sub">${part.about}</p>`:''}${!look&&!c.team&&!c.step?`<p class="sub">${HT.pause}</p>`:''}
     ${step.kind==='boxes'||step.items?.some(g=>g.exp)?`<p class="sub">${WT.expAbout}</p>`:''}<div class="sub fromlast ${filled()?'':'hidden'}">${WT.fromLast}</div>

@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 26
+
+- In the weekly check a disposable part can stand in for a reusable one, where the lists say so. It was reported as a shortage.
+
 ## Version 25
 
 - A number of a vest, a bag or a medic's kit belongs to one person. A number that someone holds cannot be chosen, and the app says who has it.
