@@ -28,6 +28,7 @@ const config = {
         { kind: 'stock', title: 'חלפים', items: [{ item: 'חלף א', n: 1 }, { item: 'חלף חד פעמי', n: 2 }, { item: 'חלף רב פעמי', n: 1, or: 'חלף חד פעמי' }] }] },
       { key: 'pouch', label: 'נרתיק דמה', short: 'נרת', n: 3, parts: [{ kind: 'stock', title: 'נרתיק', items: [{ item: 'מלאי א', n: 2 }] }] },
       { key: 'extra', label: 'תוספת דמה', short: 'תוס', n: 1, optional: true, parts: [{ kind: 'stock', title: 'תוספת', items: [{ item: 'מלאי ג', n: null, optional: true }] }] },
+      { key: 'belt', label: 'חגורת דמה', short: 'חגו', n: 2, more: true, parts: [{ kind: 'stock', title: 'חגורה', items: [{ item: 'מלאי ז', n: 1 }] }] },
     ],
     boxes: { small: { label: 'אריזה א', items: [{ item: 'מלאי ב', n: 3 }, { item: 'כלי ג', n: 1, gear: true }] }, empty: { label: 'אריזה ב', items: [] } },
     // Equipment of the whole company, sent since version 23.

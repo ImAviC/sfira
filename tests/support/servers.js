@@ -221,7 +221,11 @@ function todayReply(r, body) {
 /** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @returns {object[]} The newest check of each team, or of each kit of a team, as Code.js returns them. */
 function checksReply(r, part) {
   const newest = new Map(), checks = r.log.filter(x => x.part === part).sort((a, b) => (a.ts < b.ts ? -1 : 1));
-  for (const x of checks) newest.set([x[part].team, x[part].kit, x[part].copy].join('|'), { ...x[part], exps: undefined, id: x.id, by: x.by, at: x.ts });
+  for (const x of checks) {
+    const key = [x[part].team, x[part].kit, x[part].copy].join('|'), was = newest.get(key), c = { ...x[part], exps: undefined, id: x.id, by: x.by, at: x.ts };
+    if (c.have) c.haveAt ||= x.ts;
+    newest.set(key, was?.have && (!c.have || was.haveAt > c.haveAt) ? { ...c, have: was.have, haveAt: was.haveAt } : c);
+  }
   return [...newest.values()].filter(x => part !== 'weekly' || x.team).sort((a, b) => a.team - b.team);
 }
 
