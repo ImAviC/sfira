@@ -62,4 +62,8 @@ const config = {
   },
 };
 
-module.exports = { config, CODE: 'TESTCODE', ADMIN_CODE: 'TESTADMIN', LEAD_CODE: 'TESTLEAD' };
+/* Kits of the weekly check that belong to a person, sent since version 26. A test adds them to `config.weekly.kits`. */
+const personal = [['vest', 'ווסט דמה א', 1], ['medic', 'ווסט דמה ב', 3]].map(([key, label, n]) => ({ key, label, short: label, n, personal: true,
+  parts: [{ kind: 'stock', title: 'כיסים', items: [{ item: 'מלאי ו', n: 2, exp: true }] }] }));
+
+module.exports = { config, personal, CODE: 'TESTCODE', ADMIN_CODE: 'TESTADMIN', LEAD_CODE: 'TESTLEAD' };

@@ -4,6 +4,8 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 
 ## Version 26
 
+- In the weekly check a vest belongs to a person and not to an ambulance. Everyone checks their own once a week by its number, in any team or in none, and can also check the vest of someone else.
+- The equipment lead sees in הפלוגה who has not checked their vest yet, and who checked for whom.
 - In the daily check, some items ask how many there are. More than the least is fine, and fewer is a shortage.
 - The equipment lead checks the storage room (מחסן פלוגתי) in הפלוגה. Each week one screen shows what the company has and nobody is registered as holding, and the lead marks what is there. About once a month the contents of each kit there are checked.
 - What is not there is a shortage only when the lead says that nobody knows where it is.
