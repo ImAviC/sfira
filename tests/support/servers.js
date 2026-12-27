@@ -121,6 +121,7 @@ function setStandards({ daily, weekly }, changes) {
 function leadReply(r, body) {
   if (body.leadCode !== LEAD_CODE && body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד אחראי/ת צר״פ שגוי', wrongLead: true };
   if (body.action === 'leadHolders') return leadHolders(r); // only a question, so tests that look for changes do not see it
+  if (body.action === 'leadRoom') return leadRoom(r);
   r.lead.push(body);
   if (body.action === 'leadActivate') return activate(r, body);
   if (body.action === 'leadStandards') { setStandards(r.config, body.changes); return lists(r.config); }
@@ -179,6 +180,14 @@ function passHolds(r, records) {
 /** @param {object} r - The stand-in receiver. @returns {object} What the lead sees: who holds what, with `counted` and `problems` as a test set them in `r.holds`. */
 const leadHolders = r => ({ ok: true, holders: r.holds.filter(h => h.by).map(({ phone, at, ...h }) => ({ counted: '', problems: [], ...h })) });
 
+/** @param {object} r - The stand-in receiver. @returns {object} What the lead needs in the storage room, as Code.js returns it: who holds a bag itself, not only its drugs. */
+function leadRoom(r) {
+  const key = name => Object.keys(r.config.kits).find(k => r.config.kits[k].name === name), partOf = k => (['vest', 'aran'].includes(k) ? 'bag' : 'drugs'), teams = {};
+  for (const c of checksReply(r, 'weekly')) (teams[c.kit] ||= new Set()).add(c.team);
+  return { ok: true, held: r.holds.map(h => ({ kit: key(h.kit), no: +h.no, by: h.by, part: h.part || 'drugs' })).filter(h => h.by && h.part === partOf(h.kit)).map(({ part, ...h }) => h),
+    teams: Object.fromEntries(Object.entries(teams).map(([k, t]) => [k, t.size])), checks: teamless(r, x => !companyKeys(r).includes(x.weekly.kit)) };
+}
+
 /**
  * Answers the requests around a handover as Code.js does.
  * @param {object} r - The stand-in receiver.
@@ -223,10 +232,13 @@ function expsReply(r, team) {
   return [...newest.values()];
 }
 
-/** @param {object} r - The stand-in receiver. @returns {object[]} The newest check of each part of the company's own equipment since the activation, as Code.js returns them. */
-function companyReply(r) {
-  const newest = new Map(), checks = r.log.filter(x => x.part === 'weekly' && !x.weekly.team && Date.parse(x.ts) >= r.company.activation.at).sort((a, b) => (a.ts < b.ts ? -1 : 1));
-  for (const x of checks) newest.set(x.weekly.kit, { ...x.weekly, id: x.id, by: x.by, at: x.ts });
+/** @param {object} r - The stand-in receiver. @returns {string[]} The keys of the company's own equipment. */
+const companyKeys = r => Object.values(r.config.weekly.company).map(k => k.key).filter(Boolean);
+
+/** @param {object} r - The stand-in receiver. @param {Function} wanted @returns {object[]} The newest check with no team of each kit and number since the activation, as Code.js returns them. */
+function teamless(r, wanted) {
+  const newest = new Map(), checks = r.log.filter(x => x.part === 'weekly' && !x.weekly.team && wanted(x) && Date.parse(x.ts) >= r.company.activation.at).sort((a, b) => (a.ts < b.ts ? -1 : 1));
+  for (const x of checks) newest.set(`${x.weekly.kit}|${x.weekly.copy}`, { ...x.weekly, id: x.id, by: x.by, at: x.ts });
   return [...newest.values()];
 }
 
@@ -266,7 +278,7 @@ async function startReceiver() {
         return r.mode === 'loseReply' ? req.socket.destroy() : reply(answer);
       }
       if (body.action === 'today') return reply(todayReply(r, body));
-      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team), company: companyReply(r) }) });
+      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team), company: r.config.weekly.company ? teamless(r, x => companyKeys(r).includes(x.weekly.kit)) : [] }) });
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
       if (body.action) return reply(handoverReply(r, body));
       r.posts.push(body.records.map(x => x.id));

@@ -35,7 +35,10 @@ const config = {
       { kind: 'gear', title: 'תיבות', items: [{ item: 'תיבה א', n: 1 }, { item: 'תיבה ב', n: 1 }] },
       { kind: 'stock', title: 'תיבה א, מגש', items: [{ item: 'מלאי ד', n: 5, exp: true }, { item: 'מלאי ה', n: 1000 }] }] },
     look: { key: 'storeLook', label: 'ציוד דמה פלוגתי, תיבות', parts: [{ kind: 'gear', title: 'התיבות כאן?', items: [{ item: 'תיבה א', n: 1 }, { item: 'תיבה ב', n: 1 }] }] } },
+    // What the lead looks for in the storage room, sent since version 26.
+    room: { key: 'room', label: 'מחסן דמה', days: 31, numbered: ['vest', 'medic'], loose: [{ key: 'device', of: 'device' }, { key: 'extra' }], packs: [{ item: 'ארז דמה', n: 3 }] },
   },
+  others: { device: { label: 'מכשיר דמה', n: 3 } },
   locs: ['אתר א', 'אתר ב', 'מחסן פלוגתי'],
   kits: {
     vest: {

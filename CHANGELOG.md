@@ -4,6 +4,8 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 
 ## Version 26
 
+- The equipment lead checks the storage room (מחסן פלוגתי) in הפלוגה. Each week one screen shows what the company has and nobody is registered as holding, and the lead marks what is there. About once a month the contents of each kit there are checked.
+- What is not there is a shortage only when the lead says that nobody knows where it is.
 - In the weekly check a disposable part can stand in for a reusable one, where the lists say so. It was reported as a shortage.
 
 ## Version 25
