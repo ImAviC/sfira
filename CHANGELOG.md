@@ -2,6 +2,13 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 27
+
+- The equipment lead chooses how the checks find an ambulance: by teams, as before, or by place. By place, soldiers tap the ambulance in a list under each place, and do not type its number or choose BLS or ALS.
+- It is chosen at the start of an activation, or in the middle of one from הפלוגה. What was already checked stays, under its ambulance.
+- The lead moves an ambulance to another place with one button. Its checks, expiries and bag number go with it, and whoever chose it is asked "גם את/ה עברת?".
+- By place, a senior medic taps an ambulance in settings and gets the number of its bags.
+
 ## Version 26
 
 - In the daily check, some items ask how many there are. More than the least is fine, and fewer is a shortage.
