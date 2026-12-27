@@ -96,6 +96,20 @@ test('a check made in an ambulance this week counts, and its dates are filled in
   await expect(phone.page.locator('#wp .bexp')).toHaveValue(month(8));
 });
 
+test('dates of one person are not filled in for another', async ({ phone, receiver }) => {
+  receiver.config.weekly.kits.forEach(k => { delete k.personal; });
+  receiver.holds = [held(MEDIC, 5, 'יעל')];
+  await phone.start({ name: 'דנה' }); await weekly(phone);
+  await phone.page.click('#dt [data-t="BLS"]'); await phone.page.click('#dm [data-n="1"]'); await phone.page.fill('#dc', '1'); await phone.page.click('#go');
+  await phone.page.locator('#wr [data-kit="medic"] button').click(); await phone.page.click('#wn [data-n="1"]');
+  await count(phone, '2', month(8)); await phone.page.click('#go'); await expect(phone.saved()).toBeVisible();
+  receiver.config.weekly.kits.filter(k => ['vest', 'medic'].includes(k.key)).forEach(k => { k.personal = true; });
+  await phone.reopen(); await phone.tab('daily');
+  await mine(phone).locator('[data-o]').click(); await phone.page.locator('#vo button').click();
+  await phone.page.fill('#wp .left', '2');
+  await expect(phone.page.locator('#wp .bexp')).toHaveValue('');
+});
+
 test('the lead sees who has not checked, what is missing and who is done', async ({ phone, receiver }) => {
   const lack = [{ item: 'מלאי ו', box: '', n: 1, std: 2, why: '', gear: false }];
   receiver.holds = [held(VEST, 1, 'אורי', 'bag'), held(VEST, 2, 'לא מחזיק', 'drugs'), held(MEDIC, 1, '<b>יעל</b>', 'drugs', 'אתר ב'), held(MEDIC, 2, 'דנה'), held(MEDIC, 3, 'גיל'), held(MEDIC, 4, 'רון')];
@@ -122,6 +136,13 @@ test('a check by its owner replaces the one from the ambulance', async ({ phone,
   await phone.start(LEAD); await phone.tab('company');
   await expect(phone.page.locator('#pv')).toContainText('נבדקו ותקינים (1)');
   await expect(phone.page.locator('#wk')).toContainText('אין מה להשלים');
+});
+
+test('what someone checked for others in an ambulance stays on the lead\'s list', async ({ phone, receiver }) => {
+  const lack = [{ item: 'מלאי ו', box: '', n: 0, std: 2, why: '', gear: false }];
+  receiver.log.push(report('גיל', { kit: 'medic', team: 1, type: 'BLS' }), { ...report('גיל', { kit: 'medic', team: 1, type: 'BLS', copy: 2, missing: lack }), id: 'two' }, own('גיל', 'medic', 3));
+  await phone.start(LEAD); await phone.tab('company');
+  await expect(phone.page.locator('#wk')).toContainText('חסרים 2');
 });
 
 test('with no answer the lead is told so', async ({ phone, receiver }) => {

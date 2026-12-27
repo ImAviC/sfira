@@ -114,3 +114,62 @@ test('the check of a personal kit is corrected too, with its expiry', async ({ p
   await expect.poll(() => receiver.log.length).toBe(2);
   expect(receiver.log[1].weekly).toMatchObject({ person: true, whose: 'דנה', copy: 2, exps: [{ exp: month(9) }], fixes: { id: receiver.log[0].id } });
 });
+
+/** The device as another phone sent it. @param {string} id @param {string} by @param {number} ago - Minutes. @param {string} n - Of the first part. */
+const sent = (id, by, ago, n, more) => ({ id, part: 'weekly', kit: 'בדיקה שבועית', no: 1, by, ts: new Date(Date.now() - ago * 60e3).toISOString(), rows: [],
+  weekly: { team: 1, type: 'ALS', car: '12', kit: 'device', copy: 1, of: 5, missing: n === '1' ? [] : [{ item: 'חלף א', box: '', n: +n, std: 1, why: '', gear: false }], faults: [], expiring: [], exps: [], note: '',
+    marks: { 'פועל?': { 'מהבהב?': { ok: true }, 'מצפצף?': { ok: true } }, 'חלפים': { 'חלף א': { n }, 'חלף חד פעמי': { n: '2' }, 'חלף רב פעמי': { n: '1' } } }, ...more } });
+
+test('a correction does not undo a newer one by someone else', async ({ phone, receiver }) => {
+  receiver.log.push(sent('x', 'נועה', 30, '0'));
+  await openTeam(phone, 'דנה'); await expect(kit(phone, 'device')).toHaveText('✓ נבדק'); await kit(phone, 'device').click();
+  await phone.page.click('#fx');
+  await line(phone, 'מהבהב?').locator('[data-v=""]').click();
+  receiver.log.push(sent('y', 'רון', 1, '1'));
+  await phone.page.click('#go'); await phone.page.click('#go');
+  await expect(phone.page.locator('#ds')).toContainText('בינתיים נשלחה בדיקה של רון');
+  await expect(phone.page.locator('#ds')).toContainText('מה השתנה (1)');
+  await phone.page.click('#go'); await expect(phone.saved()).toBeVisible();
+  await expect.poll(() => receiver.log.length).toBe(3);
+  expect(receiver.log[2].weekly).toMatchObject({ missing: [], faults: [{ text: 'לא מהבהב' }], fixes: { id: 'y' } });
+});
+
+test('a summary that stayed open until next week does not make the kit look checked in it', async ({ phone }) => {
+  await openTeam(phone); await checkDevice(phone); await phone.page.click('#back');
+  await kit(phone, 'device').click(); await expect(summary(phone)).toBeVisible();
+  await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 7 * 24 * 3600e3; });
+  await phone.page.click('#fx');
+  await expect(kit(phone, 'device')).toHaveText('לבדיקה');
+});
+
+test('a correction begun last week ends instead of being sent', async ({ phone, receiver }) => {
+  await openTeam(phone); await checkDevice(phone); await expect.poll(() => receiver.log.length).toBe(1); await phone.page.click('#back');
+  await kit(phone, 'device').click(); await phone.page.click('#fx'); await line(phone, 'מהבהב?').locator('[data-v="1"]').click(); await phone.page.click('#ws');
+  await expect(phone.page.locator('#ds')).toBeVisible();
+  await phone.page.evaluate(() => { const key = 'sfira.v3', s = JSON.parse(localStorage.getItem(key)), c = Object.values(s.weekly.open)[0]; c.fix.at = new Date(Date.now() - 7 * 24 * 3600e3).toISOString(); window.onbeforeunload = null; window.onpagehide = null; localStorage.setItem(key, JSON.stringify(s)); });
+  await phone.reopen(); await phone.tab('daily');
+  await expect(kit(phone, 'device')).toHaveText('✓ נבדק');
+  expect(receiver.log).toHaveLength(1);
+});
+
+test('a personal kit checked in an ambulance is not corrected under another number', async ({ phone, receiver }) => {
+  receiver.config.weekly.kits.push(...structuredClone(personal));
+  receiver.log.push({ ...sent('x', 'דנה', 5, '1'), weekly: { ...sent('x', 'דנה', 5, '1').weekly, kit: 'medic', copy: 1, marks: { 'כיסים': { 'מלאי ו': { n: '1' } } } } });
+  await phone.start({ name: 'דנה' }); await phone.tab('daily'); await phone.page.click('#hf [data-v="1"]');
+  await expect(phone.page.locator('#mv [data-k]')).toHaveText('✓ נבדק'); await phone.page.click('#mv [data-k]');
+  await expect(summary(phone)).toBeVisible();
+  await expect(phone.page.locator('#fx')).toHaveCount(0);
+  await expect(phone.page.locator('#ag')).toBeVisible();
+});
+
+test('a personal kit corrected with no reception names the check it corrects', async ({ phone, receiver }) => {
+  receiver.config.weekly.kits.push(...structuredClone(personal));
+  await phone.start({ name: 'דנה' }); await phone.tab('daily'); await phone.page.click('#hf [data-v="1"]'); await phone.airplane(true);
+  const mine = phone.page.locator('#mv [data-k]');
+  await mine.click(); await phone.page.fill('#wp .left', '1'); await phone.page.click('#wp .noexp'); await phone.page.click('#go'); await phone.page.click('#go');
+  await expect(phone.saved()).toBeVisible(); await phone.page.click('#back');
+  await mine.click(); await phone.page.click('#fx'); await phone.page.fill('#wp .left', '2'); await phone.page.click('#go'); await phone.page.click('#go');
+  await expect(phone.saved()).toBeVisible(); await phone.airplane(false);
+  await expect.poll(() => receiver.log.length).toBe(2);
+  expect(receiver.log[1].weekly.fixes.id).toBe(receiver.log[0].id);
+});

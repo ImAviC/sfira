@@ -3027,7 +3027,9 @@ const isDepotKey=key=>key.startsWith('0|');
 /** @returns {boolean} True when a check with no team is open now: of the company's own equipment, of the storage room or of a kit in it. */
 const atDepot=()=>isDepotKey(S.weekly.at)&&!!weekNow();
 /** @param {object} c - An unfinished check. @returns {boolean} True when it can still be continued. The full count of the company's equipment is long, and nobody uses that equipment meanwhile, so it waits longer. */
-const isFresh=c=>Date.now()-c.ts<(ofSoldiers(c)?CHECK_MS:DEPOT_MS);
+const isFresh=c=>Date.now()-c.ts<(ofSoldiers(c)?CHECK_MS:DEPOT_MS)&&(!c.fix||isThisWeek(c.fix.at));
+/** @param {string} at - ISO time. @returns {boolean} True in this week and this activation. A correction of an older check would make a kit look checked this week. */
+const isThisWeek=at=>weekOf(at)===weekOf(Date.now())&&new Date(at)>=activationAt();
 /** @param {{team: number, person?: boolean}} c - A check. @returns {boolean} True for one that belongs to the בדיקות tab: of an ambulance or of someone's own kit. The others are the lead's. */
 const ofSoldiers=c=>!!(c.team||c.person);
 /** @param {string} key @returns {object|undefined} A kit of the weekly check. */
@@ -3099,7 +3101,7 @@ function lastExps(c){
   const known=x=>x&&new Date(x.at)>=activationAt()?Object.fromEntries(x.exps.map(e=>[`${e.box}|${e.item}`,e.exp])):null;
   if(c.fix) return known(c.fix)||{};
   if(!c.team&&isLoose(c.kit)) return {}; // nothing says that it is the one that was checked last time
-  return known(S.weekExps[expsKey(c)])||(c.person&&known(teamDates(c.kit)))||{};
+  return known(S.weekExps[expsKey(c)])||(c.person&&sameName(c.whose,S.name)&&known(teamDates(c.kit)))||{};
 }
 /* Fills the step on the screen with dates that arrived after it was drawn. */
 let refillStep=()=>{};
@@ -3151,7 +3153,7 @@ function openKit(kit,copy,crew=S.crew){ const at=weekKey(crew,kit.key,copy); if(
 function startKit(kit,copy,crew=S.crew){
   const at=weekKey(crew,kit.key,copy); S.weekly.at=at;
   if(!weekNow()||!isStarted(at)) S.weekly.open[at]={...crew,kit:kit.key,copy,step:0,note:'',marks:{},last:lastExps({...crew,kit:kit.key,copy}),ts:changeTime(at)};
-  else weekNow().last=lastExps(weekNow());
+  else { if(crew.person) weekNow().whose=crew.whose; weekNow().last=lastExps(weekNow()); } // the number may have passed to someone else meanwhile
   saveLocal(); vWeekly(); scrollTo(0,0);
 }
 
@@ -3337,13 +3339,15 @@ const expText=exp=>exp.split('-').reverse().join('/');
 /** What is about to be sent. A line with no answer, for example after the list changed, leads back to its step. @param {object} c - From weekNow(). @param {object[]} steps - From weekSteps(). */
 function vWeekSum(c,steps){
   const back=steps.findIndex(s=>{ const part=PARTS_OF[s.kind]; return part.lines(s).some(u=>part.todo(u,lineMarks(c,s,u.name))); }); if(back>=0) return weekStep(back);
+  const crew=c.person?crewOf(c.whose):c, leave=()=>{ endCheck(S.weekly.at); S.weekly.at=''; saveLocal(); toast(FT.gone,6000); vSent(weekKit(c.kit),c.copy,crew); }, state=c.fix?catchUp(c):'same'; if(state==='gone') return leave();
   const d=weekReport(c), {fix}=c, changes=fix?changesOf(c):[];
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div>
-    <div class="card" id="ds"><div class="sub">${esc(kitName(c))}${d.team?` · ${DT.team} ${d.team} · ${d.type} · ${esc(d.car)}`:''}</div><h2>${DT.check}</h2>${fix?`<h3>${FT.changed(changes.length)}</h3>${changes.map(x=>sumRec(x,FT.from(x.was,x.now))).join('')||`<p class="sub">${FT.same}</p>`}`:''}${sumHtml(d)}
+    <div class="card" id="ds"><div class="sub">${esc(kitName(c))}${d.team?` · ${DT.team} ${d.team} · ${d.type} · ${esc(d.car)}`:''}</div><h2>${DT.check}</h2>${fix?.moved?`<div class="note">${esc(FT.newer(fix))}</div>`:''}${fix?`<h3>${FT.changed(changes.length)}</h3>${changes.map(x=>sumRec(x,FT.from(x.was,x.now))).join('')||`<p class="sub">${FT.same}</p>`}`:''}${sumHtml(d)}
     <label for="dn">${DT.note}</label><input id="dn" maxlength="200" value="${esc(c.note)}"></div>
     <button type="button" class="primary" id="go">${fix?FT.send:DT.send}</button><p class="sub" style="text-align:center">${fix?`${esc(FT.row(fix,S.name))}<br>`:''}${DT.offline}</p>`;
   $('#bk').onclick=()=>weekStep(steps.length-1); $('#dn').oninput=e=>{ if(weekEnded()) return; c.note=e.target.value; keepWeek(); };
-  $('#go').onclick=()=>{ clearErr(); if(fix&&!isChanged(c)) return errAt($('#go'),FT.same); submitWeek(); };
+  $('#go').onclick=()=>{ clearErr(); if(weekEnded()) return; if(fix&&catchUp(weekNow())!=='same') return vWeekly(); if(fix&&!isChanged(c)) return errAt($('#go'),FT.same); submitWeek(); };
+  const drawn=$('#ds'); if(fix&&!fix.moved) askSent(c.kit,c.copy,crew).then(ok=>{ if(ok&&drawn.isConnected&&!busy&&weekNow()?.fix&&catchUp(weekNow())!=='same') vWeekly(); });
 }
 /**
  * Saves the check of one kit on the phone, then sends it.
@@ -3365,11 +3369,11 @@ async function submitWeek(){
    the first one too, and the newest counts. Only checks of the בדיקות tab carry their marks, so only they can be corrected. */
 const FT={
   fix:'תיקון הבדיקה', about:'מתקנים רק את מה שהשתנה.', again:'בדיקה חדשה מההתחלה', cant:'אי אפשר לתקן אותה כאן: היא נשלחה מגרסה קודמת, או שאין קליטה.', at:c=>`נבדק ${WT.when(c.at,c.by)}`, noteT:'הערה',
-  note:f=>`מתקנים את הבדיקה של ${f.by} (${WT.when(f.at)}). הבדיקה הקודמת נשארת בגיליון.`, was:n=>`היה כתוב ${n}`, changed:n=>`מה השתנה (${n})`, from:(was,now)=>`היה: ${was}. עכשיו: ${now}`, none:'לא סומן', same:'עוד לא השתנה כלום.', send:'שליחת התיקון',
+  note:f=>`מתקנים את הבדיקה של ${f.by} (${WT.when(f.at)}). הבדיקה הקודמת נשארת בגיליון.`, was:n=>`היה כתוב ${n}`, changed:n=>`מה השתנה (${n})`, from:(was,now)=>`היה: ${was}. עכשיו: ${now}`, none:'לא סומן', same:'עוד לא השתנה כלום.', send:'שליחת התיקון', newer:f=>`בינתיים נשלחה בדיקה של ${f.by}. השינויים שלך נוספו אליה. לעבור עליהם ולשלוח.`, gone:'בינתיים נשלחה בדיקה חדשה יותר. אפשר לראות אותה כאן.',
   row:(f,me)=>`בגיליון תיווסף שורה: תיקון של הבדיקה של ${f.by}, על ידי ${me}.`,
 };
 /** @param {object} kit @param {number} copy @param {object} crew - Team, or whose kit it is. @returns {object|undefined} Its newest check of this week that this phone knows of. */
-const sentCheck=(kit,copy,crew)=>crew.person?vestCheck(kit.key,copy,crew.whose,[...(people?.checks||[]),...myChecks()]):weekChecks(crew.team).get(`${kit.key}|${copy}`);
+const sentCheck=(kit,copy,crew)=>crew.person?vestCheck(kit.key,copy,crew.whose,myChecks()):weekChecks(crew.team).get(`${kit.key}|${copy}`);
 /** @param {{box?: string, item: string}} x @param {string} text @returns {string} HTML of one line of a summary. */
 const sumRec=(x,text)=>`<div class="rec"><b>${esc(x.box?`${x.box}, ${x.item}`:x.item)}</b><div class="sub">${esc(text)}</div></div>`;
 /** @param {object} d - From weekReport(), or a check from the sheet. @returns {string} HTML of what was found, and of what has to be completed. */
@@ -3398,17 +3402,36 @@ const isChanged=c=>c.note.trim()!==(c.fix.note||'')||changesOf(c).length>0;
  */
 function vSent(kit,copy,crew){
   const show=()=>{
-    const d=sentCheck(kit,copy,crew);
+    const d=sentCheck(kit,copy,crew), can=d?.marks&&!d.team===!crew.team; if(!d) return go('daily'); // a kit checked in an ambulance has the number it had there
     main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div><div class="card" id="se"><h2>${esc([kitName({...d,whose:crew.whose}),d.team?`${DT.team} ${d.team}`:''].filter(Boolean).join(', '))}</h2><p class="sub">${esc(FT.at(d))}</p>${sumHtml(d)}${d.note?`<h3>${FT.noteT}</h3><p>${esc(d.note)}</p>`:''}</div>
-      ${d.marks?`<button type="button" class="primary" id="fx">${FT.fix}</button><p class="sub" style="text-align:center">${FT.about}</p>`:`<p class="sub">${FT.cant}</p>`}<button type="button" id="ag" style="width:100%">${FT.again}</button>`;
-    $('#bk').onclick=()=>go('daily'); $('#ag').onclick=()=>startKit(kit,copy,crew); if($('#fx')) $('#fx').onclick=()=>startFix(kit,d,crew); return d;
+      ${can?`<button type="button" class="primary" id="fx">${FT.fix}</button><p class="sub" style="text-align:center">${FT.about}</p>`:`<p class="sub">${FT.cant}</p>`}<button type="button" id="ag" style="width:100%">${FT.again}</button>`;
+    $('#bk').onclick=()=>go('daily'); $('#ag').onclick=()=>startKit(kit,copy,crew); if($('#fx')) $('#fx').onclick=()=>{ const now=sentCheck(kit,copy,crew); if(now?.id===d.id) startFix(kit,d,crew); else show(); };
   };
-  const d=show(), card=$('#se'); scrollTo(0,0);
-  if(!d.own) askChecks('weekly',crew.team,crew.person?[{kit:kit.key,no:copy}]:[]).then(ok=>{ if(ok&&card.isConnected) show(); });
+  show(); const card=$('#se'); scrollTo(0,0); if(card) askSent(kit.key,copy,crew).then(ok=>{ if(ok&&card.isConnected) show(); });
+}
+/** Asks the sheet for the newest check of one kit, with its marks. @param {string} kit - Its key. @param {number} copy @param {object} crew - Team, or whose kit it is. @returns {Promise<boolean>} As askChecks(). */
+const askSent=(kit,copy,crew)=>askChecks('weekly',crew.team,crew.person?[{kit,no:copy}]:[]);
+/** @param {object} d - A sent check. @returns {object} What a correction remembers of it. */
+const fixOf=({id,by,at,marks,exps=[],note=''})=>({id,by,at,marks,exps,note});
+/**
+ * Moves a correction onto a newer check of the same kit, when one is known by now. Only what this person changed is kept, so that nobody's
+ * correction is undone without being seen.
+ * @param {object} c - A correction, from weekNow().
+ * @returns {'same'|'moved'|'gone'} gone: the newer check has no marks, so the correction cannot go on.
+ * Side effects: changes the correction and writes phone storage.
+ */
+function catchUp(c){
+  const d=sentCheck(weekKit(c.kit),c.copy,c); if(!d||d.id===c.fix.id||d.at<=c.fix.at) return 'same'; if(!d.marks||!d.team!==!c.team) return 'gone';
+  const before={...c,marks:c.fix.marks,last:lastExps(c)}, marks=JSON.parse(JSON.stringify(d.marks));
+  weekSteps(c).forEach(s=>PARTS_OF[s.kind].lines(s).forEach(({name})=>{
+    const was=lineMarks(before,s,name), mine=Object.entries(c.marks[s.id]?.[name]||{}).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(was[k]));
+    if(mine.length) marks[s.id]={...marks[s.id],[name]:{...marks[s.id]?.[name],...Object.fromEntries(mine)}};
+  }));
+  Object.assign(c,{marks,note:c.note.trim()===c.fix.note?d.note||'':c.note,fix:{...fixOf(d),moved:true}}); c.last=lastExps(c); keepWeek(); return 'moved';
 }
 /** Starts the correction of a sent check. It keeps the team, type and vehicle of that check. @param {object} kit @param {object} d - From sentCheck(), with its marks. @param {object} crew - As for startKit(). Side effects: writes phone storage and replaces the screen. */
 function startFix(kit,d,crew){
-  const at=weekKey(crew,kit.key,d.copy), {id,by,marks,exps=[],note=''}=d, c={...crew,team:d.team,type:d.type,car:d.car,kit:kit.key,copy:d.copy,step:0,note,marks:structuredClone(marks),fix:{id,by,at:d.at,marks,exps,note},ts:changeTime(at)};
+  const at=weekKey(crew,kit.key,d.copy), c={...crew,team:d.team,type:d.type,car:d.car,kit:kit.key,copy:d.copy,step:0,note:d.note||'',marks:JSON.parse(JSON.stringify(d.marks)),fix:fixOf(d),ts:changeTime(at)};
   S.weekly.at=at; S.weekly.open[at]={...c,last:lastExps(c)}; saveLocal(); vWeekly(); scrollTo(0,0);
 }
 
@@ -3433,8 +3456,11 @@ function myVests(){
   const mine=ownKits()?({mtb:['vest'],medic:['medic']})[S.role]||[]:[];
   return (S.cfg?.weekly?.kits||[]).filter(k=>k.personal&&mine.includes(k.key)).map(kit=>({kit,no:String((BAGS.includes(kit.key)?S.bag:S.mine)[kit.key]||'')}));
 }
-/** @returns {object[]} The weekly checks this phone knows of: its own, also those that wait to be sent, and the sheet's. */
-const myChecks=()=>[...S.records.filter(r=>r.weekly).map(r=>({...r.weekly,by:r.by,at:r.ts,own:true})),...(sheetChecks.mine||[]),...(sheetChecks.weekly||[])];
+/** @returns {object[]} The weekly checks this phone knows of, each once: its own, also those that wait to be sent, and then the sheet's, first where they have their marks. */
+function myChecks(){
+  const own=S.records.filter(r=>r.weekly).map(r=>({...r.weekly,id:r.id,by:r.by,at:r.ts,own:true})), seen=new Set();
+  return [...own,...(sheetChecks.mine||[]),...(sheetChecks.weekly||[]),...(people?.checks||[])].filter(c=>!seen.has(c.id)&&seen.add(c.id));
+}
 /**
  * This week's newest check of someone's own kit. One that the same person made in an ambulance, before kits belonged to people, counts too.
  * @param {string} kit - Its key.
@@ -3443,9 +3469,10 @@ const myChecks=()=>[...S.records.filter(r=>r.weekly).map(r=>({...r.weekly,by:r.b
  * @param {object[]} checks
  * @returns {object|undefined}
  */
-const vestCheck=(kit,no,by,checks)=>checks.filter(c=>c.kit===kit&&weekOf(c.at)===weekOf(Date.now())&&new Date(c.at)>=activationAt()&&(c.person?c.copy===+no:c.team&&sameName(c.by,by))).sort((a,b)=>a.at<b.at?-1:1).pop();
-/** @param {string} kit - Its key. @returns {object|undefined} The dates of the last check this person made of such a kit in an ambulance. Undefined when there were several, because nothing tells which one is theirs. */
+const vestCheck=(kit,no,by,checks)=>checks.filter(c=>c.kit===kit&&isThisWeek(c.at)&&(c.person?c.copy===+no:c.team&&sameName(c.by,by))).sort((a,b)=>a.at<b.at?-1:1).pop();
+/** @param {string} kit - Its key. @returns {object|undefined} The dates of the last check this person made of such a kit in an ambulance. Undefined when there were several, because nothing tells which one is theirs, and once they checked one by its number, because another number is another kit. */
 function teamDates(kit){
+  if(S.records.some(r=>r.weekly?.person&&r.weekly.kit===kit&&sameName(r.weekly.whose,S.name))) return undefined;
   const was=S.records.filter(r=>r.weekly?.team&&r.weekly.kit===kit&&r.weekly.exps&&sameName(r.by,S.name)).map(r=>({...r.weekly,at:r.ts}));
   return new Set(was.map(expsKey)).size===1?was.sort((a,b)=>a.at<b.at?-1:1).pop():undefined;
 }
@@ -3479,7 +3506,7 @@ async function vOthers(){
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div><div class="card"><h2>${VT.whose}</h2><p class="sub">${VT.whoseAbout}</p><input id="vq" type="search" autocomplete="off" placeholder="${VT.find}" aria-label="${VT.find}"><div id="vo"><p class="sub">${DT.asking}</p></div></div>`;
   $('#bk').onclick=()=>go('daily'); scrollTo(0,0); const box=$('#vo'); await askPeople('vests'); if(!box.isConnected) return;
   if(!people){ box.innerHTML=`<p class="sub">${DT.noNet}</p>`; return; }
-  const mine=myVests(), all=people.held.filter(h=>weekKit(h.kit)&&!mine.some(v=>v.kit.key===h.kit&&+v.no===h.no)).sort(byHolder), checks=[...people.checks,...myChecks()];
+  const mine=myVests(), all=people.held.filter(h=>weekKit(h.kit)&&!mine.some(v=>v.kit.key===h.kit&&+v.no===h.no)).sort(byHolder), checks=myChecks();
   const show=()=>{ const q=plainName($('#vq').value); box.innerHTML=all.filter(h=>plainName(h.by).includes(q)).map(h=>vestRow(weekKit(h.kit),h.no,h.by,h.by,VT.name(weekKit(h.kit).label,h.no),checks)).join('')||`<p class="sub">${VT.nobodyElse}</p>`; };
   $('#vq').oninput=show; show();
   box.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; keepExps(datesOf(people.checks.filter(c=>c.kit===b.dataset.k&&c.copy===+b.dataset.n))); openVest(b); };
@@ -3740,7 +3767,8 @@ async function showWeek(){
 /** @param {object[]} checks - This week's newest check of each kit. @returns {string} HTML. */
 function weekHtml(checks){
   const kits=S.cfg.weekly.kits.filter(k=>!k.personal), teams=Array.from({length:S.cfg.daily.teams},(_,i)=>i+1), now=weekOf(Date.now());
-  const own=(people?.checks||[]), byOwner=own.filter(c=>weekOf(c.at)===now), replaced=c=>!!weekKit(c.kit)?.personal&&byOwner.some(p=>p.kit===c.kit&&sameName(ownerOf(p),c.by));
+  const own=(people?.checks||[]), byOwner=own.filter(c=>weekOf(c.at)===now), alone=c=>checks.filter(x=>x.kit===c.kit&&sameName(x.by,c.by)).length===1; // whoever checked several did it for others too
+  const replaced=c=>!!weekKit(c.kit)?.personal&&alone(c)&&byOwner.some(p=>p.kit===c.kit&&sameName(ownerOf(p),c.by));
   const all=[...checks.filter(c=>!replaced(c)),...byOwner], where=(c,x)=>[c.person?'':`${WT.team} ${c.team}`,kitName(c,''),x?.box].filter(Boolean).join(' · ');
   const cell=(team,kit)=>{
     const own=checks.filter(c=>c.team===team), type=own.map(c=>c.type).pop(), did=own.filter(c=>c.kit===kit.key), todo=did.reduce((n,c)=>n+weekTodo(c),0);

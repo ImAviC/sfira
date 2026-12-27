@@ -314,7 +314,9 @@ The בדיקות tab starts with a choice between the daily and the weekly check
 - "תיקון הבדיקה" opens the check again with every answer as it was sent, also of a check from another phone. A line says whose check is corrected, each quantity shows what was written, and "המשך לסיכום" skips the steps with nothing to change.
 - The summary before sending lists what changed, with the old and the new answer. A correction that changed nothing is not sent, and going back from it leaves the kit as checked.
 - **The first report is never changed or removed.** A correction is a report of its own, with everything and not only the changes, and with `fixes`. The newest counts, so a correction is always timed after the check it corrects, also when the other phone's clock is ahead.
-- It keeps the team, type and vehicle of the check it corrects. It is kept for 4 hours like every check.
+- The summary asks the sheet for the newest check, and so does the summary before sending. When someone sent a newer one meanwhile, the correction moves onto it: only what this person changed is kept, a line says so, and it is sent only after they saw it. With no reception the phone cannot know, and then the newest report counts.
+- Only a check of this week and this activation can be corrected. A correction that was not sent by then ends, or it would make the kit look checked in the new week.
+- It keeps the team, type and vehicle of the check it corrects. It is kept for 4 hours like every check. A vest that was checked in an ambulance cannot be corrected as a personal one, because it had another number there.
 - "בדיקה חדשה מההתחלה" starts with empty quantities, as before.
 - A correction needs all the answers (`marks`). They are sent with each check from version 26, and come back only to a phone that asks for that team or that number, because they are long. A check from an older version is shown without the button to correct it. The phone forgets the answers of its sent checks after their week.
 - The equipment lead's own checks, of the company's equipment and of the storage room, open as before and have no correction.
@@ -326,10 +328,10 @@ A kit marked `personal` in the weekly list goes with a person and not with an am
 1. "הציוד האישי שלי" is above the choice of an ambulance and above its list of kits. It shows the kit of a senior medic whose bag is on them, or of a medic, by its number, and whether it was checked this week, when, and by whom when that was someone else. Someone with no number is sent to settings. The kit is in no ambulance's list, and nobody has to choose an ambulance to check it.
 2. "לבדוק ווסט של מישהו אחר" is open to everyone, also to the lead. It asks the sheet who has a kit, so it needs reception, and shows names, numbers and what was checked this week, never places. The name of the owner is on the screens of the check, and the report has both the owner and who checked. A check begun this way is also under "הציוד האישי שלי" on this phone until it is finished, so it goes on with no reception.
 3. The check has the same steps, rules and 4 hours as one of an ambulance. It counts for the number, so it stays valid for the week when the kit passes to someone else.
-4. Expiries are kept by number, and are the same ones that the storage room uses for it. The first time, they come from the last check that this person made of such a kit in an ambulance, when there was only one.
+4. Expiries are kept by number, and are the same ones that the storage room uses for it. The first time, they come from the last check that this person made of such a kit in an ambulance, when there was only one. This is only for their own kit, and never for a second number.
 5. In הפלוגה "ווסטים השבוע" lists everyone who has such a kit, by who is registered for each number, as in the storage room: who has not checked (with their place), what has to be completed, and who is done. What to order and the other cards include these checks with the owner's name.
 
-- A check of such a kit that was made in an ambulance this week, before the list changed or on an older phone, counts for the person who made it. It stays in the sheet, and in the lead's cards until the owner checks the kit by its number.
+- A check of such a kit that was made in an ambulance this week, before the list changed or on an older phone, counts for the person who made it. It stays in the sheet, and in the lead's cards until the owner checks the kit by its number. When one person checked several in ambulances, those stay, because some belong to others.
 - In `בדיקה שבועית` the team is empty, the number is in the column of the copy, and the note says "שייך ל" when someone else checked.
 
 ### The company's own equipment
