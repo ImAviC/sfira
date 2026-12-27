@@ -1,5 +1,5 @@
 const { test, expect, secondCopy, otherPhone } = require('./support/app');
-const { LEAD_CODE } = require('./support/kits');
+const { LEAD_CODE, personal } = require('./support/kits');
 
 const LEAD = { role: 'q', kits: {} };
 const amb = (n, car, type, loc, bag = n) => ({ n, car, type, bag, loc });
@@ -435,4 +435,40 @@ test('two open copies agree about an unfinished check that went from a team to a
   await expect(other.page.locator('[data-kit="extra"]')).toContainText('המשך');
   await phone.tab('outbox');
   await expect.poll(async () => Object.keys((await phone.stored()).weekly.open)).toEqual(['3|amb|extra|1']);
+});
+
+test('a sent check is corrected under its ambulance, with its number where the team was', async ({ phone, receiver }) => {
+  byPlace(receiver);
+  await phone.start();
+  await openChecks(phone, true);
+  await car(phone, 3).click();
+  await phone.page.click('#go');
+  await phone.page.click('#wr [data-kit="extra"] button');
+  await phone.page.fill('#wp input.left', '1');
+  await phone.page.click('#go');
+  await phone.send();
+  await phone.page.click('#back');
+  await phone.page.click('#wr [data-kit="extra"] button');
+  await expect(phone.page.locator('#se h2')).toContainText('11-003');
+  await expect(phone.page.locator('#se h2')).not.toContainText('צוות');
+  await phone.page.click('#fx');
+  await phone.page.fill('#wp input.left', '4');
+  await phone.page.click('#go');
+  await expect(phone.page.locator('#ds')).toContainText('אתר ב · 11-003 · ALS');
+  await phone.send();
+  await expect.poll(() => receiver.log.length).toBe(2);
+  expect(receiver.log[1]).toMatchObject({ loc: 'אתר ב', weekly: { team: 3, amb: 3, fixes: { id: receiver.log[0].id } } });
+});
+
+test('a personal kit is checked with no ambulance, also when the lead chose places', async ({ phone, receiver }) => {
+  receiver.config.weekly.kits.push(...structuredClone(personal));
+  byPlace(receiver);
+  await phone.start();
+  await openChecks(phone, true);
+  await expect(phone.page.locator('#mv')).toBeVisible();
+  await expect(car(phone, 1)).toBeVisible();
+  await car(phone, 1).click();
+  await phone.page.click('#go');
+  await expect(phone.page.locator('#mv')).toBeVisible();
+  await expect(phone.page.locator('#wr')).toBeVisible();
 });

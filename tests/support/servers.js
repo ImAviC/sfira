@@ -124,6 +124,7 @@ function leadReply(r, body) {
   if (body.action === 'leadHolders') return leadHolders(r); // only a question, so tests that look for changes do not see it
   if (body.action === 'leadRoom') return leadRoom(r);
   if (body.action === 'leadCars') { const list = body.list || (r.company.cars.list.length ? r.company.cars.list : r.suggested); return { ok: true, list, unclear: unclearIn(r, list) }; }
+  if (body.action === 'leadPeople') return people(r);
   r.lead.push(body);
   if (body.action === 'leadActivate') return activate(r, body);
   if (body.action === 'leadCarsSet') return setCars(r, body);
@@ -185,10 +186,19 @@ const leadHolders = r => ({ ok: true, holders: r.holds.filter(h => h.by).map(({ 
 
 /** @param {object} r - The stand-in receiver. @returns {object} What the lead needs in the storage room, as Code.js returns it: who holds a bag itself, not only its drugs. */
 function leadRoom(r) {
-  const key = name => Object.keys(r.config.kits).find(k => r.config.kits[k].name === name), partOf = k => (['vest', 'aran'].includes(k) ? 'bag' : 'drugs'), teams = {};
+  const teams = {};
   for (const c of checksReply(r, 'weekly')) (teams[c.kit] ||= new Set()).add(c.team);
-  return { ok: true, held: r.holds.map(h => ({ kit: key(h.kit), no: +h.no, by: h.by, part: h.part || 'drugs' })).filter(h => h.by && h.part === partOf(h.kit)).map(({ part, ...h }) => h),
-    teams: Object.fromEntries(Object.entries(teams).map(([k, t]) => [k, t.size])), checks: teamless(r, x => !companyKeys(r).includes(x.weekly.kit)) };
+  return { ok: true, held: heldKits(r, r.config.weekly.room.numbered),
+    teams: Object.fromEntries(Object.entries(teams).map(([k, t]) => [k, t.size])), checks: teamless(r, x => !companyKeys(r).includes(x.weekly.kit) && !x.weekly.person) };
+}
+
+/** @param {object} r - The stand-in receiver. @returns {object} Who has a kit that belongs to a person, and what was checked, as Code.js returns it to the lead. Others get no places. */
+const people = r => ({ ok: true, held: heldKits(r, r.config.weekly.kits.filter(k => k.personal).map(k => k.key)), checks: teamless(r, x => x.weekly.person).map(c => ({ ...c, marks: undefined })) });
+
+/** @param {object} r - The stand-in receiver. @param {string[]} keys - Kits with numbers. @returns {object[]} Who has each of them. A bag is with whoever has the bag itself, not only its drugs. */
+function heldKits(r, keys) {
+  const key = name => Object.keys(r.config.kits).find(k => r.config.kits[k].name === name), partOf = k => (['vest', 'aran'].includes(k) ? 'bag' : 'drugs');
+  return r.holds.filter(h => h.by && keys.includes(key(h.kit)) && (h.part || 'drugs') === partOf(key(h.kit))).map(h => ({ kit: key(h.kit), no: +h.no, by: h.by, loc: h.loc || '' }));
 }
 
 /**
@@ -254,10 +264,12 @@ function setCars(r, body) {
   return reply();
 }
 
-/** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @returns {object[]} The newest check of each team or ambulance, or of each kit of a team, as Code.js returns them. */
-function checksReply(r, part) {
+/** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @param {number} [team] - Whose checks keep their dates and marks. @returns {object[]} The newest check of each team or ambulance, or of each kit of one, as Code.js returns them. */
+function checksReply(r, part, team) {
   const newest = new Map(), checks = r.log.filter(x => x.part === part).sort((a, b) => (a.ts < b.ts ? -1 : 1));
-  for (const { x, d } of checks.map(c => ({ x: c, d: placed(r, c, part) }))) if (d) newest.set([d.team, d.kit, d.copy].join('|'), { ...d, exps: undefined, id: x.id, by: x.by, at: x.ts });
+  for (const { x, d } of checks.map(c => ({ x: c, d: placed(r, c, part) }))) {
+    if (d) newest.set([d.team, d.kit, d.copy].join('|'), { ...d, ...(!(team && d.team === team) && { exps: undefined, marks: undefined }), id: x.id, by: x.by, at: x.ts });
+  }
   return [...newest.values()].filter(x => part !== 'weekly' || x.team).sort((a, b) => a.team - b.team);
 }
 
@@ -317,8 +329,10 @@ async function startReceiver() {
         const answer = holdReply(r, body);
         return r.mode === 'loseReply' ? req.socket.destroy() : reply(answer);
       }
+      if (body.action === 'vests') { const all = people(r); return reply({ ...all, held: all.held.map(({ loc, ...h }) => h) }); }
       if (body.action === 'today') return reply(todayReply(r, body));
-      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team), company: r.config.weekly.company ? teamless(r, x => companyKeys(r).includes(x.weekly.kit)) : [] }) });
+      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action, body.team), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team), company: r.config.weekly.company ? teamless(r, x => companyKeys(r).includes(x.weekly.kit)) : [],
+        mine: teamless(r, x => x.weekly.person && (body.mine || []).some(m => m.kit === x.weekly.kit && m.no === x.weekly.copy)) }) });
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
       if (body.action) return reply(handoverReply(r, body));
       r.posts.push(body.records.map(x => x.id));
