@@ -472,3 +472,75 @@ test('a personal kit is checked with no ambulance, also when the lead chose plac
   await expect(phone.page.locator('#mv')).toBeVisible();
   await expect(phone.page.locator('#wr')).toBeVisible();
 });
+
+/** A weekly check of the kit "extra" with its answers. @param {string} id @param {number} team @param {string} carNo @param {string} n @param {object} [more] */
+const extra = (id, team, carNo, n, more = {}) => report(id, 'weekly', team, 'ALS', carNo, { kit: 'extra', marks: { 'תוספת': { 'מלאי ג': { n } } }, note: `הערה ${id}`, ...more });
+/** @param {object} phone @returns {Promise<boolean>} Whether the phone knows of a choice by place. */
+const heard = phone => phone.page.evaluate(() => JSON.parse(localStorage.getItem('sfira.company')).company.cars.on);
+/** Opens the correction of the kit "extra", changes it, and leaves it before the summary. @param {object} phone */
+async function beginFix(phone) {
+  await phone.page.click('#wr [data-kit="extra"] button');
+  await phone.page.click('#fx');
+  await phone.page.fill('#wp input.left', '7');
+}
+
+test('a correction begun by teams never moves onto another ambulance after the lead chose places', async ({ phone, receiver }) => {
+  receiver.log.push(extra('first', 1, '99-999', '2'));
+  await phone.start();
+  await openChecks(phone, true);
+  await phone.page.click('#dt [data-t="ALS"]');
+  await phone.page.click('#dm [data-n="1"]');
+  await phone.page.fill('#dc', '99-999');
+  await phone.page.click('#go');
+  await beginFix(phone);
+  receiver.places.first = 3;
+  receiver.log.push({ ...extra('other', 1, '11-001', '5'), ts: new Date().toISOString() });
+  byPlace(receiver);
+  await comeBack(phone);
+  await expect.poll(() => heard(phone)).toBe(true);
+  await phone.page.click('#go');
+  await expect(phone.page.locator('#ds')).toContainText('היה: 2. עכשיו: 7');
+  await phone.page.waitForTimeout(300); // the answer about newer checks
+  await expect(phone.page.locator('#ds')).not.toContainText('בינתיים');
+  await phone.send();
+  await expect.poll(() => receiver.log.length).toBe(3);
+  expect(receiver.log[2].weekly).toMatchObject({ car: '99-999', note: 'הערה first', fixes: { id: 'first' } });
+});
+
+test('a correction begun by place never moves onto a check of the team with that number', async ({ phone, receiver }) => {
+  byPlace(receiver);
+  receiver.log.push(extra('first', 3, '11-003', '2', { amb: 3 }));
+  await phone.start();
+  await openChecks(phone, true);
+  await car(phone, 3).click();
+  await phone.page.click('#go');
+  await beginFix(phone);
+  receiver.log[0].weekly.team = 2; // sent by team 2 before, and put under this ambulance by the lead
+  delete receiver.log[0].weekly.amb;
+  receiver.log.push({ ...extra('other', 3, '55-555', '5'), ts: new Date().toISOString() });
+  byPlace(receiver, LIST, false);
+  await comeBack(phone);
+  await expect.poll(() => heard(phone)).toBe(false);
+  await phone.page.click('#go');
+  await expect(phone.page.locator('#ds')).toContainText('היה: 2. עכשיו: 7');
+  await phone.page.waitForTimeout(300);
+  await expect(phone.page.locator('#ds')).not.toContainText('בינתיים');
+  await phone.send();
+  await expect.poll(() => receiver.log.length).toBe(3);
+  expect(receiver.log[2].weekly).toMatchObject({ note: 'הערה first', fixes: { id: 'first' } });
+});
+
+test('a check that fits no ambulance is not shown before one is chosen', async ({ phone, receiver }) => {
+  await phone.start();
+  await openChecks(phone);
+  await phone.page.click('#dt [data-t="ALS"]');
+  await phone.page.click('#dm [data-n="1"]');
+  await phone.page.fill('#dc', '99-999');
+  await phone.page.click('#go');
+  await checkDaily(phone);
+  byPlace(receiver);
+  await comeBack(phone);
+  await openChecks(phone);
+  await expect(car(phone, 1)).toBeVisible();
+  await expect(phone.page.locator('main')).not.toContainText('כבר נבדק היום');
+});

@@ -2979,6 +2979,7 @@ async function askChecks(part,team,also=[]){
  * @returns {object|undefined} by and at, with own when it was made here.
  */
 function lastCheck(team){
+  if(!team) return undefined; // by place, one that fits no ambulance is for the lead only
   return knownChecks('daily').filter(x=>x.team===team&&dayOf(x.at)===dayOf(Date.now())).sort((a,b)=>a.at<b.at?-1:1).pop();
 }
 
@@ -3391,7 +3392,7 @@ const FT={
   row:(f,me)=>`בגיליון תיווסף שורה: תיקון של הבדיקה של ${f.by}, על ידי ${me}.`,
 };
 /** @param {object} kit @param {number} copy @param {object} crew - Team, or whose kit it is. @returns {object|undefined} Its newest check of this week that this phone knows of. */
-const sentCheck=(kit,copy,crew)=>crew.person?vestCheck(kit.key,copy,crew.whose,myChecks()):weekChecks(crew.team).get(`${kit.key}|${copy}`);
+const sentCheck=(kit,copy,crew)=>crew.person?vestCheck(kit.key,copy,crew.whose,myChecks()):teamNow(crew)?weekChecks(teamNow(crew)).get(`${kit.key}|${copy}`):undefined;
 /** @param {{box?: string, item: string}} x @param {string} text @returns {string} HTML of one line of a summary. */
 const sumRec=(x,text)=>`<div class="rec"><b>${esc(x.box?`${x.box}, ${x.item}`:x.item)}</b><div class="sub">${esc(text)}</div></div>`;
 /** @param {object} d - From weekReport(), or a check from the sheet. @returns {string} HTML of what was found, and of what has to be completed. */
@@ -3447,7 +3448,7 @@ function catchUp(c){
     const was=lineMarks(before,s,name), mine=Object.entries(c.marks[s.id]?.[name]||{}).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(was[k]));
     if(mine.length) marks[s.id]={...marks[s.id],[name]:{...marks[s.id]?.[name],...Object.fromEntries(mine)}};
   }));
-  Object.assign(c,{marks,note:c.note.trim()===c.fix.note?d.note||'':c.note,fix:{...fixOf(d),moved:true}}); c.last=lastExps(c); keepWeek(); return 'moved';
+  Object.assign(c,{team:d.team,amb:d.amb,type:d.type,car:d.car,marks,note:c.note.trim()===c.fix.note?d.note||'':c.note,fix:{...fixOf(d),moved:true}}); c.last=lastExps(c); keepWeek(); return 'moved';
 }
 /** Starts the correction of a sent check. It keeps the team, type and vehicle of that check. One of a listed ambulance stays with the ambulance. @param {object} kit @param {object} d - From sentCheck(), with its marks. @param {object} crew - As for startKit(). Side effects: writes phone storage and replaces the screen. */
 function startFix(kit,d,crew){
@@ -3618,7 +3619,7 @@ const RM={
   about:'כל מה שלא רשום אצל אף אחד. הרשימה מתעדכנת לבד.', asking:'בודק מה לא רשום אצל אף אחד…', noNet:'צריך קליטה בפעם הראשונה, כדי לראות מה לא רשום אצל אף אחד.', here:'הציוד כאן', kits:'בדיקת תכולה', toKits:'לערכות',
   wait:n=>n===1?'ערכה אחת מחכה':`${n} ערכות מחכות`, each:'פעם בחודש לכל ערכה', first:'קודם מסמנים מה נמצא כאן', done:'הכול נבדק ✓', none:'אין כאן ערכות', open:'מה להשלים',
   title:'מה יש במחסן?', look:'לא פותחים ולא סופרים תכולה. לחיצה על מספר מחליפה בין "✓ כאן" ל"לא כאן".', all:'✓ כל המספרים והארזים כאן', isHere:'✓ כאן', isAway:'לא כאן',
-  nos:(all,held,left)=>`${all} בפלוגה · ${held} אצל אנשים · ${left===1?'אחד לא רשום':`${left} לא רשומים`} על אף אחד`, loose:(all,teams,left)=>`${all} בפלוגה · ${teams} נבדקו השבוע אצל צוותים · ${left} לא ידוע אצל מי`, count:'כמה יש כאן?', pack:n=>`סגור · ${n} ארזים`,
+  nos:(all,held,left)=>`${all} בפלוגה · ${held} אצל אנשים · ${left===1?'אחד לא רשום':`${left} לא רשומים`} על אף אחד`, loose:(all,teams,left)=>`${all} בפלוגה · ${teams} נבדקו השבוע אצל צוותים · ${left} לא ידוע אצל מי`, looseCars:(all,cars,left)=>`${all} בפלוגה · ${cars} נבדקו השבוע באמבולנסים · ${left} לא ידוע אצל מי`, count:'כמה יש כאן?', pack:n=>`סגור · ${n} ארזים`,
   where:what=>`איפה ${what}?`, rest:n=>n===1?'איפה האחד שחסר?':`איפה ה-${n} שחסרים?`, with:'אצל מישהו', lost:'לא יודעים', lostOf:n=>`כמה מתוך ה-${n} לא יודעים איפה?`, badLost:(what,n)=>`לכתוב כמה לא יודעים איפה, מ-1 עד ${n}: ${what}`, who:'אצל מי? (לא חובה)', unknown:'לא יודעים איפה',
   noMark:what=>`לסמן אם הוא כאן: ${what}`, noWhere:what=>`לבחור איפה הוא: ${what}`, noCount:what=>`לכתוב כמה יש כאן: ${what}`, changed:'הרשימה התעדכנה. לעבור עליה שוב ולשלוח.',
   kitsAbout:'אותה בדיקה שהצוותים עושים, עם תקפים. אפשר לעצור באמצע.', no:n=>`מס׳ ${n}`, due:{...HT,never:'עוד לא נבדקה בהפעלה הזו',late:n=>`עברו ${n} ימים מהבדיקה האחרונה`},
@@ -3676,7 +3677,7 @@ const fewer=(g,m)=>g.n!==null&&isCount(m?.n??'')?Math.max(0,g.n-m.n):0;
 const answered=(g,m)=>m?.gap===fewer(g,m)?m:{...m,where:'',who:'',lost:''};
 /** @param {{g: object}} u - Something without a number. @param {object} m - Its marks: n, and where, who, lost and gap (how many were missing when that was answered). @param {number} i @returns {string} HTML of its line. */
 function countHereHtml({g},m,i){
-  const about=!g.kit?RM.pack(g.n):g.n===null?RM.count:RM.loose(g.all,g.teams,g.n);
+  const about=!g.kit?RM.pack(g.n):g.n===null?RM.count:(byPlace()?RM.looseCars:RM.loose)(g.all,g.teams,g.n);
   return `<div class="rtop"><label for="n-${i}" class="name">${esc(g.item)}<div class="sub">${about}</div></label><div class="step"><button type="button" class="mn" aria-label="פחות">−</button><input type="number" inputmode="numeric" min="0" id="n-${i}" class="left" value="${esc(m.n??'')}"><button type="button" class="pl" aria-label="יותר">+</button></div></div>
     ${whereHtml(`n${i}`,RM.rest(fewer(g,m)),answered(g,m),fewer(g,m)>0,fewer(g,m))}`;
 }
@@ -3877,10 +3878,20 @@ function sameCrew(c,pick){
 }
 /** @param {object} c - A check under way. @param {object} crew - The same ambulance, as it is chosen now. @returns {object} The check with its marks, under that choice. */
 const underCrew=({amb,loc,...c},crew)=>({...c,...crew});
+/**
+ * Whose checks to compare a check under way with. When the lead changed the way since it began, its number may now be of another ambulance.
+ * @param {object} c - A check under way, or what was chosen.
+ * @returns {number} The number of its ambulance or team now, or 0 when it is not known.
+ */
+function teamNow(c){
+  if(!c.team||!!c.amb===byPlace()) return c.team;
+  const first=c.fix&&knownChecks('weekly').find(x=>x.id===c.fix.id); if(first) return first.team;
+  return byPlace()?carList().find(a=>isCarOf(a,c))?.n||0:0;
+}
 /** Keeps the chosen ambulance, and goes on with its unfinished weekly checks that began before the lead changed how one is chosen. @param {object} crew Side effects: changes S. */
 function takeCrew(crew){
   S.crew=crew;
-  Object.entries(S.weekly.open).filter(([,c])=>c.team&&!c.amb!==!crew.amb&&isFresh(c)&&sameCrew(c,crew)).forEach(([key,c])=>{
+  Object.entries(S.weekly.open).filter(([key,c])=>c.team&&isFresh(c)&&key!==weekKey(crew,c.kit,c.copy)&&(sameCrew(c,crew)||(crew.amb&&teamNow(c)===crew.team))).forEach(([key,c])=>{
     const to=weekKey(crew,c.kit,c.copy); if(!isStarted(to)) S.weekly.open[to]={...underCrew(c,crew),ts:changeTime(to)};
     endCheck(key);
   });
