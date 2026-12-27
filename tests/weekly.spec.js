@@ -161,7 +161,7 @@ test('a device that does not work is reported with what is wrong', async ({ phon
 test('BLS has no ALS kits, and an optional item without a standard may stay empty', async ({ phone, receiver }) => {
   await phone.start();
   await openWeekly(phone, { type: 'BLS' });
-  await expect(phone.page.locator('#wr .row')).toHaveCount(4);
+  await expect(phone.page.locator('#wr .row')).toHaveCount(3);
   await expect(kit(phone, 'extra')).toContainText('לא חובה');
   await openKit(phone, 'extra');
   await phone.page.click('#wf');
@@ -296,8 +296,8 @@ test('the lead sees what was checked this week and what to complete', async ({ p
   await phone.start(LEAD);
   await phone.tab('company');
   const week = phone.page.locator('#wk'), row = n => week.locator('tbody tr').nth(n).locator('td');
-  await expect(row(0)).toHaveText(['1', '✓', '1/3', '·', '·']);
-  await expect(row(2)).toHaveText(['4', '', '·', '·', '·']);
+  await expect(row(0)).toHaveText(['1', '✓', '1/3', '·']);
+  await expect(row(2)).toHaveText(['4', '', '·', '·']);
   for (const text of ['צוותים 1, 3', 'חסרים 4', 'צוות 3 · תיק דמה · אבד', 'לא חד', month(1).split('-').reverse().join('/'), '<b>שלום</b>']) await expect(week).toContainText(text);
 });
 
@@ -569,105 +569,4 @@ test('an item that another one can stand in for is missing only when there are n
   }
   await expect.poll(() => receiver.log.length).toBe(4);
   expect(receiver.log.map(r => r.weekly.missing.map(m => [m.item, m.n, m.std]))).toEqual([[], [], [['חלף רב פעמי', 0, 1]], [['חלף חד פעמי', 1, 2]]]);
-});
-
-/** Says how many belts the team has. @param {object} phone @param {string} n */
-async function belts(phone, n) { await phone.page.fill('#hv', n); await phone.page.click('#go'); }
-/** Checks a belt that is in order. @param {object} phone @param {number} no */
-async function checkBelt(phone, no) {
-  await phone.page.click(`#wn [data-n="${no}"]`);
-  await phone.page.click('#wf');
-  await next(phone); await phone.send();
-  await expect(phone.saved()).toBeVisible();
-  await phone.page.click('#back');
-}
-
-test('a team writes how many of a kit it has, and that many are checked', async ({ phone, receiver }) => {
-  await phone.start();
-  await openWeekly(phone);
-  await expect(kit(phone, 'belt')).toContainText('0 מתוך 2');
-  await openKit(phone, 'belt');
-  await expect(phone.page.locator('#hv')).toHaveValue('');
-  for (const bad of ['', '0', '1.5', '21']) { await belts(phone, bad); await expect(phone.error()).toContainText('לכתוב כמה יש, מספר שלם מ-1 עד 20'); }
-  await belts(phone, '3');
-  await expect(phone.page.locator('#wn button')).toHaveCount(3);
-  await checkBelt(phone, 1);
-  await expect(kit(phone, 'belt')).toContainText('1 מתוך 3');
-  await phone.reopen(); await phone.tab('daily');
-  await openKit(phone, 'belt');
-  await checkBelt(phone, 2); await openKit(phone, 'belt'); await checkBelt(phone, 3);
-  await expect(kit(phone, 'belt')).toContainText('✓ נבדק');
-  await expect.poll(() => receiver.log.length).toBe(3);
-  expect(receiver.log.map(r => [r.weekly.copy, r.weekly.have])).toEqual([[1, 3], [2, 3], [3, 3]]);
-});
-
-test('a team with the least number is done, and a phone of a teammate knows how many there are', async ({ phone, receiver }) => {
-  receiver.log.push(report('a', { team: 2, kit: 'belt', copy: 1, have: 3 }), report('b', { team: 2, kit: 'belt', copy: 2, have: 3 }));
-  await phone.start();
-  await openWeekly(phone);
-  await expect(kit(phone, 'belt')).toContainText('2 מתוך 3');
-  await openKit(phone, 'belt');
-  await expect(phone.page.locator('#main, main')).toContainText('יש לצוות 3');
-  await phone.page.click('#wh');
-  await expect(phone.page.locator('#hv')).toHaveValue('3');
-  await belts(phone, '2');
-  await phone.page.click('#bk');
-  await expect(kit(phone, 'belt')).toContainText('✓ נבדק');
-});
-
-test('fewer than the least number is something to complete, and checks of older phones count as before', async ({ phone, receiver }) => {
-  receiver.log.push(report('a', { team: 1, kit: 'belt', copy: 1, have: 1 }), report('b', { team: 3, kit: 'belt', copy: 1 }), report('c', { team: 3, kit: 'belt', copy: 2 }), report('d', { team: 4, kit: 'belt', copy: 3 }));
-  await phone.start(LEAD);
-  await phone.tab('company');
-  const cell = team => phone.page.locator('#wk table tbody tr').nth(team - 1).locator('td').nth(4);
-  await expect(cell(1)).toHaveText('1');
-  await expect(cell(3)).toHaveText('✓');
-  await expect(cell(4)).toHaveText('1/3');
-  await expect(cell(2)).toHaveText('·');
-  await expect(phone.page.locator('#wk')).toContainText('יש אחד, צריך לפחות 2');
-});
-
-test('last week does not say how many there are now', async ({ phone, receiver }) => {
-  await phone.start();
-  await openWeekly(phone);
-  await openKit(phone, 'belt'); await belts(phone, '4');
-  await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 8 * 24 * 3600e3; });
-  await phone.page.click('#bk');
-  await expect(kit(phone, 'belt')).toContainText('0 מתוך 2');
-});
-
-test('another spelling of the vehicle number does not split a team', async ({ phone, receiver }) => {
-  receiver.log.push(report('a', { team: 2, car: '12-345', kit: 'pouch', copy: 1 }), report('b', { team: 2, car: '12-345 x', kit: 'pouch', copy: 2 }));
-  await phone.start();
-  await openWeekly(phone);
-  await expect(kit(phone, 'pouch')).toContainText('2 מתוך 3');
-});
-
-test('the number that was written last counts, not the one in the check that was sent last', async ({ phone, receiver }) => {
-  const ago = min => new Date(Date.now() - min * 6e4).toISOString();
-  receiver.log.push(report('a', { team: 2, kit: 'belt', copy: 2, have: 4, haveAt: ago(5) }, { ts: ago(3) }), report('b', { team: 2, kit: 'belt', copy: 1, have: 2, haveAt: ago(9) }, { ts: ago(1) }),
-    report('c', { team: 2, kit: 'belt', copy: 2 }, { ts: ago(0) }));
-  await phone.start();
-  await openWeekly(phone);
-  await expect(kit(phone, 'belt')).toContainText('2 מתוך 4');
-});
-
-test('a new number counts also after the clock of the phone moved back', async ({ phone }) => {
-  await phone.start();
-  await openWeekly(phone);
-  await openKit(phone, 'belt');
-  await phone.page.evaluate(() => { const now = Date.now; window.realNow = now; Date.now = () => now() + 6e4; });
-  await belts(phone, '3');
-  await phone.page.evaluate(() => { Date.now = window.realNow; });
-  await phone.page.click('#wh'); await belts(phone, '5');
-  await expect(phone.page.locator('#wn button')).toHaveCount(5);
-});
-
-test('the number cannot be lower than a kit that was already checked', async ({ phone, receiver }) => {
-  receiver.log.push(report('a', { team: 2, kit: 'belt', copy: 3, have: 3 }));
-  await phone.start();
-  await openWeekly(phone);
-  await expect(kit(phone, 'belt')).toContainText('1 מתוך 3');
-  await openKit(phone, 'belt'); await phone.page.click('#wh'); await belts(phone, '2');
-  await expect(phone.error()).toContainText('מספר 3 כבר נבדק השבוע, אז צריך לכתוב לפחות 3');
 });

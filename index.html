@@ -206,8 +206,8 @@ function upgraded(s){
   Object.values(out.weekly.open).filter(c=>!c.last).forEach(c=>{ c.last={}; Object.values(c.marks).flatMap(Object.values).forEach(m=>{ if(m.exp==='') m.exp=null; }); });
   return out;
 }
-/* free: numbers this person gave up that the sheet has not heard about yet, and freeAt when that changed. An entry with no number means one that the sheet may have given and this phone never heard. setAt: when settings were last saved. weekHave: how many of a kit a team said it has this week, by team and kit. room: what the sheet last told about the storage room, see askRoom(). depot: the newest checks of the company's own equipment as the sheet last told them, by kit. weekExps: the expiry dates the next weekly check of a kit starts from, by team, kit and number. cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
-function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,free:[],freeAt:0,setAt:0,leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{},done:{}},weekExps:{},depot:{},room:null,weekHave:{}}; }
+/* free: numbers this person gave up that the sheet has not heard about yet, and freeAt when that changed. An entry with no number means one that the sheet may have given and this phone never heard. setAt: when settings were last saved. room: what the sheet last told about the storage room, see askRoom(). depot: the newest checks of the company's own equipment as the sheet last told them, by kit. weekExps: the expiry dates the next weekly check of a kit starts from, by team, kit and number. cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
+function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,free:[],freeAt:0,setAt:0,leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{},done:{}},weekExps:{},depot:{},room:null}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
@@ -238,7 +238,7 @@ function mergeChecks(text){
   Object.entries(o.open).forEach(([k,c])=>{ if(!(now.open[k]?.ts>=c.ts)) now.open[k]=c; });
   now.open=Object.fromEntries(Object.entries(now.open).filter(([k,c])=>!(c.ts<=done[k])));
   now.done=Object.fromEntries(Object.entries(done).filter(([,t])=>Date.now()-t<DEPOT_MS));
-  S.weekExps=newestOf(S.weekExps,s.weekExps); S.depot=newestOf(S.depot,s.depot); S.weekHave=newestOf(S.weekHave,s.weekHave); if((s.room?.at||0)>(S.room?.at||0)) S.room=s.room;
+  S.weekExps=newestOf(S.weekExps,s.weekExps); S.depot=newestOf(S.depot,s.depot); if((s.room?.at||0)>(S.room?.at||0)) S.room=s.room;
   if(shown&&now.open[now.at]!==shown) setTimeout(redrawCheck);
 }
 /** @param {number} [last] - When this was last changed. @returns {number} The time of a change made now: always later than the last one, also after the phone's clock was moved back. Otherwise the stored copy would undo it. */
@@ -2365,7 +2365,7 @@ const canSwap=()=>!busy&&!qSel.size&&!hasDraft()&&view!=='receive'&&view!=='dail
 /** @returns {number} When the current activation started, in milliseconds, or 0. */
 const activationAt=()=>C.company?.activation?.at||0;
 /** Drop what the phone remembers from an earlier activation: last batches and expiries, places and open checks. Reports stay. Changes memory only. */
-function forgetOld(){ S.last={}; S.kitSeen={}; S.gone=null; S.free=[]; S.freeAt=0; S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={}; S.depot={}; S.room=null; S.weekHave={}; }
+function forgetOld(){ S.last={}; S.kitSeen={}; S.gone=null; S.free=[]; S.freeAt=0; S.crew=null; S.check=null; S.weekly=blank().weekly; S.weekExps={}; S.depot={}; S.room=null; }
 
 /**
  * Count a phone with no role as part of the current activation, so that it is not asked to choose again. An admin may have
@@ -2996,7 +2996,6 @@ const WT={
   title:'בדיקה שבועית', weekly:'שבועית', share:'אפשר להתחלק: כל אחד בודק ערכה אחרת, מהטלפון שלו.', swap:'החלפה', crew:'המשך', check:'לבדיקה', resume:'המשך', done:'✓ נבדק', optional:'לא חובה', some:(n,all)=>`${n} מתוך ${all}`,
   todo:n=>n===1?'דבר אחד להשלמה':`${n} דברים להשלמה`, drugs:'נבדקים רק בספירת הסמים, לא כאן.', when:(at,by)=>`${dayOf(at)===dayOf(Date.now())?'היום':`יום ${WEEK[new Date(dayOf(at)+'T12:00:00Z').getUTCDay()]}`} ב-${hourOf(at)}${by?`, ${by}`:''}`,
   which:'איזה מהם?', whichAbout:n=>`יש ${n} באמבולנס. כל אחד מקבל מספר, ומי שמתחלק בוחר מספר אחר.`, started:'התחיל',
-  howMany:'כמה יש לצוות?', atLeast:n=>`צריך לפחות ${n}. אם יש יותר, כותבים כמה יש ובודקים את כולם.`, badMany:n=>`לכתוב כמה יש, מספר שלם מ-1 עד ${n}`, haveNow:n=>n===1?'יש לצוות אחד':`יש לצוות ${n}`, change:'שינוי', alreadyDone:no=>`מספר ${no} כבר נבדק השבוע, אז צריך לכתוב לפחות ${no}`, tooFew:(n,min)=>`${n===1?'יש אחד':`יש ${n}`}, צריך לפחות ${min}`,
   step:(kit,n,all,c)=>`${kit} · שלב ${n} מתוך ${all}${c.team?` · צוות ${c.team}`:''}`, already:c=>`כבר נבדק השבוע: ${WT.when(c.at,c.own?'מהטלפון הזה':c.by)}. בדיקה נוספת תחליף אותה.`,
   sealedAbout:'סגורה בפלומבה או בשקית, ושלמה? לא סופרים מה שבפנים.', closed:'סגורה', open:'פתוחה', gone:'חסרה', later:'כשהיא פתוחה, האפליקציה תשאל בהמשך על כל פריט שבה.', reseal:'פתוחה, צריך לסגור בפלומבה או בשקית',
   gearAbout:'לא מתכלה, ואם הוא אובד משלמים עליו. לכן אין כאן "הכול נמצא".', why:'מה קרה? (חובה)', whys:['לא נמצא, מחפשים','אבד','נשבר / נפגם','בתיקון','הועבר לערכה אחרת','אחר'],
@@ -3062,11 +3061,8 @@ const weekTodo=d=>d.missing.length+d.faults.length+d.expiring.length;
 function weekChecks(team){
   const own=S.records.filter(r=>r.weekly).map(r=>({...r.weekly,id:r.id,by:r.by,at:r.ts,own:true})), ids=new Set(own.map(r=>r.id)), now=weekOf(Date.now());
   const all=[...own,...(sheetChecks.weekly||[]).filter(x=>!ids.has(x.id))].filter(x=>x.team===team&&weekOf(x.at)===now&&new Date(x.at)>=activationAt());
-  const newest=new Map(); all.sort((a,b)=>a.at<b.at?-1:1).forEach(x=>{ const key=`${x.kit}|${x.copy}`, was=newest.get(key), keep=was?.have&&(!x.have||haveAt(was)>haveAt(x)); newest.set(key,keep?{...x,have:was.have,haveAt:haveAt(was)}:x); });
-  return newest;
+  return new Map(all.sort((a,b)=>a.at<b.at?-1:1).map(x=>[`${x.kit}|${x.copy}`,x]));
 }
-/** @param {object} check @returns {string} When someone wrote how many of the kit there are. That can be long before the check itself was sent. */
-const haveAt=check=>check.haveAt||check.at;
 
 /** @param {{team: number, kit: string, copy: number}} c @returns {string} Where its expiry dates are kept. */
 const expsKey=c=>[c.team,c.kit,c.copy].join('|');
@@ -3110,53 +3106,22 @@ function vWeekKits(){
   const box=$('#wr'), kits=S.cfg.weekly.kits.filter(k=>!k.als||crew.type==='ALS');
   const show=()=>{ const checks=weekChecks(crew.team); box.innerHTML=kits.map(k=>weekRow(k,crew,checks)).join(''); };
   wireHalf(); $('#sw').onclick=vWeekCrew; show();
-  box.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; const kit=weekKit(b.dataset.k); if(kit.n>1||kit.more) vWeekWhich(kit); else startKit(kit,1); };
+  box.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; const kit=weekKit(b.dataset.k); if(kit.n>1) vWeekWhich(kit); else startKit(kit,1); };
   askChecks('weekly',crew.team).then(ok=>{ if(!ok) return; if(box.isConnected) show(); else lateExps(); });
 }
-/* More than this many of one kit in a team is a typing mistake. */
-const MOST_KITS=20;
-/** @param {object} kit @param {object[]} checks - This week's checks of one team. @returns {object|undefined} The one with the newest answer about how many of this kit the team has. */
-const haveIn=(kit,checks)=>checks.filter(x=>x.kit===kit.key&&x.have).sort((a,b)=>haveAt(a)<haveAt(b)?-1:1).pop();
-/**
- * How many of a kit a team said it has this week, on this phone or in a check. Only for a kit whose list has `more`: every team has at least n, and some have more.
- * @param {object} kit
- * @param {number} team
- * @param {Map} checks - From weekChecks().
- * @returns {{n: number, at: string}|undefined} The newest answer, and when it was written.
- */
-function teamHas(kit,team,checks){
-  const told=haveIn(kit,[...checks.values()]), own=S.weekHave[`${team}|${kit.key}`], fresh=own&&weekOf(own.at)===weekOf(Date.now())&&new Date(own.at)>=activationAt();
-  return fresh&&!(told&&haveAt(told)>own.at)?own:told&&{n:told.have,at:haveAt(told)};
-}
-/** @param {object} kit @param {number} [have] - How many the team said it has. @param {object[]} checks - This week's checks of the team. @returns {number} How many are to be checked. One that was already checked always counts. */
-const howManyOf=(kit,have,checks)=>kit.more?Math.max(have??kit.n,...checks.filter(x=>x.kit===kit.key).map(x=>x.copy)):kit.n;
-/** @param {object} kit @param {number} have - From howManyOf(). @returns {number} How many the team lacks. */
-const fewKits=(kit,have)=>kit.more?Math.max(0,kit.n-have):0;
 /** @param {object} kit @param {object} crew - Team, type and car. @param {Map} checks - From weekChecks(). @returns {string} HTML of its line. */
 function weekRow(kit,crew,checks){
-  const total=howManyOf(kit,teamHas(kit,crew.team,checks)?.n,[...checks.values()]), copies=upTo(total), did=copies.map(i=>checks.get(`${kit.key}|${i}`)).filter(Boolean), last=[...did].sort((a,b)=>a.at<b.at?-1:1).pop();
-  const all=did.length===total, todo=did.reduce((n,d)=>n+weekTodo(d),0)+fewKits(kit,total), going=copies.some(i=>isStarted(weekKey(crew,kit.key,i)));
-  const about=[!did.length&&kit.optional?WT.optional:'',total>1&&!all?WT.some(did.length,total):'',todo?WT.todo(todo):'',all&&!todo?WT.when(last.at,last.by):''].filter(Boolean).join(' · ');
+  const copies=Array.from({length:kit.n},(_,i)=>i+1), did=copies.map(i=>checks.get(`${kit.key}|${i}`)).filter(Boolean), last=[...did].sort((a,b)=>a.at<b.at?-1:1).pop();
+  const all=did.length===kit.n, todo=did.reduce((n,d)=>n+weekTodo(d),0), going=copies.some(i=>isStarted(weekKey(crew,kit.key,i)));
+  const about=[!did.length&&kit.optional?WT.optional:'',kit.n>1&&!all?WT.some(did.length,kit.n):'',todo?WT.todo(todo):'',all&&!todo?WT.when(last.at,last.by):''].filter(Boolean).join(' · ');
   return `<div class="row rtop" data-kit="${esc(kit.key)}"><div class="name">${esc(kit.label)}${about?`<div class="sub">${esc(about)}</div>`:''}</div><button type="button" data-k="${esc(kit.key)}" ${all&&!going?`class="did ${todo?'n':''}">${WT.done}`:`>${going?WT.resume:WT.check}`}</button></div>`;
 }
-/** Asks which one is checked, when an ambulance has several of a kit. Two people who guessed the same one would replace each other's check. A kit that a team may have more of asks first how many there are. @param {object} kit @param {boolean} [ask] - Ask again how many there are. */
-function vWeekWhich(kit,ask=false){
-  const team=S.crew.team, checks=weekChecks(team), have=teamHas(kit,team,checks)?.n, total=howManyOf(kit,have,[...checks.values()]), few=fewKits(kit,total); if(kit.more&&(ask||have===undefined)) return vWeekHave(kit,have);
-  const state=i=>isStarted(weekKey(S.crew,kit.key,i))?WT.started:checks.has(`${kit.key}|${i}`)?WT.done:'';
-  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div><div class="card"><h2>${esc(kit.label)}</h2>${kit.more?`<p class="sub">${WT.haveNow(total)} <button type="button" class="link" id="wh">${WT.change}</button></p>`:''}${few?`<div class="note">${WT.tooFew(total,kit.n)}</div>`:''}${total>1?`<label>${WT.which}</label><p class="sub">${WT.whichAbout(total)}</p>`:''}
-    <div class="chips" id="wn">${upTo(total).map(i=>`<button type="button" data-n="${i}">${i}<small>${state(i)}</small></button>`).join('')}</div></div>`;
-  $('#bk').onclick=vWeekKits; if($('#wh')) $('#wh').onclick=()=>vWeekWhich(kit,true); $('#wn').onclick=e=>{ const b=e.target.closest('button'); if(b) startKit(kit,+b.dataset.n); }; scrollTo(0,0);
-}
-/** Asks how many of a kit the team has. It is typed each week, because kits move between teams. @param {object} kit @param {number} [have] - What was typed before. Side effects: replaces the screen, and writes phone storage when it is saved. */
-function vWeekHave(kit,have){
-  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div><div class="card"><h2>${esc(kit.label)}</h2><label for="hv">${WT.howMany}</label><p class="sub">${WT.atLeast(kit.n)}</p>
-    <input type="number" inputmode="numeric" min="1" max="${MOST_KITS}" id="hv" value="${have??''}"></div><button type="button" class="primary" id="go">${WT.crew}</button>`;
-  $('#bk').onclick=()=>have===undefined?vWeekKits():vWeekWhich(kit); scrollTo(0,0);
-  $('#go').onclick=()=>{
-    const v=$('#hv').value; clearErr(); if(!isCount(v)||+v<1||+v>MOST_KITS) return errAt($('#go'),WT.badMany(MOST_KITS),$('#hv'));
-    const {team}=S.crew, checks=weekChecks(team), done=Math.max(0,...[...checks.values()].filter(x=>x.kit===kit.key).map(x=>x.copy)); if(+v<done) return errAt($('#go'),WT.alreadyDone(done),$('#hv'));
-    S.weekHave[`${team}|${kit.key}`]={n:+v,at:new Date(nextTime(Date.parse(teamHas(kit,team,checks)?.at||0))).toISOString()}; saveLocal(); vWeekWhich(kit);
-  };
+/** Asks which one is checked, when an ambulance has several of a kit. Two people who guessed the same one would replace each other's check. @param {object} kit */
+function vWeekWhich(kit){
+  const checks=weekChecks(S.crew.team), state=i=>isStarted(weekKey(S.crew,kit.key,i))?WT.started:checks.has(`${kit.key}|${i}`)?WT.done:'';
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div><div class="card"><h2>${esc(kit.label)}</h2><label>${WT.which}</label><p class="sub">${WT.whichAbout(kit.n)}</p>
+    <div class="chips" id="wn">${Array.from({length:kit.n},(_,i)=>`<button type="button" data-n="${i+1}">${i+1}<small>${state(i+1)}</small></button>`).join('')}</div></div>`;
+  $('#bk').onclick=vWeekKits; $('#wn').onclick=e=>{ const b=e.target.closest('button'); if(b) startKit(kit,+b.dataset.n); }; scrollTo(0,0);
 }
 /** Starts a kit, or goes on with it. @param {object} kit @param {number} copy - Which one, when an ambulance has several. @param {object} [crew] - Team, type and car. Side effects: writes phone storage and replaces the screen. */
 function startKit(kit,copy,crew=S.crew){
@@ -3330,7 +3295,7 @@ function vWeekPart(c,steps){
   $('#go').onclick=()=>{ clearErr(); if(step.kind==='room'&&JSON.stringify(weekSteps(c)[0])!==JSON.stringify(step)){ vWeekly(); return errAt($('#go'),RM.changed); } const i=lines.findIndex(u=>part.todo(u,mark(u))); if(i>=0) return errAt($('#go'),part.todo(lines[i],mark(lines[i])),rows[i]); keepSeen(c,step); if(look) return submitWeek(); weekStep(c.step+1); };
 }
 /** @param {object} c - From weekNow(), or a check from the sheet. @returns {string} The kit's name, with a number when an ambulance has several. */
-const kitName=c=>{ const kit=weekKit(c.kit), room=inRoom(c)&&S.cfg.weekly.room; if(room) return c.kit===room.key?room.label:roomName(c.kit,c.copy); return kit?kit.label+(kit.n>1||kit.more?` ${c.copy}`:''):c.kit; };
+const kitName=c=>{ const kit=weekKit(c.kit), room=inRoom(c)&&S.cfg.weekly.room; if(room) return c.kit===room.key?room.label:roomName(c.kit,c.copy); return kit?kit.label+(kit.n>1?` ${c.copy}`:''):c.kit; };
 
 /**
  * What a finished kit sends. Only what is missing, not in order or about to expire is listed, beside the number of items checked.
@@ -3341,7 +3306,6 @@ function weekReport(c){
   const kit=weekKit(c.kit), steps=weekSteps(c), d={team:c.team,type:c.type,car:c.car,kit:c.kit,copy:c.copy,of:steps.flatMap(s=>s.items||[]).filter(g=>!g.optional).length,missing:[],faults:[],expiring:[],exps:[],note:c.note.trim()};
   steps.forEach(s=>{ const part=PARTS_OF[s.kind]; part.add(s,Object.fromEntries(part.lines(s).map(u=>[u.name,lineMarks(c,s,u.name)])),d,kit); });
   d.expiring=d.exps.filter(x=>expNear(x.exp));
-  const checks=weekChecks(c.team), have=kit.more&&c.team&&teamHas(kit,c.team,checks); if(have) Object.assign(d,{have:howManyOf(kit,have.n,[...checks.values(),c]),haveAt:have.at});
   return d;
 }
 /** @param {string} exp - YYYY-MM. @returns {string} As it is printed, MM/YYYY. */
@@ -3597,11 +3561,10 @@ async function showWeek(){ await showChecks('weekly','#wk',WT.week,weekHtml); if
 /** @param {object[]} checks - This week's newest check of each kit. @returns {string} HTML. */
 function weekHtml(checks){
   const {kits}=S.cfg.weekly, teams=Array.from({length:S.cfg.daily.teams},(_,i)=>i+1);
-  const totalOf=(team,kit)=>{ const own=checks.filter(c=>c.team===team); return howManyOf(kit,haveIn(kit,own)?.have,own); };
   const cell=(team,kit)=>{
-    const own=checks.filter(c=>c.team===team), type=own.map(c=>c.type).pop(), did=own.filter(c=>c.kit===kit.key), total=totalOf(team,kit), todo=did.reduce((n,c)=>n+weekTodo(c),0)+(did.length?fewKits(kit,total):0);
+    const own=checks.filter(c=>c.team===team), type=own.map(c=>c.type).pop(), did=own.filter(c=>c.kit===kit.key), todo=did.reduce((n,c)=>n+weekTodo(c),0);
     if(kit.als&&type==='BLS'&&!did.length) return '<td></td>';
-    return todo?`<td class="n">${todo}${did.length<total?`<small>${did.length}/${total}</small>`:''}</td>`:did.length>=total?'<td class="y">✓</td>':`<td class="o">${did.length?`${did.length}/${total}`:'·'}</td>`;
+    return todo?`<td class="n">${todo}${did.length<kit.n?`<small>${did.length}/${kit.n}</small>`:''}</td>`:did.length>=kit.n?'<td class="y">✓</td>':`<td class="o">${did.length?`${did.length}/${kit.n}`:'·'}</td>`;
   };
   const rec=(item,sub,right)=>`<div class="rec rtop"><div class="name"><b>${esc(item)}</b><div class="sub">${esc(sub)}</div></div><b class="bad">${esc(right)}</b></div>`;
   const card=(title,list,about='')=>list.length?`<div class="card"><h2>${title}</h2>${about?`<p class="sub">${about}</p>`:''}${list.join('')}</div>`:'';
@@ -3609,9 +3572,8 @@ function weekHtml(checks){
   const near=(sheetExps||checks.map(c=>({...c,exps:c.expiring}))).flatMap(c=>c.exps.filter(x=>expNear(x.exp)).map(x=>({x,where:[`${WT.team} ${c.team}`,kitName(c),x.box].filter(Boolean).join(' · ')})))
     .sort((a,b)=>a.x.exp<b.x.exp?-1:1).map(({x,where})=>rec(x.item,where,expText(x.exp)));
   const order=new Map(); checks.forEach(c=>c.missing.filter(m=>!m.gear).forEach(m=>{ const o=order.get(m.item)||{n:0,teams:new Set()}; o.n+=m.std-m.n; o.teams.add(c.team); order.set(m.item,o); }));
-  const few=teams.flatMap(team=>kits.filter(kit=>checks.some(c=>c.team===team&&c.kit===kit.key)&&fewKits(kit,totalOf(team,kit))).map(kit=>rec(kit.label,`${WT.team} ${team} · ${WT.tooFew(totalOf(team,kit),kit.n)}`,DT.short(fewKits(kit,totalOf(team,kit))))));
   const cards=card(WT.order,[...order].map(([item,o])=>rec(item,WT.teams([...o.teams].sort((a,b)=>a-b)),DT.short(o.n))),WT.orderAbout)
-    +card(WT.gear,[...few,...each('missing',(m,where)=>m.gear?rec(m.item,[where,m.why].filter(Boolean).join(' · '),DT.short(m.std-m.n)):'').filter(Boolean)])
+    +card(WT.gear,each('missing',(m,where)=>m.gear?rec(m.item,[where,m.why].filter(Boolean).join(' · '),DT.short(m.std-m.n)):'').filter(Boolean))
     +card(WT.faults,each('faults',(f,where)=>rec(f.item,where,f.text)))+card(WT.soonList,near)
     +card(WT.notes,checks.filter(c=>c.note).map(c=>rec(c.note,`${WT.team} ${c.team} · ${kitName(c)} · ${c.by}`,'')));
   return `<div class="card"><h2>${WT.week}</h2><p class="sub">${WT.weekAbout}</p><table class="weeks"><thead><tr><th>${WT.team}</th>${kits.map(k=>`<th>${esc(k.short)}</th>`).join('')}</tr></thead><tbody>${teams.map(t=>`<tr><th>${t}</th>${kits.map(k=>cell(t,k)).join('')}</tr>`).join('')}</tbody></table>
