@@ -34,7 +34,7 @@ test('a medic checks their own kit by its number, with no ambulance', async ({ p
   await expect.poll(() => receiver.log.length).toBe(1);
   expect(receiver.log[0]).toMatchObject({ by: 'דנה', no: 0, loc: 'אתר א' });
   expect(receiver.log[0].weekly).toEqual({ team: 0, type: '', car: '', person: true, whose: 'דנה', kit: 'medic', copy: 2, of: 1, missing: [{ item: 'מלאי ו', box: '', n: 1, std: 2, why: '', gear: false }],
-    faults: [], expiring: [], exps: [{ item: 'מלאי ו', box: '', exp: month(12) }], note: '' });
+    faults: [], expiring: [], exps: [{ item: 'מלאי ו', box: '', exp: month(12) }], note: '', marks: { 'כיסים': { 'מלאי ו': { n: '1', exp: month(12) } } } });
   await phone.page.click('#back');
   await expect(mine(phone).locator('[data-k]')).toHaveText('✓ נבדק');
   await expect(mine(phone)).toContainText('דבר אחד להשלמה');
@@ -75,7 +75,7 @@ test('the check from another phone is shown, with its expiry dates', async ({ ph
   await phone.start({ name: 'דנה' }); await weekly(phone);
   await expect(mine(phone).locator('[data-k]')).toHaveText('✓ נבדק');
   await expect(mine(phone)).toContainText('נועה');
-  await mine(phone).locator('[data-k]').click();
+  await mine(phone).locator('[data-k]').click(); await phone.page.click('#ag');
   await expect(phone.page.locator('.note')).toContainText('כבר נבדק השבוע');
   await phone.page.fill('#wp .left', '2');
   await expect(phone.page.locator('#wp .bexp')).toHaveValue(month(9));
@@ -92,7 +92,7 @@ test('a check made in an ambulance this week counts, and its dates are filled in
   receiver.config.weekly.kits.filter(k => ['vest', 'medic'].includes(k.key)).forEach(k => { k.personal = true; });
   await phone.reopen(); await phone.tab('daily');
   await expect(mine(phone).locator('[data-k]')).toHaveText('✓ נבדק');
-  await mine(phone).locator('[data-k]').click(); await phone.page.fill('#wp .left', '2');
+  await mine(phone).locator('[data-k]').click(); await phone.page.click('#ag'); await phone.page.fill('#wp .left', '2');
   await expect(phone.page.locator('#wp .bexp')).toHaveValue(month(8));
 });
 
@@ -171,4 +171,21 @@ test('with no reception the list of others says so', async ({ phone }) => {
   await phone.start(); await weekly(phone); await phone.airplane(true);
   await mine(phone).locator('[data-o]').click();
   await expect(phone.page.locator('#vo')).toContainText('צריך קליטה');
+});
+
+test('a check begun in an ambulance before the update can be finished', async ({ phone, receiver }) => {
+  receiver.config.weekly.kits.forEach(k => { delete k.personal; });
+  await phone.start({ name: 'דנה' }); await weekly(phone);
+  await phone.page.click('#dt [data-t="BLS"]'); await phone.page.click('#dm [data-n="1"]'); await phone.page.fill('#dc', '1'); await phone.page.click('#go');
+  const medic = () => phone.page.locator('#wr [data-kit="medic"] button');
+  await medic().click(); await phone.page.click('#wn [data-n="2"]'); await phone.page.fill('#wp .left', '1'); await phone.page.click('#bk');
+  receiver.config.weekly.kits.filter(k => ['vest', 'medic'].includes(k.key)).forEach(k => { k.personal = true; });
+  await phone.reopen(); await phone.tab('daily');
+  await expect(mine(phone)).toBeVisible();
+  await expect(phone.page.locator('#wr [data-kit="vest"]')).toHaveCount(0);
+  await medic().click(); await phone.page.click('#wn [data-n="2"]');
+  await expect(phone.page.locator('#wp .left')).toHaveValue('1');
+  await count(phone, '1', month(8)); await phone.page.click('#go');
+  await expect(phone.saved()).toBeVisible(); await phone.page.click('#back');
+  await expect(medic()).toHaveCount(0);
 });

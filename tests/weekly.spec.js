@@ -14,6 +14,8 @@ async function openWeekly(phone, { type = 'ALS', team = 2 } = {}) {
 const kit = (phone, key) => phone.page.locator(`#wr [data-kit="${key}"]`);
 /** Opens a kit. @param {object} phone @param {string} key */
 const openKit = (phone, key) => kit(phone, key).locator('button').click();
+/** Checks again a kit that was checked this week. It opens with the summary of that check. */
+const openAgain = async (phone, key) => { await openKit(phone, key); await phone.page.click('#ag'); };
 /** @param {object} phone @param {string} text @returns {object} Locator of a line on the current step. */
 const line = (phone, text) => phone.page.locator('#wp .row').filter({ hasText: text });
 /** Writes an expiry. @param {object} phone @param {string} name @param {string} [exp] */
@@ -50,7 +52,7 @@ test('a kit in order is sent once, does not look like a count, and is marked as 
   await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
   expect(receiver.log).toHaveLength(1);
   expect(receiver.log[0]).toMatchObject({ part: 'weekly', no: 2, rows: [] });
-  expect(receiver.log[0].weekly).toEqual({ team: 2, type: 'ALS', car: '12-345', kit: 'bag', copy: 1, of: 6, missing: [], faults: [], expiring: [], note: '',
+  expect(receiver.log[0].weekly).toEqual({ team: 2, type: 'ALS', car: '12-345', kit: 'bag', copy: 1, of: 6, missing: [], faults: [], expiring: [], note: '', marks: expect.any(Object),
     exps: ['אריזה א 1', 'אריזה א 2', 'אריזה ב', 'כלי ב', 'מלאי א'].map(item => ({ item, box: '', exp: month(12) })) });
   await phone.page.click('#back');
   await expect(kit(phone, 'bag')).toContainText('✓ נבדק');
@@ -89,7 +91,7 @@ test('what is missing, open, broken or about to expire reaches the report', asyn
   await phone.send();
   await expect(phone.page.locator('main')).toContainText('9 דברים להשלמה');
   await expect.poll(() => receiver.log.length).toBe(1);
-  expect(receiver.log[0].weekly).toEqual({ team: 2, type: 'ALS', car: '12-345', kit: 'bag', copy: 1, of: 8, note: 'הערה לדוגמה',
+  expect(receiver.log[0].weekly).toEqual({ team: 2, type: 'ALS', car: '12-345', kit: 'bag', copy: 1, of: 8, note: 'הערה לדוגמה', marks: expect.any(Object),
     missing: [
       { item: 'אריזה ב', box: '', n: 0, std: 1, why: 'אבד', gear: true }, { item: 'מלאי ב', box: 'אריזה א 2', n: 1, std: 3, why: '', gear: false },
       { item: 'כלי ג', box: 'אריזה א 2', n: 0, std: 1, why: 'בתיקון', gear: true }, { item: 'כלי ב', box: '', n: 1, std: 2, why: 'לא נמצא, מחפשים', gear: true },
@@ -193,7 +195,7 @@ test('a kit that someone checked says so and can be checked again, and last week
   await phone.start();
   await openWeekly(phone);
   await expect(kit(phone, 'bag')).toContainText('דבר אחד להשלמה');
-  await openKit(phone, 'bag');
+  await openAgain(phone, 'bag');
   await expect(phone.page.locator('main')).toContainText('בודק/ת. בדיקה נוספת תחליף אותה.');
   await phone.page.click('#bk');
   await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 7 * 24 * 3600e3; });
@@ -375,7 +377,7 @@ test('permanent equipment in an open sealed kit is not filled in by the standard
 
 /** Goes through the kit "bag" with the dates of the check before. @param {object} phone */
 async function bagAgain(phone) {
-  await openKit(phone, 'bag');
+  await openAgain(phone, 'bag');
   await expect(phone.page.locator('.fromlast')).toBeVisible();
   for (const name of ['אריזה א 1', 'אריזה א 2', 'אריזה ב']) await line(phone, name).locator('[data-v="closed"]').click();
   await expect(line(phone, 'אריזה א 1').locator('.bexp')).toHaveValue(month(12));
@@ -443,7 +445,7 @@ test('a newer date from another phone replaces the remembered one, but not in a 
   await phone.start();
   await openWeekly(phone);
   await expect.poll(async () => Object.keys((await phone.stored()).weekExps)).toHaveLength(1);
-  await openKit(phone, 'bag');
+  await openAgain(phone, 'bag');
   for (const name of ['אריזה א 1', 'אריזה א 2', 'אריזה ב']) await line(phone, name).locator('[data-v="closed"]').click();
   await next(phone);
   await line(phone, 'כלי ב').locator('.have button').first().click();
@@ -547,15 +549,15 @@ test('a standard that changes during a check needs a new mark, and a return to t
 test('an item that another one can stand in for is missing only when there are not enough of both', async ({ phone, receiver }) => {
   await phone.start();
   await openWeekly(phone);
-  const count = async (single, reusable) => {
-    await openKit(phone, 'device');
+  const count = async (single, reusable, open = openAgain) => {
+    await open(phone, 'device');
     for (const q of ['מהבהב?', 'מצפצף?']) await line(phone, q).locator('[data-v="1"]').click();
     await next(phone);
     await line(phone, 'חלף א').locator('.left').fill('1');
     await line(phone, 'חלף רב פעמי').locator('.left').fill(String(reusable));
     await line(phone, 'תקן 2').locator('.left').fill(String(single));
   };
-  await count(2, 0);
+  await count(2, 0, openKit);
   await expect(line(phone, 'חלף רב פעמי')).toHaveClass(/short/);
   await line(phone, 'תקן 2').locator('.left').fill('3');
   await expect(line(phone, 'חלף רב פעמי')).not.toHaveClass(/short/);

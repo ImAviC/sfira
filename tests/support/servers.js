@@ -190,7 +190,7 @@ function leadRoom(r) {
 }
 
 /** @param {object} r - The stand-in receiver. @returns {object} Who has a kit that belongs to a person, and what was checked, as Code.js returns it to the lead. Others get no places. */
-const people = r => ({ ok: true, held: heldKits(r, r.config.weekly.kits.filter(k => k.personal).map(k => k.key)), checks: teamless(r, x => x.weekly.person) });
+const people = r => ({ ok: true, held: heldKits(r, r.config.weekly.kits.filter(k => k.personal).map(k => k.key)), checks: teamless(r, x => x.weekly.person).map(c => ({ ...c, marks: undefined })) });
 
 /** @param {object} r - The stand-in receiver. @param {string[]} keys - Kits with numbers. @returns {object[]} Who has each of them. A bag is with whoever has the bag itself, not only its drugs. */
 function heldKits(r, keys) {
@@ -228,10 +228,10 @@ function todayReply(r, body) {
   return { ok: true, counted: counted.map(({ id, kit, no, by, ts, ho }) => ({ id, kit, no, by, at: ts, ...(ho && { hand: true }) })), counting: r.counting.filter(asked) };
 }
 
-/** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @returns {object[]} The newest check of each team, or of each kit of a team, as Code.js returns them. */
-function checksReply(r, part) {
+/** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @param {number} [team] - Whose checks keep their dates and marks. @returns {object[]} The newest check of each team, or of each kit of a team, as Code.js returns them. */
+function checksReply(r, part, team) {
   const newest = new Map(), checks = r.log.filter(x => x.part === part).sort((a, b) => (a.ts < b.ts ? -1 : 1));
-  for (const x of checks) newest.set([x[part].team, x[part].kit, x[part].copy].join('|'), { ...x[part], exps: undefined, id: x.id, by: x.by, at: x.ts });
+  for (const x of checks) newest.set([x[part].team, x[part].kit, x[part].copy].join('|'), { ...x[part], ...(!(team && x[part].team === team) && { exps: undefined, marks: undefined }), id: x.id, by: x.by, at: x.ts });
   return [...newest.values()].filter(x => part !== 'weekly' || x.team).sort((a, b) => a.team - b.team);
 }
 
@@ -289,7 +289,7 @@ async function startReceiver() {
       }
       if (body.action === 'vests') { const all = people(r); return reply({ ...all, held: all.held.map(({ loc, ...h }) => h) }); }
       if (body.action === 'today') return reply(todayReply(r, body));
-      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team), company: r.config.weekly.company ? teamless(r, x => companyKeys(r).includes(x.weekly.kit)) : [],
+      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action, body.team), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team), company: r.config.weekly.company ? teamless(r, x => companyKeys(r).includes(x.weekly.kit)) : [],
         mine: teamless(r, x => x.weekly.person && (body.mine || []).some(m => m.kit === x.weekly.kit && m.no === x.weekly.copy)) }) });
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
       if (body.action) return reply(handoverReply(r, body));
