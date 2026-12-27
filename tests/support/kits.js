@@ -13,7 +13,8 @@ const config = {
       { title: 'חלק ראשון', items: [{ item: 'דבר א', n: 3, asks: [{ q: 'נקי?', bad: 'לא נקי' }] }, { item: 'דבר ב', n: 1 }] },
       { title: 'חלק שני', note: 'לא פותחים.', items: [
         { item: 'דבר ג', n: 1, als: true }, { item: 'דבר ד', n: 1, als: true, when: 'cold' },
-        { item: 'דבר ה', n: 1, asks: [{ q: 'מלא?', bad: 'לא מלא' }] }, { item: 'דבר ו', n: 1, optional: true }] },
+        { item: 'דבר ה', n: 1, asks: [{ q: 'מלא?', bad: 'לא מלא' }] }, { item: 'דבר ו', n: 1, optional: true },
+        { item: 'דבר ז', n: 2, more: true }] },
     ],
   },
   // The weekly check and its sealed kits, sent with the lists since version 19.

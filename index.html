@@ -2699,7 +2699,7 @@ const DT={
   team:'צוות', car:'מספר רכב', kept:'הבחירות נשמרות לבדיקה של מחר.', begin:'התחלת הבדיקה', resume:'המשך הבדיקה', next:'המשך', sum:'המשך לסיכום', back:'→ חזרה',
   drugs:'סמים', counted:at=>`הסמים שלך נספרו היום ב-${at} ✓`, notAgain:'לא סופרים אותם שוב כאן.', notCounted:'הסמים שלך עוד לא נספרו היום.', toCount:'לספירת הסמים',
   step:(n,all,c)=>`שלב ${n} מתוך ${all} · צוות ${c.team} · ${c.type}`, all:'✓ הכול נמצא', has:'יש', lost:'חסר', need:n=>`צריך ${n}`, yes:'כן', no:'לא',
-  howMany:'כמה יש?', why:'סיבה (לא חובה)', whys:['נשאר בבית החולים','נצרך בטיפול','נשבר / נפגם','בתיקון','לא קיבלנו','הועבר לאמבולנס אחר','אחר'],
+  howMany:'כמה יש?', atLeast:n=>`צריך לפחות ${n}. אפשר יותר, לכתוב כמה יש.`, noNumber:(i,max)=>`לכתוב כמה יש, מספר שלם מ-0 עד ${max}: ${i}`, amounts:'כמה יש', thereAre:n=>n===1?'יש אחד':`יש ${n}`, why:'סיבה (לא חובה)', whys:['נשאר בבית החולים','נצרך בטיפול','נשבר / נפגם','בתיקון','לא קיבלנו','הועבר לאמבולנס אחר','אחר'],
   noType:'לבחור BLS או ALS', noTeam:'לבחור צוות', noCar:'למלא מספר רכב', unmarked:i=>`לסמן "יש" או "חסר": ${i}`, unasked:i=>`לענות על השאלה: ${i}`, noCount:(i,n)=>`לכתוב כמה יש, בין 0 ל-${n-1}: ${i}`,
   check:'סיכום לפני שליחה', found:n=>`${n} פריטים נמצאו ✓`, missing:n=>`חסר (${n})`, faults:n=>`לא תקין (${n})`, of:(n,std)=>`יש ${n} מתוך ${std}`, note:'הערה (לא חובה)', send:'שליחת הבדיקה',
   offline:'בלי קליטה? הבדיקה נשמרת בטלפון ונשלחת כשהאפליקציה פתוחה ויש קליטה.', fine:'הכול נמצא.', open:n=>`${n} דברים להשלמה. אחראי/ת הצר״פ יראו אותם במסך הפלוגה.`, one:'דבר אחד להשלמה. אחראי/ת הצר״פ יראו אותו במסך הפלוגה.',
@@ -2721,8 +2721,14 @@ function keepCheck(){ S.check.ts=Date.now(); saveLocal(); }
  * @returns {object[]}
  */
 const itemsFor=(part,c)=>part.items.filter(g=>(!g.als||c.type==='ALS')&&(!g.when||c.extras[g.when]));
-/** @param {object} g - An item. @param {object} [m] - Its marks. @returns {boolean} True when it was marked as there or missing. A mark is about the standard it was made with, so another standard needs a new one. */
-const isMarked=(g,m)=>typeof m?.ok==='boolean'&&(m.std===undefined||m.std===g.n);
+/** @param {object} g - An item. @returns {number} More than this many of it is a typing mistake. */
+const mostOf=g=>Math.max(20,2*g.n);
+/** @param {object} g - An item. @returns {boolean} True when the person writes how many there are, because n is only the least there should be. */
+const isTyped=g=>!!g.more&&!g.optional;
+/** @param {object} g - An item. @param {string} [n] - What was typed. @returns {boolean} True when it can be how many there are. */
+const isAmount=(g,n='')=>isCount(n)&&+n<=mostOf(g);
+/** @param {object} g - An item. @param {object} [m] - Its marks. @returns {boolean} True when it was marked as there or missing, and the number was written where one is needed. A mark is about the standard it was made with, so another standard needs a new one. */
+const isMarked=(g,m)=>typeof m?.ok==='boolean'&&(m.std===undefined||m.std===g.n)&&(!isTyped(g)||(isAmount(g,m.n)&&m.ok===(+m.n>=g.n))); // the two buttons of an earlier list may not agree with the number
 /** @param {object} g - An item. @param {object} [m] - Its marks. @returns {boolean} True when at least one is there, so its questions can be answered. */
 const isThere=(g,m)=>!!m&&(m.ok===true||(m.ok===false&&g.n>1&&+m.n>0));
 
@@ -2808,7 +2814,7 @@ function drugsCard(){
 /**
  * One part of the list. Every item is marked, and only a missing one or one with a question asks for more.
  * "הכול נמצא" fills only what was not marked, so a missing item stays missing. It leaves the questions open, because their answer
- * has to be read from the equipment itself, and an optional item unmarked.
+ * has to be read from the equipment itself, a number that has to be written, and an optional item unmarked.
  * @param {object} c - From checkNow().
  * @param {{title: string, note?: string, items: object[]}} part
  */
@@ -2822,7 +2828,7 @@ function vPart(c,part){
   const set=(g,o)=>{ if(checkEnded()) return; c.marks[g.item]={...mark(g),...o}; keepCheck(); clearErr(); };
   const wire=(row,i)=>wireItem(row,items[i],()=>mark(items[i]),o=>set(items[i],o),()=>draw(row,i)), draw=(row,i)=>{ row.innerHTML=itemHtml(items[i],mark(items[i]),i); wire(row,i); };
   rows.forEach(wire);
-  $('#da').onclick=()=>{ if(checkEnded()) return; items.filter(g=>!g.optional&&!isMarked(g,c.marks[g.item])).forEach(g=>{ c.marks[g.item]={ok:true,std:g.n}; }); keepCheck(); clearErr(); rows.forEach(draw); };
+  $('#da').onclick=()=>{ if(checkEnded()) return; items.filter(g=>!g.optional&&!isTyped(g)&&!isMarked(g,c.marks[g.item])).forEach(g=>{ c.marks[g.item]={ok:true,std:g.n}; }); keepCheck(); clearErr(); rows.forEach(draw); };
   $('#bk').onclick=()=>toStep(c.step-1);
   $('#go').onclick=()=>{ clearErr(); const bad=firstOpen(items,c); if(bad) return errAt($('#go'),bad.text,rows[bad.i]); toStep(c.step+1); };
 }
@@ -2838,18 +2844,23 @@ function vPart(c,part){
 const pair=(cls,on,yes,no,looks=['y','n'])=>`<span class="yn ${cls}"><button type="button" data-v="1" class="${on===true?looks[0]:''}" aria-pressed="${on===true}">${yes}</button><button type="button" data-v="" class="${on===false?looks[1]:''}" aria-pressed="${on===false}">${no}</button></span>`;
 /** @param {string} id @param {string} label @param {string[]} list @param {string} [why] - The reason chosen so far. @returns {string} HTML of the choice of a reason. */
 const whyHtml=(id,label,list,why)=>`<label for="${id}">${label}</label><select id="${id}" class="why"><option value="">—</option>${list.map(w=>`<option ${why===w?'selected':''}>${w}</option>`).join('')}</select>`;
+/** @param {number} i - The item's place on the screen. @param {number} max @param {string} n - What was typed so far. @returns {string} HTML of a number with a button on each side. */
+const stepHtml=(i,max,n)=>`<div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" max="${max}" id="n-${i}" class="left" value="${esc(n)}"><button type="button" class="pl">+</button></div>`;
 /**
  * @param {object} g - An item. @param {object} [m] - Its marks. @param {number} i - Its place on the screen.
  * @param {{why: string, whys: string[]}} [T] - What to ask about a missing item.
  * @returns {string} HTML of its line.
  */
 function itemHtml(g,m,i,T=DT){
+  const typed=isTyped(g), n=m?.std===g.n&&(m.ok===undefined||isMarked(g,m))?m.n??'':''; // what was typed stays on the screen also while it cannot be right
   if(!isMarked(g,m)) m=undefined;
-  const short=m?.ok===false&&!g.optional;
+  const short=m?.ok===false&&!g.optional, asks=`<div class="asks ${isThere(g,m)?'':'hidden'}">${(g.asks||[]).map((a,n)=>`<div class="ask" data-a="${n}"><span>${esc(a.q)}</span>${pair('',m?.asks?.[a.q],DT.yes,DT.no)}</div>`).join('')}</div>`;
+  if(typed) return `<div class="name">${esc(g.item)}<div class="sub">${DT.atLeast(g.n)}</div></div><div class="rtop"><label for="n-${i}" class="name">${DT.howMany}</label>${stepHtml(i,mostOf(g),n)}</div>
+    <div class="flag ${short?'show':''}">${whyHtml(`w-${i}`,T.why,T.whys,m?.why)}</div>${asks}`;
   return `<div class="rtop"><div class="name">${esc(g.item)}${g.optional||g.n>1?`<div class="sub">${g.optional?DT.optional:DT.need(g.n)}</div>`:''}</div>${pair('have',m?.ok,DT.has,g.optional?DT.hasnt:DT.lost)}</div>
-    ${short?`<div class="flag show">${g.n>1?`<div class="rtop"><label for="n-${i}" class="name">${DT.howMany}</label><div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" max="${g.n-1}" id="n-${i}" class="left" value="${esc(m.n??'')}"><button type="button" class="pl">+</button></div></div>`:''}
+    ${short?`<div class="flag show">${g.n>1?`<div class="rtop"><label for="n-${i}" class="name">${DT.howMany}</label>${stepHtml(i,g.n-1,m.n??'')}</div>`:''}
       ${whyHtml(`w-${i}`,T.why,T.whys,m.why)}</div>`:''}
-    <div class="asks ${isThere(g,m)?'':'hidden'}">${(g.asks||[]).map((a,n)=>`<div class="ask" data-a="${n}"><span>${esc(a.q)}</span>${pair('',m?.asks?.[a.q],DT.yes,DT.no)}</div>`).join('')}</div>`;
+    ${asks}`;
 }
 /**
  * Wires one line. Every change is kept on the phone.
@@ -2860,14 +2871,14 @@ function itemHtml(g,m,i,T=DT){
  * @param {Function} draw - Draws the line again.
  */
 function wireItem(row,g,mark,set,draw){
-  const left=$('.left',row);
-  $('.have',row).onclick=e=>{ const b=e.target.closest('button'); if(b){ set({ok:!!b.dataset.v,std:g.n}); draw(); } };
+  const left=$('.left',row), typed=isTyped(g), count=n=>set(typed?{n,std:g.n,ok:isAmount(g,n)?+n>=g.n:undefined}:{n});
+  if(!typed) $('.have',row).onclick=e=>{ const b=e.target.closest('button'); if(b){ set({ok:!!b.dataset.v,std:g.n}); draw(); } };
   $$('.ask',row).forEach(a=>{ a.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; set({asks:{...mark().asks,[g.asks[a.dataset.a].q]:!!b.dataset.v}}); draw(); }; });
   if($('.why',row)) $('.why',row).onchange=e=>set({why:e.target.value});
   if(!left) return;
   // Drawing the line again here would move the button that a finger is already on, and its tap would be lost.
-  left.oninput=()=>{ set({n:left.value}); $('.asks',row).classList.toggle('hidden',!isThere(g,mark())); };
-  const move=d=>{ set({n:String(Math.min(g.n-1,Math.max(0,left.value===''?(d>0?1:0):+left.value+d)))}); draw(); };
+  left.oninput=()=>{ count(left.value); $('.asks',row).classList.toggle('hidden',!isThere(g,mark())); if(typed) $('.flag',row).classList.toggle('show',mark().ok===false); };
+  const move=d=>{ count(String(Math.min(typed?mostOf(g):g.n-1,Math.max(0,left.value===''?(d>0?1:0):+left.value+d)))); draw(); };
   $('.mn',row).onclick=()=>move(-1); $('.pl',row).onclick=()=>move(1);
 }
 /**
@@ -2882,20 +2893,20 @@ function firstOpen(items,c){
 /** @param {object} g - An item. @param {object} [m] - Its marks. @returns {string} What still needs an answer, or ''. An optional item needs none. */
 function itemOpen(g,m){
   if(g.optional) return '';
-  if(!isMarked(g,m)) return DT.unmarked(g.item);
+  if(!isMarked(g,m)) return isTyped(g)?DT.noNumber(g.item,mostOf(g)):DT.unmarked(g.item);
   if(!m.ok&&g.n>1&&(!isCount(m.n??'')||+m.n>=g.n)) return DT.noCount(g.item,g.n);
   return isThere(g,m)&&(g.asks||[]).some(a=>typeof m.asks?.[a.q]!=='boolean')?DT.unasked(g.item):'';
 }
 /**
  * What a finished check sends. Only what is missing or not in order is listed, beside the number of items checked.
  * @param {object} c - From checkNow(), with every item answered.
- * @returns {{team: number, type: string, car: string, of: number, missing: object[], faults: object[], also: string[], note: string}} `also` is the optional items that are there.
+ * @returns {{team: number, type: string, car: string, of: number, missing: object[], faults: object[], also: string[], counted?: {item: string, n: number}[], note: string}} `also` is the optional items that are there, and `counted` is how many there are of what has only a least number.
  */
 function dailyReport(c){
-  const list=S.cfg.daily.parts.flatMap(p=>itemsFor(p,c)), items=list.filter(g=>!g.optional), mark=g=>c.marks[g.item];
+  const list=S.cfg.daily.parts.flatMap(p=>itemsFor(p,c)), items=list.filter(g=>!g.optional), mark=g=>c.marks[g.item], counted=items.filter(isTyped).map(g=>({item:g.item,n:+mark(g).n}));
   return {team:c.team,type:c.type,car:c.car,of:items.length,note:c.note.trim(),also:list.filter(g=>g.optional&&mark(g)?.ok).map(g=>g.item),
     missing:items.filter(g=>!mark(g).ok).map(g=>({item:g.item,n:g.n>1?+mark(g).n:0,std:g.n,why:mark(g).why||''})),
-    faults:list.filter(g=>isThere(g,mark(g))).flatMap(g=>(g.asks||[]).filter(a=>mark(g).asks?.[a.q]===false).map(a=>({item:g.item,text:a.bad})))};
+    faults:list.filter(g=>isThere(g,mark(g))).flatMap(g=>(g.asks||[]).filter(a=>mark(g).asks?.[a.q]===false).map(a=>({item:g.item,text:a.bad}))),...(counted.length&&{counted})};
 }
 /** @param {object} d - From dailyReport(). @returns {number} Items that are missing or not in order, each once. */
 const openItems=d=>new Set([...d.missing,...d.faults].map(x=>x.item)).size;
@@ -2908,6 +2919,7 @@ function vSummary(c){
     <div class="card" id="ds"><div class="sub">${DT.team} ${d.team} · ${d.type} · ${esc(d.car)}</div><h2>${DT.check}</h2><div class="okmsg">${DT.found(d.of-openItems({missing:d.missing,faults:d.faults.filter(f=>!d.also.includes(f.item))}))}</div>
     ${d.missing.length?`<h3>${DT.missing(d.missing.length)}</h3>${d.missing.map(m=>rec(m.item,[m.std>1?DT.of(m.n,m.std):'',m.why].filter(Boolean).join(' · '))).join('')}`:''}
     ${d.faults.length?`<h3>${DT.faults(d.faults.length)}</h3>${d.faults.map(f=>rec(f.item,f.text)).join('')}`:''}
+    ${d.counted?`<h3>${DT.amounts}</h3>${d.counted.map(x=>rec(x.item,DT.thereAre(x.n))).join('')}`:''}
     ${d.also.length?`<h3>${DT.also}</h3>${d.also.map(i=>rec(i,'')).join('')}`:''}
     <label for="dn">${DT.note}</label><input id="dn" maxlength="200" value="${esc(c.note)}"></div>
     <button type="button" class="primary" id="go">${DT.send}</button><p class="sub" style="text-align:center">${DT.offline}</p>`;
