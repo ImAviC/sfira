@@ -123,7 +123,7 @@ The admin sees every kit and carries none, so admin mode never asks for a role, 
 When forces are called up again, the equipment lead sets up the company from "הפעלה חדשה" in הפלוגה. It needs reception, and nothing changes for the company before the last step.
 
 1. How many kits there are of each type, starting from the numbers of the last activation. 0 means that the company has none. Kits with no drugs are marked as outside the drug count.
-2. Which places soldiers choose from. `מחסן פלוגתי` is always there. At least one more is needed. Here the lead also chooses how the checks find an ambulance, by place or by teams, and by place lists the ambulances in each. It starts with the choice and the list of the last activation.
+2. Which places soldiers choose from. `מחסן פלוגתי` is always there. At least one more is needed. Here the lead also chooses how the checks find an ambulance, by place or by teams, and by place lists the ambulances in each. It starts with the choice and the list of the last activation. An activation by teams starts with no list.
 3. Everything once more, and the lead's code again, because the phone remembers it. The admin is not asked for it.
 
 Then counting is closed until the lead opens it, or until the next planned opening. New kit types and standards stay with the admin.
@@ -311,12 +311,12 @@ The בדיקות tab starts with a choice between the daily and the weekly check
 
 The equipment lead decides how the checks find an ambulance: by teams, as above, or by place. By teams is what a company starts with, and nothing in it changed. By place, soldiers tap an ambulance in a list that is grouped by the places of the app. They choose no type and type no number.
 
-**An ambulance** has its vehicle number, BLS or ALS, the number of its bags, and a place. The receiver also gives it a number that never changes and is never given again in the same activation. It goes in the field `team`, so expiries, older phones and the sheet keep working, and a check chosen from the list also carries it as `amb`. Checks, expiries and the bag number belong to the ambulance and never to the place.
+**An ambulance** has its vehicle number, BLS or ALS, the number of its bags, and a place. The receiver also gives it a number that never changes and is never given to another one, also in later activations. An ambulance that was removed and added again gets its number back, and with it its checks. It goes in the field `team`, so expiries, older phones and the sheet keep working, and a check chosen from the list also carries it as `amb`. Checks, expiries and the bag number belong to the ambulance and never to the place.
 
 **Which ambulance a check belongs to**
 - One with `amb` belongs to that ambulance.
 - One made by teams belongs to an ambulance only when team, type and vehicle number all fit it. Only the digits of the vehicle number are compared.
-- Anything else is unclear. It is shown to nobody but the lead, who chooses. The app marks the likeliest one and says what does not fit, and the lead can leave it open. A wrong guess would hide the check of another ambulance.
+- Anything else is unclear. It is shown to nobody but the lead, who chooses. The app marks the likeliest one and says what does not fit, and the lead can leave it open. Of the daily checks, only those of today are asked about. A wrong guess would hide the check of another ambulance.
 
 **The lead**, in הפלוגה, with reception:
 1. "מעבר לבחירה לפי מיקום" starts with a list made from the checks that were sent. After it come the unclear checks, when there are any, and then everything once more. Nothing changes before the last step. It can be done in the middle of an activation: checks and expiries stay, under their ambulance. Drug counts and who holds what are not touched.
@@ -330,7 +330,7 @@ When two leads change the list, the second is told that it changed, and nothing 
 
 **Soldiers**
 - Someone who had chosen a team is asked for an ambulance, with a note that what was checked is kept.
-- A check under way ends as it began. An unfinished one that waits goes on when the same ambulance is chosen.
+- A check under way ends as it began. An unfinished one that waits goes on when the same ambulance is chosen, also after the lead goes back to teams: number, type and vehicle number all have to fit.
 - When the chosen ambulance moved and this person's own place is the old one, the app asks "גם את/ה עברת?". A person's place never changes without the answer, and it is asked once.
 - The report of a check by place says where the ambulance is. By teams it says the person's own place.
 - In settings a senior medic taps an ambulance instead of a team, first those in the chosen place, and the number of its bags is filled in.
@@ -555,7 +555,9 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 13. **By place, two groups that stand in one place look like one.** The list knows only places.
 14. **Only the admin can add a place in the middle of an activation**, so an ambulance that went to a new place cannot be moved there before that.
-15. **Going back to teams can hide a check again**, when two ambulances were reported under one team. The rows stay in the sheet.
+15. **Going back to teams can hide a check again**, when two ambulances were reported under one team. The rows stay in the sheet. A check made by place comes back under the team with the ambulance's number, so one of an ambulance that was added later can have a number that no team has. It is then only in the lists under the table.
+16. **An activation started from a phone with version 26 goes by teams**, because that version cannot send the ambulances. The lead can choose places afterwards.
+17. **A phone that already has the expiries of a check keeps them** when someone gives the check to another ambulance by hand in the sheet.
 
 ## 10. Planned, not built
 

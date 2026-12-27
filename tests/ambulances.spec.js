@@ -199,6 +199,82 @@ test('a check under way by teams ends as it began, and what was started goes on 
   await expect(phone.page.locator('#wp input.left')).toHaveValue('5');
 });
 
+/** Starts the kit "extra" of an ambulance and goes back to the list of kits. @param {object} phone */
+async function startExtra(phone) {
+  await phone.page.click('#wr [data-kit="extra"] button');
+  await phone.page.fill('#wp input.left', '5');
+  await phone.page.click('#bk');
+}
+/** Chooses the third ambulance by its team. @param {object} phone */
+async function teamThree(phone) {
+  await phone.page.click('#dt [data-t="ALS"]');
+  await phone.page.click('#dm [data-n="3"]');
+  await phone.page.fill('#dc', '11-003');
+  await phone.page.click('#go');
+}
+
+test('an unfinished weekly check goes on also when the ambulance was chosen in the daily check', async ({ phone, receiver }) => {
+  await phone.start();
+  await openChecks(phone, true);
+  await teamThree(phone);
+  await startExtra(phone);
+  byPlace(receiver);
+  await comeBack(phone);
+  await openChecks(phone);
+  await car(phone, 3).click();
+  await phone.page.click('#go');
+  await phone.page.click('#bk');
+  await openChecks(phone, true);
+  await expect(phone.page.locator('[data-kit="extra"]')).toContainText('המשך');
+});
+
+test('unfinished checks go on after the lead goes back to teams', async ({ phone, receiver }) => {
+  byPlace(receiver);
+  await phone.start();
+  await openChecks(phone, true);
+  await car(phone, 3).click();
+  await phone.page.click('#go');
+  await startExtra(phone);
+  await openChecks(phone);
+  await phone.page.click('#go');
+  await phone.page.click('#da');
+  await phone.page.click('#bk');
+  byPlace(receiver, LIST, false);
+  await comeBack(phone);
+  await expect(phone.page.locator('#dc')).toHaveValue('11-003');
+  await phone.page.click('#go');
+  await expect(phone.page.locator('#dl .y').first()).toBeVisible();
+  expect((await phone.stored()).check).not.toHaveProperty('amb');
+  await phone.page.click('#bk');
+  await openChecks(phone, true);
+  await expect(phone.page.locator('[data-kit="extra"]')).toContainText('המשך');
+});
+
+test('an ambulance of an earlier activation is never taken for a new one', async ({ phone, receiver }) => {
+  byPlace(receiver);
+  await phone.start();
+  await openChecks(phone, true);
+  await car(phone, 2).click();
+  await phone.page.click('#go');
+  receiver.company.activation = { id: 'new', at: Date.now() };
+  byPlace(receiver, [amb(4, '33-001', 'ALS', 'אתר א'), amb(5, '33-002', 'BLS', 'אתר א')]);
+  await comeBack(phone);
+  await expect(car(phone, 5)).toBeVisible();
+  await expect(phone.page.locator('#cp .on')).toHaveCount(0);
+});
+
+test('the lead’s screen follows when another lead changes how ambulances are chosen', async ({ phone, receiver }) => {
+  receiver.log.push(report('a', 'daily', 2, 'BLS', '99-999'));
+  await lead(phone);
+  await expect(phone.page.locator('#dy .crews .y')).toHaveCount(1);
+  byPlace(receiver);
+  await phone.tab('outbox');
+  await phone.tab('company');
+  await comeBack(phone);
+  await expect(phone.page.locator('#dy')).toContainText('0 מתוך 3 אמבולנסים נבדקו');
+  await expect(phone.page.locator('#cu')).toBeVisible();
+});
+
 test('a daily check begun by teams keeps its marks for the same ambulance only', async ({ phone, receiver }) => {
   await phone.start();
   await openChecks(phone);
@@ -253,11 +329,15 @@ test('a senior medic chooses the ambulance, and gets the number beside it', asyn
   await expect(phone.page.locator('#tm .amb button')).toHaveCount(4);
   await phone.page.click('#tm [data-n="1"]');
   await expect(phone.page.locator('#ma')).toHaveValue('1');
+  await phone.page.click('#tm [data-n="2"]');
+  await expect(phone.page.locator('#ownNo')).toContainText('לא נרשם מספר תיק');
+  await phone.page.click('#tm [data-n="1"]');
   await phone.page.click('#sv');
   await expect.poll(async () => (await phone.stored()).mine).toMatchObject({ vest: '1', aran: '1' });
 });
 
 test('a new activation starts with ambulances by place', async ({ phone, receiver }) => {
+  receiver.company.cars.last = 3; // from the activation before
   await lead(phone);
   await phone.page.click('#ns');
   await phone.page.click('#nx');
@@ -276,9 +356,9 @@ test('a new activation starts with ambulances by place', async ({ phone, receive
   await phone.page.fill('#ac', LEAD_CODE);
   await phone.page.click('#nx');
   await expect(phone.page.getByRole('heading', { name: 'ההפעלה מוכנה ✓' })).toBeVisible();
-  expect(receiver.company.cars).toMatchObject({ on: true, list: [{ n: 1, car: '22-001', type: 'ALS', bag: 1, loc: 'אתר א' }] });
+  expect(receiver.company.cars).toMatchObject({ on: true, list: [{ n: 4, car: '22-001', type: 'ALS', bag: 1, loc: 'אתר א' }] });
   await openChecks(phone);
-  await expect(car(phone, 1)).toContainText('22-001');
+  await expect(car(phone, 4)).toContainText('22-001');
 });
 
 test('a retry after a lost reply changes the list once, and an older list is refused', async ({ phone, receiver }) => {

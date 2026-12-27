@@ -94,7 +94,7 @@ function activate(r, body) {
     if (r.company.activation.id !== body.prev) return { ok: false, error: 'כבר התחילה הפעלה חדשה מטלפון אחר. צריך לחזור למסך הפלוגה.' };
     const at = Date.now(), set = kits => Object.fromEntries(Object.entries(kits || {}).map(([k, K]) => [k, { ...K, n: body.counts[k] ?? K.n }]));
     Object.assign(r.company, { closed: at, activation: { id: body.id, at } });
-    if (r.company.cars) r.company.cars = { ...r.company.cars, on: !!body.cars, rev: r.company.cars.rev + 1, ...(body.cars && { list: body.cars.list.map((a, i) => ({ ...a, n: i + 1 })) }) };
+    if (r.company.cars) { let { last } = r.company.cars; const list = (body.cars?.list || []).map(a => ({ ...a, n: ++last })); r.company.cars = { on: !!body.cars, rev: r.company.cars.rev + 1, id: '', last, list }; }
     r.config = { ...r.config, kits: set(r.config.kits), others: set(r.config.others), locs: body.locs };
   }
   return { ...lists(r.config), summary: r.summaryFails, company: r.company };

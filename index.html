@@ -508,7 +508,7 @@ function wireTeam(){
   if(byPlace()) drawOwnCars(mark);
   $('#tm').onclick=e=>{ if(e.target.closest('#allc')) return drawOwnCars(mark,true); const no=e.target.closest('button')?.dataset.t; if(no===undefined) return;
     $('#tk').innerHTML=''; off.checked=false; lock();
-    BAGS.forEach(k=>{ const pick=$('#'+MINE_ID[k]); pick.value=+no<=KITS[k].n?no:''; pick.onchange(); }); mark(); };
+    BAGS.forEach(k=>{ const pick=$('#'+MINE_ID[k]); pick.value=+no<=KITS[k].n?no:''; pick.onchange(); }); mark(); if(!no) showNoBag(); };
   off.onchange=lock; lock();
 }
 /** @returns {string} HTML of what a medic carries: the number, or the ways to get one. Medics do not know the numbers of their kits, so they are not asked to pick. */
@@ -2815,7 +2815,7 @@ function vCrew(){
   const drawn=$('#dt'), show=wireCrew(pick,()=>{
     // What was marked belongs to one ambulance, so another one starts empty.
     const same=checkNow()&&sameCrew(S.check,pick);
-    S.crew=pick; S.check={...(same?S.check:{marks:{},note:''}),...pick,extras:{...C.company?.daily}};
+    takeCrew(pick); S.check={...(same?underCrew(S.check,pick):{marks:{},note:''}),...pick,extras:{...C.company?.daily}};
     keepCheck(); toStep(0);
   },()=>{ const done=lastCheck(pick.team), box=$('#dd'); box.classList.toggle('hidden',!done); box.textContent=done?DT.already(done,done.own):''; });
   askChecks('daily').then(ok=>{ if(ok&&drawn.isConnected) show(); });
@@ -2966,7 +2966,7 @@ let sheetExps=null;
 async function askChecks(part,team){
   if(!SYNC()||!navigator.onLine) return false;
   const j=await post({action:part,...(team&&{team})},20000).catch(()=>null); if(!j?.ok||!j.checks) return false;
-  if(j.checks.some(x=>!!x.amb!==byPlace())) refreshCompany(); // the lead changed how ambulances are chosen, and this phone has not heard yet
+  if(j.checks.some(x=>!isPlaced(x))) refreshCompany(); // the lead changed how ambulances are chosen, and this phone has not heard yet
   sheetChecks[part]=j.checks;
   if(part==='weekly'){ if(team) keepExps(j.exps||[]); else sheetExps=j.exps||null; keepDepot(j.company||[]); }
   return true;
@@ -2995,13 +2995,13 @@ async function showDailyToday(){
 async function showChecks(part,at,title,html){
   const fill=text=>{ const box=$(at); if(box) keepPlace(box,()=>{ box.innerHTML=text; }); };
   fill(`<div class="card"><h2>${title}</h2><p class="sub">${DT.asking}</p></div>`);
-  fill(await askChecks(part)?html(sheetChecks[part]):`<div class="card"><h2>${title}</h2><p class="sub">${DT.noNet}</p></div>`);
+  fill(await askChecks(part)?html(sheetChecks[part].filter(isPlaced)):`<div class="card"><h2>${title}</h2><p class="sub">${DT.noNet}</p></div>`);
 }
 /** @param {object[]} checks - Today's newest check of each team or ambulance. @returns {string} HTML. */
 function todayHtml(checks){
   const all=S.cfg.daily.teams, of=new Map(checks.map(c=>[c.team,c]));
   const crew=(team,name=team,none=DT.none)=>{ const c=of.get(team), n=c&&openItems(c); return `<div class="${!c?'':n?'n':'y'}">${name}<small>${!c?none:n?DT.todo(n):DT.ok}</small></div>`; };
-  const crews=byPlace()?byLoc(carList()).map(({loc,cars})=>`<h3>${placeName(loc)}</h3><div class="crews two">${cars.map(a=>crew(a.n,`<bdi>${esc(a.car)}</bdi> · ${a.type}`,MT.none)).join('')}</div>`).join('')
+  const crews=byPlace()?byLoc(carList()).map(({loc,cars})=>`<h3>${placeName(loc)}</h3><div class="crews two">${cars.map(a=>crew(a.n,`<bdi>${esc(a.car)}</bdi> · ${esc(a.type)}`,MT.none)).join('')}</div>`).join('')
     :`<div class="chips crews">${Array.from({length:all},(_,i)=>crew(i+1)).join('')}</div>`;
   const rec=(item,sub,right)=>`<div class="rec rtop"><div class="name"><b>${esc(item)}</b><div class="sub">${esc(sub)}</div></div><b class="bad">${right}</b></div>`;
   const list=checks.flatMap(c=>{ const who=whereIs(c); return [
@@ -3126,7 +3126,7 @@ function vWeekly(){
 function vWeekCrew(){
   const pick=firstPick(null);
   main.innerHTML=`${halfHtml()}${crewNotes()}<div class="card"><h2>${WT.title}</h2><p class="sub">${WT.share}</p>${crewHtml(pick.car)}</div><button type="button" class="primary" id="go">${WT.crew}</button>`;
-  wireHalf(); wireMoved(); wireCrew(pick,()=>{ S.crew=pick; adoptChecks(pick); saveLocal(); vWeekKits(); scrollTo(0,0); });
+  wireHalf(); wireMoved(); wireCrew(pick,()=>{ takeCrew(pick); saveLocal(); vWeekKits(); scrollTo(0,0); });
 }
 /** The kits of the ambulance, and which were checked this week. Side effects: asks the sheet, and forgets unfinished checks that are too old. */
 function vWeekKits(){
@@ -3599,7 +3599,7 @@ function weekHtml(checks){
   const rec=(item,sub,right)=>`<div class="rec rtop"><div class="name"><b>${esc(item)}</b><div class="sub">${esc(sub)}</div></div><b class="bad">${esc(right)}</b></div>`;
   const card=(title,list,about='')=>list.length?`<div class="card"><h2>${title}</h2>${about?`<p class="sub">${about}</p>`:''}${list.join('')}</div>`:'';
   const each=(field,make)=>checks.flatMap(c=>c[field].map(x=>make(x,[whereIs(c),kitName(c),x.box].filter(Boolean).join(' · '))));
-  const near=(sheetExps||checks.map(c=>({...c,exps:c.expiring}))).flatMap(c=>c.exps.filter(x=>expNear(x.exp)).map(x=>({x,where:[whereIs(c),kitName(c),x.box].filter(Boolean).join(' · ')})))
+  const near=(sheetExps?.filter(isPlaced)||checks.map(c=>({...c,exps:c.expiring}))).flatMap(c=>c.exps.filter(x=>expNear(x.exp)).map(x=>({x,where:[whereIs(c),kitName(c),x.box].filter(Boolean).join(' · ')})))
     .sort((a,b)=>a.x.exp<b.x.exp?-1:1).map(({x,where})=>rec(x.item,where,expText(x.exp)));
   const order=new Map(); checks.forEach(c=>c.missing.filter(m=>!m.gear).forEach(m=>{ const o=order.get(m.item)||{n:0,teams:new Map()}; o.n+=m.std-m.n; o.teams.set(c.team,whereIs(c)); order.set(m.item,o); }));
   const cards=card(WT.order,[...order].map(([item,o])=>rec(item,byPlace()?[...o.teams.values()].join(', '):WT.teams([...o.teams.keys()].sort((a,b)=>a-b)),DT.short(o.n))),byPlace()?MT.orderAbout:WT.orderAbout)
@@ -3617,7 +3617,7 @@ function weekHtml(checks){
    version 27. An ambulance has a number that stays with it, in the place of the team, so its checks, expiry dates and bag number go with it
    when it moves. A check chosen from the list also carries that number as `amb`. */
 const MT={
-  mine:'באיזה אמבולנס את/ה?', dash:'אין לך אחד מהם? לבחור בו "—".', bagNo:no=>`הווסט ותיק האר״ן שלך: <b>מספר ${no}</b>`, elsewhere:'אמבולנס במקום אחר', bag:no=>`תיק ${no}`,
+  mine:'באיזה אמבולנס את/ה?', dash:'אין לך אחד מהם? לבחור בו "—".', bagNo:no=>`הווסט ותיק האר״ן שלך: <b>מספר ${no}</b>`, elsewhere:'אמבולנס במקום אחר', noBag:'לאמבולנס הזה לא נרשם מספר תיק. לבחור את המספר כאן למטה.', bag:no=>`תיק ${no}`,
   unlisted:'האמבולנס לא ברשימה, או שהסוג לא נכון? לפנות לאחראי/ת הצר״פ.', noPick:'לבחור אמבולנס', changed:'מעכשיו בוחרים אמבולנס, לא צוות. מה שכבר בדקתם נשמר.',
   moved:(car,loc)=>`<b><bdi>${car}</bdi> עבר ל${loc}.</b> גם את/ה עברת?`, meToo:'כן, לעדכן גם אותי', notMe:'לא', updated:loc=>`המיקום שלך עודכן: ${loc}`,
   one:'אמבולנס', did:(n,all)=>`${n} מתוך ${all} אמבולנסים נבדקו`, none:'לא נבדק', orderAbout:'סך הכול מכל האמבולנסים',
@@ -3641,6 +3641,8 @@ const carsNow=()=>C.company?.cars;
 const byPlace=()=>!!carsNow()?.on;
 /** @returns {object[]} The listed ambulances. */
 const carList=()=>carsNow()?.list||[];
+/** @param {object} x - A check from the sheet. @returns {boolean} False when it was told by teams and the lead now goes by place, or the other way round. Its number would then be of something else. */
+const isPlaced=x=>!!x.amb===byPlace();
 /** @param {number} n @returns {object|undefined} A listed ambulance. */
 const carOf=n=>carList().find(a=>a.n===n);
 /** @param {string} loc @returns {string} HTML of a place above its ambulances. */
@@ -3659,24 +3661,26 @@ function crewNow(){
 }
 /** @param {object|null} open - The daily check under way. @returns {object} What the choice of an ambulance starts with: the one being checked, or the last one. */
 function firstPick(open){
-  const none={team:0,type:'',car:''}, a=byPlace()&&open&&carList().find(x=>open.amb?x.n===open.amb:isCarOf(x,open));
+  const none={team:0,type:'',car:''}, a=byPlace()&&open&&carList().find(x=>sameCrew(open,crewFrom(x)));
   if(byPlace()) return a?crewFrom(a):crewNow()||none;
-  return {...none,...crewNow(),...(open&&!open.amb&&{team:open.team,type:open.type,car:open.car})};
+  return {...none,...crewNow(),...(open&&{team:open.team,type:open.type,car:open.car})};
 }
 /** @param {string} car @returns {string} Its digits, because people add spaces, dashes and words, or its text when it has none. */
 const carKey=car=>String(car||'').replace(/\D/g,'')||String(car||'').trim();
 /** @param {object} a - A listed ambulance. @param {object} c - A check that was made by teams. @returns {boolean} True when team, type and car all fit. The receiver decides the same way. */
 const isCarOf=(a,c)=>a.n===c.team&&a.type===c.type&&carKey(a.car)===carKey(c.car);
-/** @param {object} c - A check under way. @param {object} pick - What was chosen. @returns {boolean} True when both are the same ambulance, also when the check began by teams. */
+/** @param {object} c - A check under way. @param {object} pick - What was chosen. @returns {boolean} True when both are the same ambulance, also when one is by teams and the other from the list. */
 function sameCrew(c,pick){
-  if(pick.amb) return c.amb?c.amb===pick.amb:isCarOf({...pick,n:pick.amb},c);
-  return !c.amb&&c.team===pick.team&&c.type===pick.type&&c.car===pick.car;
+  if(!c.amb!==!pick.amb) return isCarOf({...pick,n:pick.team},c);
+  return pick.amb?c.amb===pick.amb:c.team===pick.team&&c.type===pick.type&&c.car===pick.car;
 }
-/** Goes on by ambulance with the unfinished weekly checks that began by teams. @param {object} crew - What was chosen. Side effects: changes S.weekly. */
-function adoptChecks(crew){
-  if(!crew.amb) return;
-  Object.entries(S.weekly.open).filter(([,c])=>c.team&&!c.amb&&isFresh(c)&&sameCrew(c,crew)).forEach(([key,c])=>{
-    const to=weekKey(crew,c.kit,c.copy); if(!isStarted(to)) S.weekly.open[to]={...c,...crew,ts:changeTime(to)};
+/** @param {object} c - A check under way. @param {object} crew - The same ambulance, as it is chosen now. @returns {object} The check with its marks, under that choice. */
+const underCrew=({amb,loc,...c},crew)=>({...c,...crew});
+/** Keeps the chosen ambulance, and goes on with its unfinished weekly checks that began before the lead changed how one is chosen. @param {object} crew Side effects: changes S. */
+function takeCrew(crew){
+  S.crew=crew;
+  Object.entries(S.weekly.open).filter(([,c])=>c.team&&!c.amb!==!crew.amb&&isFresh(c)&&sameCrew(c,crew)).forEach(([key,c])=>{
+    const to=weekKey(crew,c.kit,c.copy); if(!isStarted(to)) S.weekly.open[to]={...underCrew(c,crew),ts:changeTime(to)};
     endCheck(key);
   });
 }
@@ -3695,7 +3699,7 @@ const placeOf=c=>c.amb?carOf(c.amb)?.loc||c.loc:S.site;
  * @returns {object[]} Each with id, by, at and team (or the ambulance's number), and own when it was made here.
  */
 function knownChecks(part){
-  const told=new Map((sheetChecks[part]||[]).filter(x=>!!x.amb===byPlace()).map(x=>[x.id,x]));
+  const told=new Map((sheetChecks[part]||[]).filter(isPlaced).map(x=>[x.id,x]));
   const own=S.records.filter(r=>r[part]).map(r=>{
     const d=r[part], team=!byPlace()||!d.team?d.team:d.amb||carList().find(a=>isCarOf(a,d))?.n||0;
     return {...d,team,...(byPlace()&&told.get(r.id)),id:r.id,by:r.by,at:r.ts,own:true};
@@ -3732,8 +3736,9 @@ function wireMoved(){
     saveLocal(); if(b.dataset.v) refreshHolds();
   };
 }
-/** Draws the choice of an ambulance again after the lead changed the list. A check under way and the "saved" screen stay. Side effects: may replace the screen. */
+/** Draws the choice of an ambulance, or the lead's screen, again after the list changed. A check under way, the "saved" screen and what the lead is changing stay. Side effects: may replace the screen. */
 function redrawCrew(){
+  if(view==='company'&&$('#cr')&&!busy&&!plan&&!moving) return go('company');
   if(view!=='daily'||busy||$('#sst')||(S.weekly.on?!!weekNow():checkNow()?.step>=0)) return;
   go('daily');
 }
@@ -3745,6 +3750,9 @@ function drawOwnCars(mark,all=false){
 }
 /** Says in settings which number was filled in. @param {Set<string>} nos - The numbers chosen for the two bags. */
 function showOwnNo(nos){ const [no]=nos, box=$('#ownNo'); box.classList.toggle('hidden',nos.size!==1); box.innerHTML=nos.size===1?MT.bagNo(esc(no)):''; }
+
+/** Says in settings that the chosen ambulance has no bag number, because nothing was filled in. */
+function showNoBag(){ const box=$('#ownNo'); box.classList.remove('hidden'); box.textContent=MT.noBag; }
 
 /* ---- the lead's list ---- */
 /** @param {boolean} on - By place. @returns {string} HTML of the choice between places and teams. */
@@ -3794,7 +3802,7 @@ function fleetError(list,locs){
   return null;
 }
 /** @param {object[]} list @returns {string} HTML of the ambulances in each place, to look over. */
-const fleetRows=list=>byLoc(list,[...new Set(list.map(a=>a.loc))]).map(({loc,cars})=>`<div class="rtop" style="padding:6px 0"><span>${esc(loc)}</span><b>${cars.map(a=>`<bdi>${esc(a.car)}</bdi> (${a.type})`).join(', ')}</b></div>`).join('');
+const fleetRows=list=>byLoc(list,[...new Set(list.map(a=>a.loc))]).map(({loc,cars})=>`<div class="rtop" style="padding:6px 0"><span>${esc(loc)}</span><b>${cars.map(a=>`<bdi>${esc(a.car)}</bdi> (${esc(a.type)})`).join(', ')}</b></div>`).join('');
 
 /* The change being made on the הפלוגה screen, or null: step ('list', 'whose', 'ok' or 'teams'), on (the way to choose after it, or undefined when it stays), list, unclear, picks, and rev and last for the request.
    Only in memory: nothing changes for the company before it is saved. */
@@ -3814,8 +3822,8 @@ async function showCars(){
 /** Draws what showCars() shows. Side effects: fills its place on the screen. */
 function drawCars(){
   const box=$('#cr'); if(!byPlace()){ box.innerHTML=`<h2>${MT.title}</h2><p class="sub">${MT.nowTeams}</p><button type="button" id="cs" style="width:100%">${MT.toPlace}</button>`; $('#cs').onclick=e=>openFleet(e.currentTarget); return; }
-  const line=a=>moving?.n===a.n?`<div class="rtop line"><div class="name"><b><bdi>${esc(a.car)}</bdi></b> · ${a.type}</div></div>${moveHtml(a)}`
-    :`<div class="rtop line"><div class="name"><b><bdi>${esc(a.car)}</bdi></b> · ${a.type}${a.bag?`<div class="sub">${MT.bag(a.bag)}</div>`:''}</div><button type="button" data-mv="${a.n}">${MT.move}</button></div>`;
+  const line=a=>moving?.n===a.n?`<div class="rtop line"><div class="name"><b><bdi>${esc(a.car)}</bdi></b> · ${esc(a.type)}</div></div>${moveHtml(a)}`
+    :`<div class="rtop line"><div class="name"><b><bdi>${esc(a.car)}</bdi></b> · ${esc(a.type)}${a.bag?`<div class="sub">${MT.bag(a.bag)}</div>`:''}</div><button type="button" data-mv="${a.n}">${MT.move}</button></div>`;
   box.innerHTML=`<h2>${MT.title}</h2>${unclear.length?`<div class="note">${MT.waiting(unclear.length)}<div class="toolbar"><button type="button" id="cu">${MT.choose}</button></div></div>`:''}<p class="sub">${MT.moves}</p>
     ${byLoc(carList()).map(({loc,cars})=>`<h3>${placeName(loc)}</h3>${cars.map(line).join('')}`).join('')}
     <button type="button" id="ce" style="width:100%;margin-top:8px">${MT.edit}</button><button type="button" class="link" id="ct" style="min-height:44px">${MT.toTeam}</button>`;
@@ -3842,7 +3850,7 @@ function wireMove(){
 async function sendCars(btn,from,change){
   const o={rev:from.rev,...change}, j=await leadSend(btn,{action:'leadCarsSet',id:tryId(from.last,o),...o});
   if(!j){ if(view==='company') refreshCompany(); return; } // someone else may have changed it, and the way back should show that
-  fleet=moving=null; unclear=j.unclear||[]; reached=true; keepCompany(j.company,j.now); toast(CT.saved); if(view==='company') go('company');
+  unclear=j.unclear||[]; reached=true; keepCompany(j.company,j.now); fleet=moving=null; toast(CT.saved); if(view==='company') go('company');
 }
 /** @param {object[]} list - Checks that fit no ambulance. @returns {object} The likeliest ambulance of each, by the check's id. */
 const firstPicks=list=>Object.fromEntries(list.filter(c=>c.guess).map(c=>[c.id,c.guess]));
@@ -3882,7 +3890,7 @@ function fleetWhose(box,next){
   const {list,picks,on}=fleet, all=new Set();
   const near=c=>{ const some=list.filter(a=>a.n===c.guess||a.n===c.team||carKey(a.car)===carKey(c.car)); return all.has(c.id)||some.length<2?list:some; };
   const ask=c=>`<div class="slot" data-id="${esc(c.id)}"><b>${esc(c.part==='daily'?DT.title:c.kit)}</b><div class="sub">${esc([`${MT.sent}: ${DT.team} ${c.team}`,c.type,c.car,`${c.by}, ${WT.when(c.at,'')}`].filter(Boolean).join(' · '))}</div><p class="sub" style="color:var(--warn)">${esc(whyUnclear(c))}</p>
-    <div class="amb">${near(c).map(a=>`<button type="button" data-n="${a.n}" class="${picks[c.id]===a.n?'on':''}" aria-pressed="${picks[c.id]===a.n}"><bdi>${esc(a.car)}</bdi><small>${a.type}</small></button>`).join('')}</div>${near(c).length<list.length?`<button type="button" class="link more" style="min-height:44px">${MT.all}</button>`:''}</div>`;
+    <div class="amb">${near(c).map(a=>`<button type="button" data-n="${a.n}" class="${picks[c.id]===a.n?'on':''}" aria-pressed="${picks[c.id]===a.n}"><bdi>${esc(a.car)}</bdi><small>${esc(a.type)}</small></button>`).join('')}</div>${near(c).length<list.length?`<button type="button" class="link more" style="min-height:44px">${MT.all}</button>`:''}</div>`;
   const draw=()=>{
     box.innerHTML=fleet.unclear.length?`<p class="sub">${MT.whose}</p><p class="sub">${MT.skip}</p>${fleet.unclear.map(ask).join('')}`:`<p class="sub">${MT.nothing}</p>`;
     $$('.slot',box).forEach(el=>{ el.onclick=e=>{ const b=e.target.closest('button'), id=el.dataset.id; if(!b) return;
