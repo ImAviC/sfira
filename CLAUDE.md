@@ -36,6 +36,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - The equipment lead's choices are checked by the receiver too. Closed counting only stops a new count: it never blocks a count under way, a saved report or a phone with no reception.
 - The receiver decides which count is newest, by the time it was made. Never let arrival order decide.
 - The same-day notices never block or delay a count or a report, and a failed request for them stays silent.
+- An expiry is only warned about and never asks for a reason. What does ask is passed to `showFlag()` as `odd`, and read through `lacksReason()`.
 - Every typed quantity goes through `isCount()` before it is saved.
 - A drug may have several batches (`lots`). `count` is always their total, and `exp` the earliest. Read quantities through `readLots()` or `lotsTotal()`, never from a single `.cnt` field.
 - Batches and expiries are filled in from the last count (`S.last`), and the sheet's are newer unless a report waits on the phone. Never fill in a quantity, and never replace what a person typed.

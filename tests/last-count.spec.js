@@ -94,14 +94,14 @@ test('an answer that comes after the quantity fills an empty batch and expiry, a
   await expect(phone.row('פריט א').locator('.cnt')).toHaveValue('8');
 });
 
-test('a remembered expiry that passed is marked before counting, and needs a reason', async ({ phone, receiver }) => {
+test('a remembered expiry that passed is marked before counting, and does not stop the count', async ({ phone, receiver }) => {
   receiver.last = [held([lot(9, 'T-7', month(-1))])];
   await phone.start();
   const row = phone.row('פריט א');
   await expect(row.locator('.flag .msg')).toHaveText('פג תוקף');
   await row.locator('.cnt').fill('9');
   await phone.send();
-  await expect(phone.error()).toContainText('לבחור או לכתוב סיבה');
+  await expect(phone.saved()).toBeVisible();
 });
 
 /** @param {object} phone @returns {object} Locator of the visible line that says the batches come from the last count. */
