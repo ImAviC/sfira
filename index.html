@@ -164,6 +164,25 @@ summary{cursor:pointer;min-height:32px}
 .amend{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted)}
 .amend span{flex:1}
 .amend select{width:auto;border:0;background:none;color:var(--muted);text-decoration:underline;font-size:14px;padding:0;min-height:44px}
+.tally{font-size:30px;font-weight:800;line-height:1.2}
+.tally small{font-size:17px;font-weight:600}
+.meter{height:8px;border-radius:9px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--ok)}
+.part{display:grid;grid-template-columns:1fr 84px 88px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.part b{white-space:nowrap}
+.wait{color:var(--warn);font-weight:600;white-space:nowrap}
+.pairs{width:100%;border-collapse:separate;border-spacing:0 5px;font-size:14px;table-layout:fixed}
+.pairs th{font-size:13px;color:var(--muted);text-align:start;padding:0 8px;overflow-wrap:anywhere}
+.pairs tbody th{font-size:20px;color:var(--ink);text-align:center}
+.pairs tbody th small{display:block;font-size:11px;font-weight:400}
+.pairs th:first-child{width:62px}
+.pairs td{padding:7px 8px;vertical-align:top;line-height:1.3;overflow-wrap:anywhere}
+.pairs td small{display:block;font-size:12px}
+.pairs .y{background:var(--okbg)}
+.pairs .n{background:var(--badbg)}
+.pairs .w{background:var(--warnbg)}
+.paper{overflow-x:auto;border:1px solid var(--line);margin-top:12px}
+.paper img{display:block;width:800px;max-width:none}
 .stick{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom))}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -185,7 +204,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='27';
+const VER='28';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -2577,10 +2596,11 @@ function vCompany(){
   const sw=(id,on,label)=>`<button type="button" class="switch" id="${id}" role="switch" aria-checked="${on}" aria-label="${label}"><i></i></button>`;
   main.innerHTML=(at?`<div class="card"><h2 class="ok">${CT.leadOpenT}</h2><p class="sub">${CT.leadOpen(at)}</p><button type="button" id="cl" style="width:100%">${CT.close}</button><p class="sub">${CT.keeps}</p></div>`
       :`<div class="card"><h2>${CT.leadClosedT}</h2><p class="sub">${CT.leadClosed}</p><button type="button" class="primary" id="op">${CT.open}</button></div>`)
-    +(keepsNumbers()?'<div class="card" id="hl"></div>':'')+(S.cfg.weekly?.room?'<div id="rm"></div>':'')+(S.cfg.weekly?.company?'<div id="dp"></div>':'')+(S.cfg.daily?`${carsNow()?'<div class="card" id="cr"></div>':''}<div id="dy"></div>${S.cfg.weekly?'<div id="pv"></div><div id="wk"></div>'+standardsCard():''}${extrasCard()}`:'')
+    +(C.company?'<div class="card" id="tl"></div>':'')+(keepsNumbers()?'<div class="card" id="hl"></div>':'')+(S.cfg.weekly?.room?'<div id="rm"></div>':'')+(S.cfg.weekly?.company?'<div id="dp"></div>':'')+(S.cfg.daily?`${carsNow()?'<div class="card" id="cr"></div>':''}<div id="dy"></div>${S.cfg.weekly?'<div id="pv"></div><div id="wk"></div>'+standardsCard():''}${extrasCard()}`:'')
     +`<div class="card"><div class="rtop"><h2>${CT.auto}</h2>${sw('au',!!(plan||c.auto).length,CT.auto)}</div><div id="pl"></div></div>`
     +`<div class="card"><div class="rtop"><h2>${CT.hand}</h2>${sw('ha',c.handover,CT.hand)}</div><p class="sub">${c.handover?CT.handOn:CT.handOff}</p></div>`
     +(c.activation?`<div class="card"><h2>${AT.title}</h2><p class="sub">${AT.about}</p><button type="button" id="ns" style="width:100%">${AT.begin}</button></div>`:'');
+  if(C.company) showTally();
   if(keepsNumbers()) showHolders();
   if(S.cfg.daily){ wireExtras(); showDailyToday(); if(carsNow()) showCars(); }
   if(S.cfg.weekly?.room) showRoom();
@@ -2675,10 +2695,12 @@ function peopleHtml(){
     :people(hold.list).map(p=>personHtml(p,true)).join('');
   return (html||`<p class="sub">${hold.list.length?LT.noMatch:LT.nobody}</p>`)+(byPlace?`<p class="sub">${LT.placeNote}</p>`:'');
 }
+/** @param {{status: string, drug: string, sub: string, count: number, std: number}} x - A line of a count. @returns {string} What is wrong with it. */
+const problemText=x=>`${x.status}: ${x.drug}${x.sub?` (${x.sub})`:''}${x.count===x.std||x.count===''?'':`, ${x.count} מתוך ${x.std}`}`;
 /** @param {object} p - From peopleIn(). @param {boolean} places - Whether to say where. @returns {string} HTML. */
 function personHtml(p,places){
   const drugs=p.kits.filter(k=>k.parts.includes('drugs')), many=drugs.length>1, label=k=>KITS[kitKeyOf(k.kit)]?.label||k.kit;
-  const bad=drugs.flatMap(k=>k.problems.map(x=>`${x.status}: ${x.drug}${x.sub?` (${x.sub})`:''}${x.count===x.std?'':`, ${x.count} מתוך ${x.std}`}${many?`, ב${label(k)}`:''}`));
+  const bad=drugs.flatMap(k=>k.problems.map(x=>`${problemText(x)}${many?`, ב${label(k)}`:''}`));
   const when=k=>!k.counted?LT.uncounted:dayOf(k.counted)===dayOf(Date.now())?LT.today(hourOf(k.counted)):LT.on(fmt(k.counted));
   const times=[...new Set(drugs.map(when))], said=times.length>1?drugs.map(k=>`${label(k)}: ${when(k)}`):times;
   return `<div class="rec person"><b>${esc(p.by)}</b>${places?` · 📍 ${esc(p.places.join(', '))}`:''}<div>${esc(p.kits.map(k=>thingsIn(k.parts.map(part=>({kit:k.kit,no:k.no,part})))).join(' · '))}</div>
@@ -2706,6 +2728,214 @@ function wireRelease(){
     const j=await leadSend(e.currentTarget,{action:'leadFree',kit:KITS[k].name,no:+no,parts:parts.split('+'),from}); if(!j) return;
     hold.ask=null; hold.list=j.holders; drawHolders(); toast(LT.done);
   };
+}
+
+/* ---- the drug count of the company ---- */
+const ST={
+  title:'ספירת הסמים', asking:'בודק…', noNet:'אין חיבור לגיליון. צריך קליטה כדי לראות את הסיכום.', since:'נספר מיום', updated:at=>`מעודכן ל-${at}`, again:'רענון', of:(n,all)=>`${n} מתוך ${all}`, counted:all=>`מתוך ${all} ערכות נספרו`,
+  company:'ציוד פלוגתי', bad:n=>n===1?'בערכה אחת יש מה לבדוק: חוסר, עודף, תוקף שעבר או פריט שלא נספר':`ב-${n} ערכות יש מה לבדוק: חוסר, עודף, תוקף שעבר או פריט שלא נספר`, views:{left:'לא ספרו',done:'ספרו',team:'לפי צוות'}, byBag:'לפי תיק', bag:'תיק',
+  all:'כל הערכות נספרו ✓', none:'עוד אף אחד לא ספר.', not:'לא ספר/ה', nobody:'לא רשומות על אף אחד', nobodyAbout:'אולי במחסן, או אצל מישהו שעוד לא נרשם.', noPlace:'מיקום לא ידוע', fine:'הכול תקין ✓', to:(a,b)=>`${a} עד ${b}`,
+  doneAbout:'השם הוא של מי שספר/ה, גם אם הערכה רשומה על מישהו אחר.', team:'צוות', teams:(n,all)=>`${n} מתוך ${all} צוותים סיימו`, bags:(n,all)=>`ב-${n} מתוך ${all} מספרים נספר הכול`, teamAbout:'לפי המספר של הווסט והתיק. בדרך כלל הוא מספר הצוות.', un:'לא נספר', with:by=>`אצל ${by}`, free:'לא רשום על אף אחד',
+  medics:'חובשים, לפי מיקום', medicsAbout:'חובש לא בוחר צוות בספירת הסמים, לכן כאן לפי מיקום. רק ערכות שרשומות על מישהו או שנספרו.', sheet:'דף מסכם להורדה ולשליחה',
+};
+/* What the lead sees of the count: the view, the first day whose counts are included ('' for the last opening), and the newest answer of the sheet with its time.
+   The lists come with the answer, because the ones on this phone may be older and a kit would be left out without a word. */
+let tally={view:'left',day:'',kits:null,lists:{},title:'',at:0};
+
+/**
+ * The day that counting was last opened, by hand or by plan. Counts since then belong together also when it stayed open for a few days.
+ * @param {{opened: number, auto: {days: number[], at: string}[], activation: {at: number}}} c - What the lead decided.
+ * @param {number} now - Milliseconds.
+ * @returns {string} YYYY-MM-DD in Israel. Today when it was never opened in this activation.
+ */
+function openedOn(c,now){
+  const today=dayOf(now), started=c.activation?.at||0, noon=Date.parse(today+'T12:00:00Z');
+  const planned=Array.from({length:8},(_,i)=>new Date(noon-i*864e5)).find((d,i)=>c.auto.some(a=>a.days.includes(d.getUTCDay())&&(i||a.at<=hourOf(now))));
+  const days=[c.opened>started?dayOf(c.opened):'',planned?planned.toISOString().slice(0,10):''].filter(d=>d&&d>=(started?dayOf(started):''));
+  return days.sort().pop()||today;
+}
+/** @returns {string} The first day whose counts are included, YYYY-MM-DD. */
+const tallyDay=()=>tally.day||openedOn(C.company,companyNow());
+/** @param {object} k - A kit from the sheet. @returns {boolean} True when it was counted since the chosen day. */
+const isIn=k=>!!k.at&&dayOf(k.at)>=tallyDay();
+/** @param {object} l - A line of a count. @returns {string} Its state against the standard of now, which may have changed since the count. */
+const lineState=l=>l.count===''?ST.un:!['תקין','חסר','עודף'].includes(l.status)?l.status:l.count<l.std?'חסר':l.count>l.std?'עודף':'תקין';
+/** @param {object} k - A kit from the sheet. @returns {object[]} Lines of its count that are not in order, with their state in `status`. */
+const badLines=k=>isIn(k)?k.lines.map(l=>({...l,status:lineState(l)})).filter(l=>l.status!=='תקין'):[];
+/** @param {string} k - Kit key. @returns {string} Its short name. */
+const kitLabel=k=>tally.lists[k]?.label||k;
+/** @param {number[]} nos - In order. @returns {string} The numbers, with three or more in a row as one range. */
+function rangeText(nos){
+  const runs=[]; nos.forEach(n=>{ const r=runs.at(-1); if(r&&r[1]===n-1) r[1]=n; else runs.push([n,n]); });
+  return runs.map(([a,b])=>a===b?`${a}`:b===a+1?`${a}, ${b}`:ST.to(a,b)).join(', ');
+}
+/** @param {object[]} kits - From the sheet. @returns {string} Their names and numbers. A kit the company has one of goes without a number. */
+function kitsText(kits){
+  const nos=new Map(); kits.forEach(k=>nos.set(k.kit,[...(nos.get(k.kit)||[]),k.no]));
+  return [...nos].map(([k,list])=>tally.kits.filter(x=>x.kit===k).length>1?`${kitLabel(k)} ${rangeText(list)}`:kitLabel(k)).join(' · ');
+}
+/** @param {object[]} list @param {Function} id - Makes a text of an item. @returns {Array[]} [text, items], in the order they first appear. */
+function groupBy(list,id){ const out=new Map(); list.forEach(x=>{ const k=id(x); out.set(k,[...(out.get(k)||[]),x]); }); return [...out]; }
+/** @param {object[]} list - Items with a place. @param {Function} at - Gives the place. @returns {Array[]} [place, items], in the order of the lists, with an unknown place last. */
+const byPlaces=(list,at)=>{ const order=l=>LOCS.includes(l)?LOCS.indexOf(l):LOCS.length+!l; return groupBy(list,at).sort(([a],[b])=>order(a)-order(b)); };
+
+/** Asks the sheet for the drug count and shows it on the lead's screen. @returns {Promise<void>} Side effects: network, and fills its place. */
+async function showTally(){
+  const fill=text=>{ const box=$('#tl'); if(box) keepPlace(box,()=>{ box.innerHTML=`<h2>${ST.title}</h2><p class="sub">${text}</p>`; }); };
+  if(tally.kits) drawTally(); else fill(ST.asking);
+  const j=await post({action:'leadCount',by:S.name,...leadCode()}).catch(()=>null);
+  if(!j?.ok||!Array.isArray(j.kits)){ tally.kits=null; return fill(esc(j?.error||ST.noNet)); }
+  Object.assign(tally,{kits:j.kits,lists:j.lists||KITS,title:String(j.title||ST.title),at:companyNow()});
+  const box=$('#tl'); if(box) keepPlace(box,drawTally);
+}
+/** @param {string} name - HTML. @param {number} n @param {number} all @returns {string} HTML of a line with how many of all were counted. */
+const partHtml=(name,n,all)=>`<div class="part"><span>${name}</span><div class="meter"><i style="width:${all?n/all*100:0}%"></i></div><b class="${n===all?'ok':''}">${ST.of(n,all)}</b></div>`;
+/** Draws how much was counted, and the chosen view. Side effects: fills its place on the lead's screen. */
+function drawTally(){
+  const box=$('#tl'), {kits}=tally, done=kits.filter(isIn), bad=kits.filter(k=>badLines(k).length).length, names={...ST.views,...(byPlace()&&{team:ST.byBag})}; if(!box) return;
+  box.innerHTML=`<h2>${ST.title}</h2><div class="tally">${done.length} <small>${ST.counted(kits.length)}</small></div>
+    <div class="due"><label for="tl-d">${ST.since}</label><input type="date" id="tl-d" value="${tallyDay()}" max="${dayOf(companyNow())}"></div>
+    <p class="sub">${ST.updated(hourOf(tally.at))} · <button type="button" class="link" id="tl-r">${ST.again}</button></p>
+    ${groupBy(kits,k=>tally.lists[k.kit]?.company?ST.company:kitLabel(k.kit)).map(([name,list])=>partHtml(esc(name),list.filter(isIn).length,list.length)).join('')}
+    ${bad?`<p class="bad"><b>${ST.bad(bad)}</b></p>`:''}
+    <button type="button" class="soft" id="tl-s" style="width:100%;margin:10px 0">${ST.sheet}</button>
+    <div class="box3">${Object.entries(names).map(([v,t])=>`<button type="button" data-tv="${v}" class="${v===tally.view?'y':''}" aria-pressed="${v===tally.view}">${t}</button>`).join('')}</div>
+    <div id="tl-v">${{left:leftHtml,done:doneHtml,team:teamHtml}[tally.view]()}</div>`;
+  $$('[data-tv]').forEach(b=>b.onclick=()=>{ tally.view=b.dataset.tv; drawTally(); });
+  $('#tl-d').onchange=e=>{ tally.day=e.target.value; drawTally(); };
+  $('#tl-r').onclick=showTally; $('#tl-s').onclick=vCountSheet;
+}
+/** @returns {string} HTML of who holds a kit that was not counted, under each place, and of such kits that nobody is registered for. */
+function leftHtml(){
+  const left=tally.kits.filter(k=>!isIn(k)), held=tally.kits.filter(k=>k.holder), free=left.filter(k=>!k.holder); if(!left.length) return `<p class="ok">${ST.all}</p>`;
+  const person=([,list])=>{ const wait=list.filter(k=>!isIn(k)); return wait.length?`<div class="rec rtop"><div class="name"><b>${esc(list[0].holder)}</b><div class="sub">${esc(kitsText(wait))}</div></div><span class="wait">${list.length>1?ST.of(list.length-wait.length,list.length):ST.not}</span></div>`:''; };
+  return byPlaces(held,k=>k.place).map(([loc,list])=>{ const html=groupBy(list,k=>plainName(k.holder)).map(person).join(''); return html&&`<h3>📍 ${esc(loc||ST.noPlace)}</h3>${html}`; }).join('')
+    +(free.length?`<h3>${ST.nobody}</h3>${groupBy(free,k=>k.kit).map(([,list])=>`<div>${esc(kitsText(list))}</div>`).join('')}<p class="sub">${ST.nobodyAbout}</p>`:'');
+}
+/** @param {string} at - ISO time. @returns {string} The hour, after the date when it was not today. */
+const whenText=at=>(dayOf(at)===dayOf(companyNow())?'':`${dateText(dayOf(at),false)} `)+hourOf(at);
+/** @param {string} day - YYYY-MM-DD. @param {boolean} [year] @returns {string} The date as people write it. */
+const dateText=(day,year=true)=>day.split('-').map(Number).reverse().slice(0,year?3:2).join('.');
+/** @returns {string} HTML of who counted, what, where and when. Kits that one person counted together are one line. */
+function doneHtml(){
+  const done=tally.kits.filter(isIn).sort((a,b)=>a.at<b.at?-1:1); if(!done.length) return `<p class="sub">${ST.none}</p>`;
+  return groupBy(done,k=>[plainName(k.by),k.loc,whenText(k.at)].join('|')).map(([,list])=>{
+    const bad=list.flatMap(k=>badLines(k).map(l=>problemText(l)+(list.length>1?`, ${kitsText([k])}`:'')));
+    return `<div class="rec rtop"><div class="name"><b>${esc(list[0].by)}</b> · 📍 ${esc(list[0].loc||ST.noPlace)}<div>${esc(kitsText(list))}</div>${bad.map(t=>`<div class="bad"><b>${esc(t)}</b></div>`).join('')||`<div class="ok">${ST.fine}</div>`}</div><b>${whenText(list[0].at)}</b></div>`;
+  }).join('')+`<p class="sub">${ST.doneAbout}</p>`;
+}
+/** @returns {string} HTML of the bags of each team, or of each bag number when the checks go by ambulances, and of the medics in each place. */
+function teamHtml(){
+  const bags=BAGS.filter(b=>tally.kits.some(k=>k.kit===b)), at=(b,no)=>tally.kits.find(k=>k.kit===b&&k.no===no), nos=[...new Set(tally.kits.filter(k=>bags.includes(k.kit)).map(k=>k.no))].sort((a,b)=>a-b);
+  const cell=k=>!k?'<td></td>':isIn(k)?`<td class="${badLines(k).length?'n':'y'}"><b>${badLines(k).length?esc(badLines(k)[0].status):'✓'} ${whenText(k.at)}</b><small>${esc(k.by)}</small></td>`:`<td class="w"><b>${ST.un}</b><small>${k.holder?esc(ST.with(k.holder)):ST.free}</small></td>`;
+  const car=no=>{ const a=byPlace()&&carList().find(x=>x.bag===no); return a?`<small><bdi>${esc(a.car)}</bdi></small>`:''; };
+  const full=nos.filter(no=>bags.every(b=>!at(b,no)||isIn(at(b,no)))).length;
+  const medics=byPlaces(tally.kits.filter(k=>k.kit==='medic'&&(k.holder||isIn(k))),k=>isIn(k)?k.loc:k.place);
+  return (nos.length?`<p class="sub">${byPlace()?ST.bags(full,nos.length):ST.teams(full,nos.length)}</p><table class="pairs"><thead><tr><th>${byPlace()?ST.bag:ST.team}</th>${bags.map(b=>`<th>${esc(kitLabel(b))}</th>`).join('')}</tr></thead>
+    <tbody>${nos.map(no=>`<tr><th>${no}${car(no)}</th>${bags.map(b=>cell(at(b,no))).join('')}</tr>`).join('')}</tbody></table>${byPlace()?'':`<p class="sub">${ST.teamAbout}</p>`}`:'')
+    +(medics.length?`<h3>${ST.medics}</h3>${medics.map(([loc,list])=>partHtml(`📍 ${esc(loc||ST.noPlace)}`,list.filter(isIn).length,list.length)).join('')}<p class="sub">${ST.medicsAbout}</p>`:'');
+}
+
+/* ---- the summary that is sent on ---- */
+/* It is laid out like the printed form, and drawn as a picture inside a PDF, because the app has no library and a PDF written by hand cannot show Hebrew letters. */
+const SHT={
+  head:['מס״ד','מק״ט','ערכה','מספר ערכות בפלוגה','תת ערכה','כמות תתי ערכות','פריט','לבודד','כמות תקן סה״כ בפלוגה','כמות בספירה','הערות'], std:'תקן סה״כ', found:'מצאי סה״כ',
+  part:(n,all)=>`ספירה חלקית: נספרו ${n} מתוך ${all} ערכות`, full:all=>`נספרו כל ${all} הערכות`, left:nos=>`לא נספרו: ${nos}`, leftOne:'לא נספרה', no:n=>`מס׳ ${n}: `, less:n=>`חסר ${n}`, more:n=>`עודף ${n}`,
+  present:'נוכחים בספירה:', date:'תאריך:', sign:'חתימת קצין סופר:', about:'כך ייראה הדף. "כמות בספירה" כוללת רק ערכות שנספרו מהיום שנבחר. נוכחים וחתימה ממלאים ביד. אפשר לגלול את הדף הצידה.', share:'שליחה', save:'הורדה', back:'→ חזרה', failed:'הדף לא נוצר. לנסות שוב.',
+};
+/**
+ * What the summary says: a line for each drug of each part of a kit, and the total of each drug.
+ * @returns {{kits: {mkt: string, name: string, n: number, groups: {sub: string, units: number|string, rows: {drug: string, one: number, std: number, count: number|string, note: string}[]}[]}[], totals: {drug: string, std: number, count: number|string}[]}}
+ *   `count` is '' when nobody counted it, because 0 would say that none was found.
+ */
+function sheetData(){
+  const totals=new Map(), kits=groupBy(tally.kits,k=>k.kit).map(([key,all])=>{
+    const K=tally.lists[key], done=all.filter(isIn), left=all.filter(k=>!isIn(k)).map(k=>k.no); let first=true;
+    return {mkt:K.mkt,name:K.name,n:all.length,groups:K.groups.map(g=>({sub:g.sub.replace(/\s*×\s*\d+$/,''),units:g.sub&&g.sealed?g.units:'',rows:g.rows.map(d=>{
+      const each=d.pk*(g.sealed?g.units:1), notes=first&&left.length?[all.length>1?SHT.left(rangeText(left)):SHT.leftOne]:[]; first=false;
+      const found=done.map(k=>{ const l=k.lines.find(x=>plainName(x.sub)===plainName(g.sub)&&plainName(x.drug)===plainName(d.drug)); notes.push(...lineNote(k,l,all.length>1)); return l?.count??''; }).filter(n=>n!=='');
+      const count=found.length?found.reduce((a,b)=>a+ +b,0):'';
+      const t=totals.get(d.drug)||{drug:d.drug,std:0,count:''}; totals.set(d.drug,t); t.std+=each*all.length; if(count!=='') t.count=+t.count+count;
+      return {drug:d.drug,one:d.pk,std:each*all.length,count,note:notes.join(' · ')};
+    })}))};
+  });
+  return {kits,totals:[...totals.values()]};
+}
+/** @param {object} k - A counted kit. @param {object} [l] - Its line of one drug. @param {boolean} many - Whether to say which number it is. @returns {string[]} What to write about it, if anything. */
+function lineNote(k,l,many){
+  const gap=l?l.std-l.count:0, state=l?lineState(l):ST.un, said=state===ST.un?[state]:[gap>0&&SHT.less(gap),gap<0&&SHT.more(-gap),!['תקין','חסר','עודף'].includes(state)&&state].filter(Boolean);
+  return said.length?[(many?SHT.no(k.no):'')+said.join(', ')]:[];
+}
+const PAPER={w:2480,h:1754,edge:70,font:'system-ui,-apple-system,"Segoe UI",Arial,sans-serif',cols:[84,190,400,150,220,120,220,100,170,140,546]}; // A4 on its side. The columns fill the width between the edges.
+/** @param {CanvasRenderingContext2D} g @param {string} text @param {number} width @returns {string[]} The text in lines that fit the width. */
+function wrapped(g,text,width){
+  const lines=['']; String(text).split(' ').forEach(word=>{ const next=[lines.at(-1),word].filter(Boolean).join(' '); if(g.measureText(next).width<=width||!lines.at(-1)) lines[lines.length-1]=next; else lines.push(word); }); return lines;
+}
+/** @param {CanvasRenderingContext2D} g @param {number} right @param {number} top @param {number} w @param {number} h @param {string|number} text @param {string} [fill] - Background. Side effects: draws one cell with its text in the middle. */
+function cellOn(g,right,top,w,h,text,fill){
+  if(fill){ g.fillStyle=fill; g.fillRect(right-w,top,w,h); }
+  g.strokeStyle='#333'; g.lineWidth=2; g.strokeRect(right-w,top,w,h); g.fillStyle='#111';
+  const lines=wrapped(g,text,w-14); lines.forEach((t,i)=>g.fillText(t,right-w/2,top+h/2+(i-(lines.length-1)/2)*30));
+}
+/**
+ * Draws the summary. What is too long for the page makes all of it smaller, so nothing is ever cut off.
+ * @returns {HTMLCanvasElement}
+ */
+function drawSheet(){
+  const c=document.createElement('canvas'), g=c.getContext('2d'), {w,h,edge,cols,font}=PAPER, {kits,totals}=sheetData(), right=w-edge; c.width=w; c.height=h;
+  const face=(size,bold='')=>{ g.font=`${bold} ${size}px ${font}`; }, lead=i=>right-cols.slice(0,i).reduce((a,b)=>a+b,0); face(25);
+  const high=(text,i)=>Math.max(42,wrapped(g,text,cols[i]-14).length*30+12);
+  const groups=kits.flatMap(k=>k.groups.map(p=>({p,rows:p.rows.map(r=>Math.max(high(r.drug,6),high(r.note,10)))})));
+  groups.forEach(x=>{ x.rows[x.rows.length-1]+=Math.max(0,high(x.p.sub,4)-x.rows.reduce((a,b)=>a+b,0)); });
+  const kitHigh=k=>groups.filter(x=>k.groups.includes(x.p)).reduce((a,x)=>a+x.rows.reduce((m,n)=>m+n,0),0);
+  kits.forEach(k=>{ const last=groups.find(x=>x.p===k.groups.at(-1)); last.rows[last.rows.length-1]+=Math.max(0,high(k.name,2)-kitHigh(k)); });
+  const top=170, table=top+110+kits.reduce((a,k)=>a+kitHigh(k),0), end=table+40+3*50+40+3*56, fit=Math.min(1,(h-edge/2)/end);
+  g.fillStyle='#fff'; g.fillRect(0,0,w,h); g.translate(w/2*(1-fit),0); g.scale(fit,fit); g.direction='rtl'; g.textBaseline='middle'; g.textAlign='center'; g.fillStyle='#111';
+  const done=tally.kits.filter(isIn), n=done.length, all=tally.kits.length;
+  face(54,'bold'); g.fillText(tally.title,w/2,75); face(28,n<all?'bold':''); if(n<all) g.fillStyle='#b91c1c'; g.fillText(n<all?SHT.part(n,all):SHT.full(all),w/2,130);
+  face(25,'bold'); SHT.head.forEach((t,i)=>cellOn(g,lead(i),top,cols[i],110,t,'#e3e8e4')); face(25);
+  let y=top+110;
+  kits.forEach((k,i)=>{
+    const tall=kitHigh(k); [i+1,k.mkt,k.name,k.n].forEach((t,x)=>cellOn(g,lead(x),y,cols[x],tall,t));
+    groups.filter(x=>k.groups.includes(x.p)).forEach(({p,rows})=>{
+      const sum=rows.reduce((a,b)=>a+b,0); cellOn(g,lead(4),y,cols[4],sum,p.sub); cellOn(g,lead(5),y,cols[5],sum,p.units);
+      p.rows.forEach((r,ri)=>{ [r.drug,r.one,r.std,r.count,r.note].forEach((t,x)=>cellOn(g,lead(6+x),y,cols[6+x],rows[ri],t,x===3&&r.count!==''&&r.count<r.std?'#fee2e2':'')); y+=rows[ri]; });
+    });
+  });
+  y+=40; const first=170, one=Math.min(300,(right-edge-first)/Math.max(1,totals.length));
+  [['',t=>t.drug],[SHT.std,t=>t.std],[SHT.found,t=>t.count]].forEach(([name,of],i)=>{ face(25,'bold'); cellOn(g,right,y,first,50,name,i===2?'#fef3c7':'#e3e8e4'); if(i) face(25); totals.forEach((t,x)=>cellOn(g,right-first-x*one,y,one,50,of(t),i===2?'#fef3c7':i?'':'#e3e8e4')); y+=50; });
+  y+=40; g.textAlign='right'; face(28);
+  [[SHT.present,''],[SHT.date,datesText(done)],[SHT.sign,'']].forEach(([t,v])=>{ g.fillStyle='#111'; g.fillText(t,right,y+28); const x=right-g.measureText(t).width-14; if(v) g.fillText(v,x,y+28); else g.fillRect(x-560,y+44,560,2); y+=56; });
+  return c;
+}
+/** @param {object[]} done - The counted kits. @returns {string} The day they were counted, or the first and the last. */
+function datesText(done){ const days=done.map(k=>dayOf(k.at)).sort(); return !days.length?'':days[0]===days.at(-1)?dateText(days[0]):ST.to(dateText(days[0]),dateText(days.at(-1))); }
+/**
+ * Wraps a picture in a PDF of one A4 page on its side.
+ * @param {string} jpeg - Data URL.
+ * @param {number} w - Pixels.
+ * @param {number} h
+ * @returns {Uint8Array}
+ */
+function pdfOf(jpeg,w,h){
+  const picture=atob(jpeg.split(',')[1]), draw='q 842 0 0 595 0 0 cm /P Do Q', at=[]; let out='%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+  ['<</Type/Catalog/Pages 2 0 R>>','<</Type/Pages/Kids[3 0 R]/Count 1>>','<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Resources<</XObject<</P 5 0 R>>>>/Contents 4 0 R>>',
+    `<</Length ${draw.length}>>\nstream\n${draw}\nendstream`,`<</Type/XObject/Subtype/Image/Width ${w}/Height ${h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${picture.length}>>\nstream\n${picture}\nendstream`]
+    .forEach((text,i)=>{ at.push(out.length); out+=`${i+1} 0 obj\n${text}\nendobj\n`; });
+  const table=out.length; out+=`xref\n0 6\n0000000000 65535 f \n${at.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`;
+  return Uint8Array.from(out,ch=>ch.charCodeAt(0));
+}
+/** Shows the summary, with buttons that send it to another app or save it. The file is made before a button is pressed, because an iPhone refuses to share after a wait. Side effects: replaces the screen. */
+function vCountSheet(){
+  let jpeg, file;
+  try{ const c=drawSheet(); jpeg=c.toDataURL('image/jpeg',.9); file=new File([pdfOf(jpeg,c.width,c.height)],`${tally.title} ${dateText(dayOf(companyNow()))}.pdf`,{type:'application/pdf'}); }
+  catch(e){ return toast(SHT.failed,5000); }
+  const share=!!navigator.canShare?.({files:[file]});
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${SHT.back}</button></div><div class="card"><h2>${esc(tally.title)}</h2><p class="sub">${SHT.about}</p>
+    ${share?`<button type="button" class="primary" id="sh">${SHT.share}</button>`:''}<button type="button" class="${share?'':'primary'}" id="dl" style="width:100%;margin-top:8px">${SHT.save}</button><div class="paper"><img src="${jpeg}" alt="${esc(tally.title)}"></div></div>`;
+  scrollTo(0,0); $('#bk').onclick=()=>go('company');
+  if(share) $('#sh').onclick=()=>navigator.share({files:[file]}).catch(()=>{}); // closing the list of apps is not a failure
+  $('#dl').onclick=()=>{ const a=document.createElement('a'), url=URL.createObjectURL(file); a.href=url; a.download=file.name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),60e3); };
 }
 
 

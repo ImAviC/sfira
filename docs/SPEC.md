@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 25, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 28, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -93,6 +93,7 @@ Nobody can start a count until the equipment lead opens counting for the company
 | "סגירת ספירת הסמים עכשיו" | Closes it now. Deletes nothing, and holds against a planned opening that already passed that day |
 | "פתיחה אוטומטית של ספירת הסמים" | Opens counting on chosen days at a chosen hour, until the end of the day. Several hours can be set for different days |
 | "קבלת תיק באפליקציה" | Turns the full handover on or off, see below. It starts as off |
+| "ספירת הסמים" | Shows who counted and who did not, and makes the summary that is sent on, see below. Needs reception |
 | "מי מחזיק מה" | Shows who holds each number, see above. Needs reception |
 | "בדיקה יומית היום" | Shows which teams checked today and what has to be completed. Needs reception |
 | "בדיקה שבועית, השבוע" | Shows which kits each team checked this week and what has to be completed. Needs reception |
@@ -106,6 +107,28 @@ Nobody can start a count until the equipment lead opens counting for the company
 - Closing never stops a count under way, a report waiting to be sent, or receiving a bag. The receiver accepts reports whether counting is open or not.
 - An open screen that nobody touched moves to the closed one when the app next hears about it. Kits being marked in storage mode are left alone.
 - With a receiver from before version 13 counting is always open, the full handover is on, and the lead needs no code.
+
+### The summary of the drug count
+
+"ספירת הסמים" in הפלוגה shows the lead and the admin how far the count is. It needs reception, and "רענון" asks again.
+
+- At the top: how many of all the numbered kits were counted, then the same for each type, with the kits of the whole company as one line, and how many counted kits have a shortage, a surplus, a passed expiry or a drug that was not counted, against the standards of now.
+- A kit is in when its newest count was made on or after the day in "נספר מיום". It starts as the day that counting was last opened, by hand or by plan, in this activation, or today. An earlier day can be chosen, for a count that was opened again to finish it.
+
+| View | What it shows |
+|---|---|
+| "לא ספרו" | Under each place, who holds a kit that was not counted, and which. Then the kits that were not counted and nobody is registered for. They may be in storage or with someone who is not registered |
+| "ספרו" | Who made each count, what, where and when, and what was wrong. The name is of whoever counted, also when someone else holds the kit |
+| "לפי צוות" | The vest and the אר״ן bag of each number, which is usually the team's, with who counted or who holds it. Medics are under places, because they choose no team for the drug count |
+
+When the checks go by ambulances, the third view is "לפי תיק", with the ambulance beside its bag number.
+
+**"דף מסכם להורדה ולשליחה"** makes one A4 page in the layout of the printed form: each kit with its parts and drugs, the standard for one and for the company, the counted quantity and remarks, then the total of each drug. "שליחה" opens the phone's own list of apps, where the phone can, and "הורדה" saves the PDF.
+
+- Quantities are of the counted kits only. The remarks name the numbers that were not counted, and what was missing or over in the others. The page says when the count is partial. What nobody counted has an empty quantity, not 0, also in the totals.
+- The date is of the counts. Who was present and the signature stay empty, to be filled in by hand. The app never fills them in.
+- The page is made on the phone and is not kept there or in the sheet. Its title comes from the receiver.
+- A receiver from before version 28 does not know the request, and then the card shows its error.
 
 ### Admin
 
@@ -450,6 +473,7 @@ The app tries to send after each report, when it opens, when reception returns, 
   - In `free`, 0 as the number means any other number of that kit that this phone has. The phone sends it when a reply with a chosen number was lost.
   - Both return `{ok, again: true}` and change nothing when a newer activation started.
   - `holders` takes `kit` and returns `{ok, holders: [{no, by}]}`.
+  - With the lead's or the admin's code, `leadCount` returns `{ok, title, lists, kits: [{kit, no, holder, place, by, at, loc, lines: [{sub, drug, count, std, status}]}]}`: every numbered kit that the company has. `kit` is its key in the lists. `holder` and `place` are of whoever is registered for its drugs, and `by`, `at` (ISO time) and `loc` of its newest count since the activation started. Each is empty when there is none, and then `lines` is too. `count` is the total of all batches, or empty. `place` is the one of the last count, unless the kit was taken after it. `lists` are the `kits` of the lists, because the phone may hold older ones. `title` is the title of the summary that is sent on.
   - With the lead's or the admin's code, `leadHolders` returns `{ok, holders: [{kit, no, part, by, loc, counted, problems: [{sub, drug, status, count, std}]}]}`. `counted` is an ISO time or empty. `leadRoom` returns `{ok, held: [{kit, no, by}], teams: {kit: number of teams that checked it this week}, checks: [as `company` below]}` for the storage room. `kit` is a key there, and `checks` has the newest look at the room and the newest check of each kit and number in it since the activation started. `leadFree` takes `kit`, `no`, `parts` and `from`, the holder on the screen, and returns the same list. It is refused when someone else holds the number by now.
 - The company: `{code, action: "company"}` returns `{ok, company: {opened, closed, auto: [{days, at}], handover, activation: {id, at}, daily?: {key: true or false}, cars: {on, rev, id, last, list: [{n, car, type, bag, loc}]}}, now}`. `cars` are the ambulances by place: `on` when the checks go by them, `rev` a number that grows with every change, and `n` the number that stays with an ambulance. A receiver from before version 27 sends no `cars`, and then the app shows nothing about places of ambulances. `daily` says which extras the daily check asks about, and is missing until the lead chose. `opened` and `closed` are when each was last pressed, in milliseconds. `days` are 0 to 6 from Sunday, and `at` is `HH:MM` in Israel. `now` is the receiver's time, which the phone uses here when its own clock is more than a minute off. A reply without `company` comes from a receiver before version 13.
 - The equipment lead: `{code, leadCode, action, by, ...}`, or with `adminCode`, returns `{ok, company, now}` or `{ok: false, error, wrongLead?}`. `leadLogin` changes nothing. `leadSet` takes any of `open` (true or false), `auto`, `handover` and `daily` (`{key: true or false}`), and changes only those. `leadActivate` takes `id`, `prev` (the activation the phone knew), `counts` (`{key: number}`), `locs` and `cars` (`{on: true, list}` when the checks go by place, and nothing by teams), and returns also `config`, `version` and `summary` as `adminConfig`. Repeating an `id` is harmless. When another phone started one in the meantime it is refused. A receiver before version 14 sends no `activation`, and the app then does not offer a new one.
@@ -587,10 +611,11 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 16. **An activation started from a phone with version 26 goes by teams**, because that version cannot send the ambulances. The lead can choose places afterwards.
 17. **By place, unclear checks are not counted in the storage room.** Until the lead chooses their ambulance, a kit without a number that they name is among those that nobody is known to have.
 18. **A phone that already has the expiries of a check keeps them** when someone gives the check to another ambulance by hand in the sheet.
+19. **A count that is opened again on another day seems to start over in the summary**, until the lead chooses the first day in "נספר מיום". A plan that was just saved also counts as if it had opened on its last day.
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 27. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 28. Each needs its own agreed spec before work starts.
 
 - **More kits in the weekly check**, as their lists arrive.
 - **Controlled-drug log**: beyond the bag handovers of section 4, each receipt, use, transfer, breakage and expiry as its own entry, ideally confirmed by two people, with the balance calculated from the entries. The official forms remain the formal record.
@@ -668,3 +693,4 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 60. As the lead, move that ambulance to another place. Open the medic's phone and expect "גם את/ה עברת?". Press "כן, לעדכן גם אותי", and expect the new place in הגדרות and the kit still marked as checked.
 61. On a phone that still has version 26, check the same ambulance by its old team, type and vehicle number. Expect it under the same ambulance in הפלוגה.
 62. As the lead, press "חזרה לבחירה לפי צוותים". Expect every phone to ask for a team again after it is opened with reception.
+63. As the equipment lead, open הפלוגה after a few kits were counted. Expect the right number of counted kits, and the right names under each of the three views. Press "דף מסכם להורדה ולשליחה" and then "שליחה", and send the page to yourself. Expect a PDF of one page that opens, with readable Hebrew. Go back, press "הורדה", and expect the file to be saved or shown with a way back to the app.

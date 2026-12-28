@@ -63,6 +63,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - A check made by teams belongs to a listed ambulance only when team, type and vehicle number all fit (`isCarOf()`, and the same in the receiver). Anything else is for the lead to choose, never for a guess.
 - A check under way may have begun before the lead changed the way, and then its number means something else. Compare it with others through `teamNow()`. A correction always goes with the check it corrects.
 - A person's own place never changes because an ambulance moved, only by their answer.
+- The summary of the drug count (`tally`) adds up only kits counted since the chosen day (`isIn()`), and says when it is partial. Never show 0 for a kit that nobody counted, and never fill in who was present or a signature.
 - Permanent equipment never gets a button that marks it all as there. Whoever loses it pays for it.
 - An item's standard (`n`) can be null, when it is optional. People change standards in the app, so never write one in the code.
 - Handover photos live only in IndexedDB and are stored before their report. A signature must belong to the numbers shown with it, so any way back to the numbers clears it.
