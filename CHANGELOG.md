@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 30
+
+- "רענון" in the lead's summary of the drug count now shows that it is working ("מרענן…") and says when the summary is up to date. With no reception the button stays, to try again.
+
 ## Version 28
 
 - The equipment lead sees in הפלוגה how the drug count is going: how many of all the kits were counted, in all and of each type, who did not count yet and where they are, who counted what and when, and the vest and bag of each team.

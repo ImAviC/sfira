@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 28, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 30, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -110,7 +110,7 @@ Nobody can start a count until the equipment lead opens counting for the company
 
 ### The summary of the drug count
 
-"ספירת הסמים" in הפלוגה shows the lead and the admin how far the count is. It needs reception, and "רענון" asks again.
+"ספירת הסמים" in הפלוגה shows the lead and the admin how far the count is. It needs reception, and "רענון" asks again. While the sheet is asked the button says "מרענן…" and cannot be pressed, and after a tap "הסיכום מעודכן" says that the answer came, because the numbers may be the same. With no numbers on the screen yet the card says "בודק…" instead. When the screen is drawn again before the answer, it asks again and there is no such message. When a request fails the numbers are removed, so that old ones are not taken for new, and "רענון" stays. Only the newest request decides what is shown.
 
 - At the top: how many of all the numbered kits were counted, then the same for each type, with the kits of the whole company as one line, and how many counted kits have a shortage, a surplus, a passed expiry or a drug that was not counted, against the standards of now.
 - A kit is in when its newest count was made on or after the day in "נספר מיום". It starts as the day that counting was last opened, by hand or by plan, in this activation, or today. An earlier day can be chosen, for a count that was opened again to finish it.
@@ -615,7 +615,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 28. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 30. Each needs its own agreed spec before work starts.
 
 - **More kits in the weekly check**, as their lists arrive.
 - **Controlled-drug log**: beyond the bag handovers of section 4, each receipt, use, transfer, breakage and expiry as its own entry, ideally confirmed by two people, with the balance calculated from the entries. The official forms remain the formal record.
@@ -693,4 +693,4 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 60. As the lead, move that ambulance to another place. Open the medic's phone and expect "גם את/ה עברת?". Press "כן, לעדכן גם אותי", and expect the new place in הגדרות and the kit still marked as checked.
 61. On a phone that still has version 26, check the same ambulance by its old team, type and vehicle number. Expect it under the same ambulance in הפלוגה.
 62. As the lead, press "חזרה לבחירה לפי צוותים". Expect every phone to ask for a team again after it is opened with reception.
-63. As the equipment lead, open הפלוגה after a few kits were counted. Expect the right number of counted kits, and the right names under each of the three views. Press "דף מסכם להורדה ולשליחה" and then "שליחה", and send the page to yourself. Expect a PDF of one page that opens, with readable Hebrew. Go back, press "הורדה", and expect the file to be saved or shown with a way back to the app.
+63. As the equipment lead, open הפלוגה after a few kits were counted. Expect the right number of counted kits, and the right names under each of the three views. Press "דף מסכם להורדה ולשליחה" and then "שליחה", and send the page to yourself. Expect a PDF of one page that opens, with readable Hebrew. Go back, press "הורדה", and expect the file to be saved or shown with a way back to the app. Then press "רענון": expect "מרענן…" at once, and "הסיכום מעודכן" within a few seconds.

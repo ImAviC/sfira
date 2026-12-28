@@ -132,6 +132,7 @@ summary{cursor:pointer;min-height:32px}
 .box3 .n{background:var(--badbg);border-color:var(--bad);color:var(--bad);font-weight:700}
 .bigno{font-size:84px;font-weight:800;color:var(--pri);line-height:1.15}
 .link{border:0;background:none;padding:0 4px;color:var(--pri);text-decoration:underline}
+.link:disabled{color:var(--muted);text-decoration:none}
 .did{border:0;background:none;color:var(--ok);font-weight:700}
 .did.n{color:var(--bad)}
 .row label.name{margin:0;font-size:16px;color:var(--ink)}
@@ -204,7 +205,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='28';
+const VER='30';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -2732,15 +2733,16 @@ function wireRelease(){
 
 /* ---- the drug count of the company ---- */
 const ST={
-  title:'ספירת הסמים', asking:'בודק…', noNet:'אין חיבור לגיליון. צריך קליטה כדי לראות את הסיכום.', since:'נספר מיום', updated:at=>`מעודכן ל-${at}`, again:'רענון', of:(n,all)=>`${n} מתוך ${all}`, counted:all=>`מתוך ${all} ערכות נספרו`,
+  title:'ספירת הסמים', asking:'בודק…', noNet:'אין חיבור לגיליון. צריך קליטה כדי לראות את הסיכום.', since:'נספר מיום', updated:at=>`מעודכן ל-${at}`, again:'רענון', busy:'מרענן…', fresh:'הסיכום מעודכן', of:(n,all)=>`${n} מתוך ${all}`, counted:all=>`מתוך ${all} ערכות נספרו`,
   company:'ציוד פלוגתי', bad:n=>n===1?'בערכה אחת יש מה לבדוק: חוסר, עודף, תוקף שעבר או פריט שלא נספר':`ב-${n} ערכות יש מה לבדוק: חוסר, עודף, תוקף שעבר או פריט שלא נספר`, views:{left:'לא ספרו',done:'ספרו',team:'לפי צוות'}, byBag:'לפי תיק', bag:'תיק',
   all:'כל הערכות נספרו ✓', none:'עוד אף אחד לא ספר.', not:'לא ספר/ה', nobody:'לא רשומות על אף אחד', nobodyAbout:'אולי במחסן, או אצל מישהו שעוד לא נרשם.', noPlace:'מיקום לא ידוע', fine:'הכול תקין ✓', to:(a,b)=>`${a} עד ${b}`,
   doneAbout:'השם הוא של מי שספר/ה, גם אם הערכה רשומה על מישהו אחר.', team:'צוות', teams:(n,all)=>`${n} מתוך ${all} צוותים סיימו`, bags:(n,all)=>`ב-${n} מתוך ${all} מספרים נספר הכול`, teamAbout:'לפי המספר של הווסט והתיק. בדרך כלל הוא מספר הצוות.', un:'לא נספר', with:by=>`אצל ${by}`, free:'לא רשום על אף אחד',
   medics:'חובשים, לפי מיקום', medicsAbout:'חובש לא בוחר צוות בספירת הסמים, לכן כאן לפי מיקום. רק ערכות שרשומות על מישהו או שנספרו.', sheet:'דף מסכם להורדה ולשליחה',
 };
 /* What the lead sees of the count: the view, the first day whose counts are included ('' for the last opening), and the newest answer of the sheet with its time.
-   The lists come with the answer, because the ones on this phone may be older and a kit would be left out without a word. */
-let tally={view:'left',day:'',kits:null,lists:{},title:'',at:0};
+   The lists come with the answer, because the ones on this phone may be older and a kit would be left out without a word.
+   `ask` numbers the requests, and `busy` is true until the newest one ends. */
+let tally={view:'left',day:'',kits:null,lists:{},title:'',at:0,ask:0,busy:false};
 
 /**
  * The day that counting was last opened, by hand or by plan. Counts since then belong together also when it stayed open for a few days.
@@ -2779,14 +2781,22 @@ function groupBy(list,id){ const out=new Map(); list.forEach(x=>{ const k=id(x);
 /** @param {object[]} list - Items with a place. @param {Function} at - Gives the place. @returns {Array[]} [place, items], in the order of the lists, with an unknown place last. */
 const byPlaces=(list,at)=>{ const order=l=>LOCS.includes(l)?LOCS.indexOf(l):LOCS.length+!l; return groupBy(list,at).sort(([a],[b])=>order(a)-order(b)); };
 
-/** Asks the sheet for the drug count and shows it on the lead's screen. @returns {Promise<void>} Side effects: network, and fills its place. */
+/** @returns {string} HTML of the button that asks the sheet again. It says so while a request is under way, because the sheet can take a few seconds and the numbers may come back the same. */
+const againHtml=()=>`<button type="button" class="link" id="tl-r" ${tally.busy?'disabled':''}>${tally.busy?ST.busy:ST.again}</button>`;
+/** Wires againHtml(). A tap also says when the answer came. */
+function wireAgain(){ $('#tl-r').onclick=async()=>{ if(await showTally()&&$('#tl')) toast(ST.fresh); }; }
+/** Asks the sheet for the drug count and shows it on the lead's screen. @returns {Promise<boolean>} True when this request brought the numbers shown. Side effects: network, and fills its place. */
 async function showTally(){
-  const fill=text=>{ const box=$('#tl'); if(box) keepPlace(box,()=>{ box.innerHTML=`<h2>${ST.title}</h2><p class="sub">${text}</p>`; }); };
-  if(tally.kits) drawTally(); else fill(ST.asking);
+  const id=++tally.ask, redraw=draw=>{ const box=$('#tl'); if(box) keepPlace(box,draw); };
+  const note=text=>redraw(()=>{ $('#tl').innerHTML=`<h2>${ST.title}</h2><p class="sub">${text}${tally.busy?'':` · ${againHtml()}`}</p>`; if(!tally.busy) wireAgain(); });
+  tally.busy=true;
+  if(tally.kits) redraw(drawTally); else note(ST.asking);
   const j=await post({action:'leadCount',by:S.name,...leadCode()}).catch(()=>null);
-  if(!j?.ok||!Array.isArray(j.kits)){ tally.kits=null; return fill(esc(j?.error||ST.noNet)); }
+  if(id!==tally.ask) return false; // a newer request decides what is shown
+  tally.busy=false;
+  if(!j?.ok||!Array.isArray(j.kits)){ tally.kits=null; note(esc(j?.error||ST.noNet)); return false; }
   Object.assign(tally,{kits:j.kits,lists:j.lists||KITS,title:String(j.title||ST.title),at:companyNow()});
-  const box=$('#tl'); if(box) keepPlace(box,drawTally);
+  redraw(drawTally); return true;
 }
 /** @param {string} name - HTML. @param {number} n @param {number} all @returns {string} HTML of a line with how many of all were counted. */
 const partHtml=(name,n,all)=>`<div class="part"><span>${name}</span><div class="meter"><i style="width:${all?n/all*100:0}%"></i></div><b class="${n===all?'ok':''}">${ST.of(n,all)}</b></div>`;
@@ -2795,7 +2805,7 @@ function drawTally(){
   const box=$('#tl'), {kits}=tally, done=kits.filter(isIn), bad=kits.filter(k=>badLines(k).length).length, names={...ST.views,...(byPlace()&&{team:ST.byBag})}; if(!box) return;
   box.innerHTML=`<h2>${ST.title}</h2><div class="tally">${done.length} <small>${ST.counted(kits.length)}</small></div>
     <div class="due"><label for="tl-d">${ST.since}</label><input type="date" id="tl-d" value="${tallyDay()}" max="${dayOf(companyNow())}"></div>
-    <p class="sub">${ST.updated(hourOf(tally.at))} · <button type="button" class="link" id="tl-r">${ST.again}</button></p>
+    <p class="sub">${ST.updated(hourOf(tally.at))} · ${againHtml()}</p>
     ${groupBy(kits,k=>tally.lists[k.kit]?.company?ST.company:kitLabel(k.kit)).map(([name,list])=>partHtml(esc(name),list.filter(isIn).length,list.length)).join('')}
     ${bad?`<p class="bad"><b>${ST.bad(bad)}</b></p>`:''}
     <button type="button" class="soft" id="tl-s" style="width:100%;margin:10px 0">${ST.sheet}</button>
@@ -2803,7 +2813,7 @@ function drawTally(){
     <div id="tl-v">${{left:leftHtml,done:doneHtml,team:teamHtml}[tally.view]()}</div>`;
   $$('[data-tv]').forEach(b=>b.onclick=()=>{ tally.view=b.dataset.tv; drawTally(); });
   $('#tl-d').onchange=e=>{ tally.day=e.target.value; drawTally(); };
-  $('#tl-r').onclick=showTally; $('#tl-s').onclick=vCountSheet;
+  wireAgain(); $('#tl-s').onclick=vCountSheet;
 }
 /** @returns {string} HTML of who holds a kit that was not counted, under each place, and of such kits that nobody is registered for. */
 function leftHtml(){
