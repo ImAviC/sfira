@@ -53,6 +53,12 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Expiries of the weekly check (`exps`, kept in `S.weekExps`) are filled in from the last check of that kit. Read them through `lineMarks()`: `''` means that none is written on the item, null that a person cleared it. Never fill in a quantity there either.
 - Never write "חתום" about a closed kit or box where soldiers see it. The words are in `SEAL`: "בפלומבה או בשקית".
 - The company's own equipment (`weekly.company`) is a weekly check with team 0. It belongs to the lead in הפלוגה, never to the בדיקות tab, and is kept apart from the teams on the phone and in the receiver.
+- A kit marked `personal` in the weekly list belongs to a person (`crewOf()`, `person: true`, team 0, its number in `copy`). It is in no ambulance's list and never in the lead's table of teams. Tell checks of the בדיקות tab from the lead's with `ofSoldiers()`, never by the team alone. `whose` is the owner and `by` who checked: read the owner through `ownerOf()`.
+- A sent check is never changed. A correction is a new report with `fixes`, timed after the first one, and it needs the first one's `marks`. The receiver returns `marks` only to a phone that asks for that team or number. Write whose check it is through `kitName()` and the summary through `sumHtml()`.
+- The storage room (`weekly.room`) has no fixed list: it is what the company has and nobody is known to hold (`S.room`). A number registered to nobody may still be with someone, so never count one as missing unless the lead chose "לא יודעים", and never fill in how many kits without numbers are there.
+- Checks with team 0 are of the company's own equipment, of the storage room, or of a kit in it. Tell them apart with `inRoom()`. They never reach the teams.
+- An item can stand in for another one (`or`). Decide what is missing through `isLow()`, never by comparing a quantity with `n`.
+- An item of the daily check with `more` has only a least number. How many there are is typed each time (`isTyped()`), and no button fills it in.
 - Permanent equipment never gets a button that marks it all as there. Whoever loses it pays for it.
 - An item's standard (`n`) can be null, when it is optional. People change standards in the app, so never write one in the code.
 - Handover photos live only in IndexedDB and are stored before their report. A signature must belong to the numbers shown with it, so any way back to the numbers clears it.

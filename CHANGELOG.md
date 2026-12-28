@@ -2,6 +2,16 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 26
+
+- In the weekly check a vest belongs to a person and not to an ambulance. Everyone checks their own once a week by its number, in any team or in none, and can also check the vest of someone else.
+- The equipment lead sees in הפלוגה who has not checked their vest yet, and who checked for whom.
+- A weekly check that was sent can be opened again: "✓ נבדק" shows its summary, and "תיקון הבדיקה" corrects only what changed. The first check stays in the sheet, and the correction is a line of its own.
+- In the daily check, some items ask how many there are. More than the least is fine, and fewer is a shortage.
+- The equipment lead checks the storage room (מחסן פלוגתי) in הפלוגה. Each week one screen shows what the company has and nobody is registered as holding, and the lead marks what is there. About once a month the contents of each kit there are checked.
+- What is not there is a shortage only when the lead says that nobody knows where it is.
+- In the weekly check a disposable part can stand in for a reusable one, where the lists say so. It was reported as a shortage.
+
 ## Version 25
 
 - A number of a vest, a bag or a medic's kit belongs to one person. A number that someone holds cannot be chosen, and the app says who has it.

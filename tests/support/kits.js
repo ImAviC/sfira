@@ -13,7 +13,8 @@ const config = {
       { title: 'חלק ראשון', items: [{ item: 'דבר א', n: 3, asks: [{ q: 'נקי?', bad: 'לא נקי' }] }, { item: 'דבר ב', n: 1 }] },
       { title: 'חלק שני', note: 'לא פותחים.', items: [
         { item: 'דבר ג', n: 1, als: true }, { item: 'דבר ד', n: 1, als: true, when: 'cold' },
-        { item: 'דבר ה', n: 1, asks: [{ q: 'מלא?', bad: 'לא מלא' }] }, { item: 'דבר ו', n: 1, optional: true }] },
+        { item: 'דבר ה', n: 1, asks: [{ q: 'מלא?', bad: 'לא מלא' }] }, { item: 'דבר ו', n: 1, optional: true },
+        { item: 'דבר ז', n: 2, more: true }] },
     ],
   },
   // The weekly check and its sealed kits, sent with the lists since version 19.
@@ -25,7 +26,7 @@ const config = {
         { kind: 'stock', title: 'תא דמה', items: [{ item: 'מלאי א', n: 4, exp: true }, { item: 'מלאי ב', n: 2 }] }] },
       { key: 'device', label: 'מכשיר דמה', short: 'מכש', n: 1, als: true, parts: [
         { kind: 'device', title: 'פועל?', asks: [{ q: 'מהבהב?', bad: 'לא מהבהב' }, { q: 'מצפצף?', bad: 'לא מצפצף' }] },
-        { kind: 'stock', title: 'חלפים', items: [{ item: 'חלף א', n: 1 }] }] },
+        { kind: 'stock', title: 'חלפים', items: [{ item: 'חלף א', n: 1 }, { item: 'חלף חד פעמי', n: 2 }, { item: 'חלף רב פעמי', n: 1, or: 'חלף חד פעמי' }] }] },
       { key: 'pouch', label: 'נרתיק דמה', short: 'נרת', n: 3, parts: [{ kind: 'stock', title: 'נרתיק', items: [{ item: 'מלאי א', n: 2 }] }] },
       { key: 'extra', label: 'תוספת דמה', short: 'תוס', n: 1, optional: true, parts: [{ kind: 'stock', title: 'תוספת', items: [{ item: 'מלאי ג', n: null, optional: true }] }] },
     ],
@@ -35,7 +36,10 @@ const config = {
       { kind: 'gear', title: 'תיבות', items: [{ item: 'תיבה א', n: 1 }, { item: 'תיבה ב', n: 1 }] },
       { kind: 'stock', title: 'תיבה א, מגש', items: [{ item: 'מלאי ד', n: 5, exp: true }, { item: 'מלאי ה', n: 1000 }] }] },
     look: { key: 'storeLook', label: 'ציוד דמה פלוגתי, תיבות', parts: [{ kind: 'gear', title: 'התיבות כאן?', items: [{ item: 'תיבה א', n: 1 }, { item: 'תיבה ב', n: 1 }] }] } },
+    // What the lead looks for in the storage room, sent since version 26.
+    room: { key: 'room', label: 'מחסן דמה', days: 31, numbered: ['vest', 'medic'], loose: [{ key: 'device', of: 'device' }, { key: 'extra' }], packs: [{ item: 'ארז דמה', n: 3 }] },
   },
+  others: { device: { label: 'מכשיר דמה', n: 3 } },
   locs: ['אתר א', 'אתר ב', 'מחסן פלוגתי'],
   kits: {
     vest: {
@@ -58,4 +62,8 @@ const config = {
   },
 };
 
-module.exports = { config, CODE: 'TESTCODE', ADMIN_CODE: 'TESTADMIN', LEAD_CODE: 'TESTLEAD' };
+/* Kits of the weekly check that belong to a person, sent since version 26. A test adds them to `config.weekly.kits`. */
+const personal = [['vest', 'ווסט דמה א', 1], ['medic', 'ווסט דמה ב', 3]].map(([key, label, n]) => ({ key, label, short: label, n, personal: true,
+  parts: [{ kind: 'stock', title: 'כיסים', items: [{ item: 'מלאי ו', n: 2, exp: true }] }] }));
+
+module.exports = { config, personal, CODE: 'TESTCODE', ADMIN_CODE: 'TESTADMIN', LEAD_CODE: 'TESTLEAD' };
