@@ -59,6 +59,10 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Checks with team 0 are of the company's own equipment, of the storage room, or of a kit in it. Tell them apart with `inRoom()`. They never reach the teams.
 - An item can stand in for another one (`or`). Decide what is missing through `isLow()`, never by comparing a quantity with `n`.
 - An item of the daily check with `more` has only a least number. How many there are is typed each time (`isTyped()`), and no button fills it in.
+- The lead chooses whether checks go by teams or by the ambulances of a list (`byPlace()`). An ambulance's number (`amb`) stays with it and sits in `team` too. Get the chosen one through `crewNow()`, never from `S.crew`, and name whose check it is through `whose()` or `whereIs()`.
+- A check made by teams belongs to a listed ambulance only when team, type and vehicle number all fit (`isCarOf()`, and the same in the receiver). Anything else is for the lead to choose, never for a guess.
+- A check under way may have begun before the lead changed the way, and then its number means something else. Compare it with others through `teamNow()`. A correction always goes with the check it corrects.
+- A person's own place never changes because an ambulance moved, only by their answer.
 - Permanent equipment never gets a button that marks it all as there. Whoever loses it pays for it.
 - An item's standard (`n`) can be null, when it is optional. People change standards in the app, so never write one in the code.
 - Handover photos live only in IndexedDB and are stored before their report. A signature must belong to the numbers shown with it, so any way back to the numbers clears it.

@@ -94,6 +94,7 @@ function activate(r, body) {
     if (r.company.activation.id !== body.prev) return { ok: false, error: 'כבר התחילה הפעלה חדשה מטלפון אחר. צריך לחזור למסך הפלוגה.' };
     const at = Date.now(), set = kits => Object.fromEntries(Object.entries(kits || {}).map(([k, K]) => [k, { ...K, n: body.counts[k] ?? K.n }]));
     Object.assign(r.company, { closed: at, activation: { id: body.id, at } });
+    if (r.company.cars) { let { last } = r.company.cars; const list = (body.cars?.list || []).map(a => ({ ...a, n: ++last })); r.company.cars = { on: !!body.cars, rev: r.company.cars.rev + 1, id: '', last, list }; }
     r.config = { ...r.config, kits: set(r.config.kits), others: set(r.config.others), locs: body.locs };
   }
   return { ...lists(r.config), summary: r.summaryFails, company: r.company };
@@ -122,9 +123,11 @@ function leadReply(r, body) {
   if (body.leadCode !== LEAD_CODE && body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד אחראי/ת צר״פ שגוי', wrongLead: true };
   if (body.action === 'leadHolders') return leadHolders(r); // only a question, so tests that look for changes do not see it
   if (body.action === 'leadRoom') return leadRoom(r);
+  if (body.action === 'leadCars') { const list = body.list || (r.company.cars.list.length ? r.company.cars.list : r.suggested); return { ok: true, list, unclear: unclearIn(r, list) }; }
   if (body.action === 'leadPeople') return people(r);
   r.lead.push(body);
   if (body.action === 'leadActivate') return activate(r, body);
+  if (body.action === 'leadCarsSet') return setCars(r, body);
   if (body.action === 'leadStandards') { setStandards(r.config, body.changes); return lists(r.config); }
   if (body.action === 'leadFree') r.holds.filter(h => h.by === body.from && body.parts.some(part => sameHold(h, { ...body, part }))).forEach(h => { h.by = ''; });
   if (body.action === 'leadFree') return leadHolders(r);
@@ -228,17 +231,55 @@ function todayReply(r, body) {
   return { ok: true, counted: counted.map(({ id, kit, no, by, ts, ho }) => ({ id, kit, no, by, at: ts, ...(ho && { hand: true }) })), counting: r.counting.filter(asked) };
 }
 
-/** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @param {number} [team] - Whose checks keep their dates and marks. @returns {object[]} The newest check of each team, or of each kit of a team, as Code.js returns them. */
+/**
+ * Which ambulance of the list a check belongs to, as Code.js decides.
+ * @param {object[]} list - From `r.company.cars`. @param {object} d - The check. @returns {number} Its number, or 0 when it is not clear.
+ */
+function carOf(list, d) {
+  const digits = car => String(car).replace(/\D/g, '');
+  return list.find(a => (d.amb ? a.n === d.amb : a.n === d.team && a.type === d.type && digits(a.car) === digits(d.car)))?.n || 0;
+}
+/** @param {object} r - The stand-in receiver. @param {object} x - A report. @param {'daily'|'weekly'} part @returns {object|null} The check under its team, or under its ambulance when the lead chose places. Null when it fits none. */
+function placed(r, x, part) {
+  if (!r.company?.cars?.on || !x[part].team) return x[part];
+  const n = r.places[x.id] || carOf(r.company.cars.list, x[part]); return n ? { ...x[part], team: n, amb: n } : null;
+}
+/** @param {object} r - The stand-in receiver. @param {object[]} list @returns {object[]} The checks that fit no ambulance, as Code.js returns them. */
+const unclearIn = (r, list) => r.log.filter(x => ['daily', 'weekly'].includes(x.part) && x[x.part].team && !r.places[x.id] && !carOf(list, x[x.part])).map(x => {
+  const d = x[x.part]; return { id: x.id, part: x.part, kit: r.config.weekly.kits.find(k => k.key === d.kit)?.label || '', copy: d.copy || 1, team: d.team, type: d.type, car: d.car, by: x.by, at: x.ts, guess: list.find(a => a.car === d.car)?.n || 0 };
+});
+/**
+ * Changes the ambulances as Code.js does, without its checks of the list, which are tested in sfira-backend.
+ * @param {object} r - The stand-in receiver. @param {object} body - The request. @returns {object} The reply.
+ * Side effects: changes `r.company.cars` and `r.places`.
+ */
+function setCars(r, body) {
+  const was = r.company.cars, reply = () => ({ ok: true, company: r.company, unclear: unclearIn(r, r.company.cars.list) });
+  if (was.id === body.id) return reply();
+  if (was.rev !== body.rev) return { ok: false, error: 'הרשימה השתנתה בינתיים מטלפון אחר. צריך לחזור למסך הפלוגה.' };
+  let last = Math.max(was.last, ...(body.list || []).map(a => a.n));
+  const list = body.list ? body.list.map(a => ({ ...a, n: a.n > 0 ? a.n : ++last })) : was.list;
+  for (const [id, n] of Object.entries(body.picks || {})) r.places[id] = n < 0 ? list[-n - 1].n : n;
+  r.company.cars = { on: body.on ?? was.on, rev: was.rev + 1, id: body.id, last, list };
+  return reply();
+}
+
+/** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @param {number} [team] - Whose checks keep their dates and marks. @returns {object[]} The newest check of each team or ambulance, or of each kit of one, as Code.js returns them. */
 function checksReply(r, part, team) {
   const newest = new Map(), checks = r.log.filter(x => x.part === part).sort((a, b) => (a.ts < b.ts ? -1 : 1));
-  for (const x of checks) newest.set([x[part].team, x[part].kit, x[part].copy].join('|'), { ...x[part], ...(!(team && x[part].team === team) && { exps: undefined, marks: undefined }), id: x.id, by: x.by, at: x.ts });
+  for (const { x, d } of checks.map(c => ({ x: c, d: placed(r, c, part) }))) {
+    if (d) newest.set([d.team, d.kit, d.copy].join('|'), { ...d, ...(!(team && d.team === team) && { exps: undefined, marks: undefined }), id: x.id, by: x.by, at: x.ts });
+  }
   return [...newest.values()].filter(x => part !== 'weekly' || x.team).sort((a, b) => a.team - b.team);
 }
 
 /** @param {object} r - The stand-in receiver. @param {number} [team] @returns {object[]} The expiry dates of the newest weekly check of each kit since the activation, as Code.js returns them. */
 function expsReply(r, team) {
-  const newest = new Map(), checks = r.log.filter(x => x.part === 'weekly' && x.weekly.exps && x.weekly.team && (!team || x.weekly.team === team) && Date.parse(x.ts) >= r.company.activation.at).sort((a, b) => (a.ts < b.ts ? -1 : 1));
-  for (const { ts, weekly: { team: t, kit, copy, exps } } of checks) newest.set([t, kit, copy].join('|'), { team: t, kit, copy, at: ts, exps });
+  const newest = new Map(), checks = r.log.filter(x => x.part === 'weekly' && x.weekly.exps && x.weekly.team && Date.parse(x.ts) >= r.company.activation.at).sort((a, b) => (a.ts < b.ts ? -1 : 1));
+  for (const x of checks) {
+    const d = placed(r, x, 'weekly'); if (!d || (team && d.team !== team)) continue;
+    newest.set([d.team, d.kit, d.copy].join('|'), { team: d.team, kit: d.kit, copy: d.copy, at: x.ts, exps: d.exps, ...(d.amb && { amb: d.amb }) });
+  }
   return [...newest.values()];
 }
 
@@ -266,6 +307,7 @@ function teamless(r, wanted) {
  * `now` is left out unless a test sets it, because most tests with a clock of their own change only the phone's.
  * `code` is the access code it accepts, `missing` the items that have no line in סמים, and `hangs` picks reports whose request gets no answer.
  * `holds` is who holds each number: kit, no, part, by, phone and loc. Delete `config.holds` to answer like a script from before version 25.
+ * `company.cars` are the ambulances by place. Delete it to answer like a script from before version 27. `suggested` is the first list the lead gets, and `places` the ambulance chosen for an unclear check, by its id.
  * `rows` is what the sheet holds for a kit, and `admin` keeps the admin requests that had the right admin code.
  * @returns {Promise<object>} The server plus `mode`, `config`, `log` (reports kept), `posts` (ids in each request)
  *   and `release`.
@@ -304,7 +346,7 @@ async function startReceiver() {
     });
   });
   return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], holds: [], photos: [], asks: [], counting: [], old: false, lead: [], companyAsks: 0,
-    company: { opened: Date.now(), closed: 0, auto: [], handover: true, activation: { id: '', at: 0 } },
+    company: { opened: Date.now(), closed: 0, auto: [], handover: true, activation: { id: '', at: 0 }, cars: { on: false, rev: 0, id: '', last: 0, list: [] } }, places: {}, suggested: [],
     rows: [{ sub: '', drug: 'פריט א', tak: 9, count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א', status: 'חסר' }], release: () => {} });
 }
 
