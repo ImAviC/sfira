@@ -122,6 +122,7 @@ function setStandards({ daily, weekly }, changes) {
 function leadReply(r, body) {
   if (body.leadCode !== LEAD_CODE && body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד אחראי/ת צר״פ שגוי', wrongLead: true };
   if (body.action === 'leadHolders') return leadHolders(r); // only a question, so tests that look for changes do not see it
+  if (body.action === 'leadCount') return leadCount(r);
   if (body.action === 'leadRoom') return leadRoom(r);
   if (body.action === 'leadCars') { const list = body.list || (r.company.cars.list.length ? r.company.cars.list : r.suggested); return { ok: true, list, unclear: unclearIn(r, list) }; }
   if (body.action === 'leadPeople') return people(r);
@@ -179,6 +180,21 @@ function passHolds(r, records) {
     if (r.holds.find(h => sameHold(h, k))?.at >= at) continue; // something newer is there
     r.holds = [...r.holds.filter(h => !sameHold(h, k)), { ...k, by: x.by, phone: x.phone, loc: x.loc, at }];
   }
+}
+
+/**
+ * The drug count for the lead, as Code.js returns it, from the lists, `r.holds` and `r.log`.
+ * @param {object} r - The stand-in receiver.
+ * @returns {object} The reply.
+ */
+function leadCount(r) {
+  const kits = Object.entries(r.config.kits).flatMap(([kit, K]) => Array.from({ length: K.n }, (_, i) => {
+    const no = i + 1, h = r.holds.find(x => x.by && sameHold(x, { kit: K.name, no }));
+    const c = r.log.filter(x => x.kit === K.name && +x.no === no && x.rows?.length).sort((a, b) => (a.ts < b.ts ? 1 : -1))[0];
+    const lines = (c?.rows || []).map(l => ({ sub: l.sub, drug: l.drug, count: l.count, std: l.tak, status: l.status }));
+    return { kit, no, holder: h?.by || '', place: h?.loc || '', by: c?.by || '', at: c ? new Date(c.ts).toISOString() : '', loc: c?.loc || '', lines };
+  }));
+  return { ok: true, title: 'סיכום דמה', lists: r.config.kits, kits };
 }
 
 /** @param {object} r - The stand-in receiver. @returns {object} What the lead sees: who holds what, with `counted` and `problems` as a test set them in `r.holds`. */
