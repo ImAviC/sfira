@@ -2,6 +2,8 @@
 // The keys vest / aran / tisp / medic are the ones index.html looks up by name.
 const config = {
   unit: 'בדיקה',
+  // Tells the app that the receiver keeps who holds each number, since version 25.
+  holds: true,
   // Permanent equipment, sent with the lists since version 17.
   gear: { vest: [{ item: 'ציוד א', n: 1 }, { item: 'ציוד ב', n: 1 }], aran: [{ item: 'ציוד ג', n: 1 }, { item: 'ציוד ד', n: 2 }, { item: 'ציוד ה', n: 1 }] },
   // The daily check, sent with the lists since version 18.
