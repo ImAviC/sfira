@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 32
+
+- In הפלוגה, the lists of what is missing, what to order, what expires and the like start closed, so the whole screen is easier to go over. Each shows how many entries it has, and opens and closes with a tap.
+
 ## Version 30
 
 - "רענון" in the lead's summary of the drug count now shows that it is working ("מרענן…") and says when the summary is up to date. With no reception the button stays, to try again.

@@ -303,6 +303,28 @@ test('the lead sees what was checked this week and what to complete', async ({ p
   for (const text of ['צוותים 1, 3', 'חסרים 4', 'צוות 3 · תיק דמה · אבד', 'לא חד', month(1).split('-').reverse().join('/'), '<b>שלום</b>']) await expect(week).toContainText(text);
 });
 
+test('the lists of what is missing start closed with their number, and what the lead opened stays open', async ({ phone, receiver }) => {
+  const low = item => ({ item, box: '', n: 1, std: 4, why: '', gear: false });
+  receiver.log.push(report('a', { missing: [low('מלאי א'), low('מלאי ו')] }));
+  await phone.start(LEAD);
+  await phone.tab('company');
+  const order = phone.page.locator('[data-fold="order"]'), item = order.getByText('מלאי א');
+  await expect(order.locator('summary')).toHaveText('מה להזמין (2)');
+  await expect(item).toBeHidden();
+  await order.locator('summary').click();
+  await expect(item).toBeVisible();
+  // Opening the count draws the whole screen again.
+  await phone.page.click('#cl');
+  await expect(phone.page.locator('#op')).toBeVisible();
+  await expect(item).toBeVisible();
+  await order.locator('summary').click();
+  await expect(item).toBeHidden();
+  await order.locator('summary').click();
+  await phone.tab('outbox'); await phone.tab('company');
+  await expect(order).toBeVisible();
+  await expect(item).toBeHidden();
+});
+
 test('the lead changes standards after seeing what changes, and the checks use them', async ({ phone, receiver }) => {
   await phone.start(LEAD);
   await phone.tab('company');

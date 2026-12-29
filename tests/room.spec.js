@@ -73,6 +73,9 @@ test('something that is not there is a shortage only when nobody knows where it 
   expect(away).toEqual([{ item: 'דמה 1 3', n: 1, who: '<b>דנה</b>' }, { item: 'מכשיר דמה', n: 1, who: '' }, { item: 'ארז דמה', n: 1, who: '' }]);
   expect(here).toEqual([{ kit: 'medic', no: 5 }, { kit: 'device', n: 2 }]);
   await phone.page.click('#back');
+  await expect(card(phone).locator('.rec').first()).toBeHidden();
+  await card(phone).getByText('מה להשלים (2)').click();
+  await expect(card(phone).locator('.rec').first()).toBeVisible();
   await expect(card(phone)).toContainText('לא יודעים איפה');
   await expect(card(phone)).not.toContainText('דמה 1 3');
   receiver.holds.push(held(MEDIC, 6, 'טל'));

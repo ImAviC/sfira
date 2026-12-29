@@ -120,6 +120,9 @@ test('the lead sees who has not checked, what is missing and who is done', async
   await expect(card).toContainText('נבדקו 3 מתוך 5');
   await expect(card.locator('h3')).toHaveText(['עוד לא בדקו (2)', 'מה צריך להשלים (2)', 'נבדקו ותקינים (1)']);
   await expect(card.locator('.rec').filter({ hasText: '<b>יעל</b>' })).toContainText('ווסט דמה ב 1 · 📍 אתר ב');
+  await expect(card.locator('.rec').filter({ hasText: 'דנה' })).toBeHidden();
+  await card.locator('summary').click();
+  await expect(card.locator('.rec').filter({ hasText: 'דנה' })).toBeVisible();
   await expect(card.locator('.rec').filter({ hasText: 'דנה' })).toContainText('מלאי ו: יש 1 מתוך 2');
   await expect(card).not.toContainText('לא מחזיק');
   await expect(week.locator('th')).not.toContainText(['ווסט']);
