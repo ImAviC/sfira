@@ -214,8 +214,14 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='35';
+const VER='36';
 let KITS={}, LOCS=[];
+/**
+ * The name of a drug as people see it. Reports, the last count and the sheet know a drug by its name in the lists, so this one is only ever shown, never stored or compared.
+ * @param {string} name - A drug or an item, as in the lists.
+ * @returns {string} With the generic name in brackets, when the receiver sent one.
+ */
+const named=name=>{ const generic=S.cfg?.generics?.[name]; return typeof generic==='string'?`${name} (${generic})`:name; };
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
 /** @param {string} l - A place. @returns {boolean} True for the storage room, by either name. */
@@ -872,7 +878,7 @@ const lotsLine=x=>x.lots?x.lots.map(l=>`<div class="sub">${l.batch?'אצווה '
  */
 function rowHtml(k,no,g,r,gi,ri,t){
   return `<div class="row" data-g="${gi}" data-r="${ri}" data-t="${t}">
-    <div class="lots" data-kind="drug">${lotsHtml('drug',`${esc(r.drug)}<div class="sub">תקן: ${t}</div>`,lastLots(S.last[lkey(k,no,g.sub,r.drug)]))}</div>
+    <div class="lots" data-kind="drug">${lotsHtml('drug',`${esc(named(r.drug))}<div class="sub">תקן: ${t}</div>`,lastLots(S.last[lkey(k,no,g.sub,r.drug)]))}</div>
     ${flagBox()}
   </div>`;
 }
@@ -888,7 +894,7 @@ function openGroup(k,no,g,gi){
 function looseBox(g){
   return `<div class="loose hidden"><p class="sub">כמה נשאר בסך הכל בתוך ${esc(g.unitName)} שנפתחו?</p>
     <div class="toolbar"><button type="button" class="soft none">לא נשאר כלום</button></div>
-    ${g.rows.map((r,ri)=>`<div class="rtop line"><div class="name">${esc(r.drug)}<div class="sub max"></div></div><div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" class="left" data-r="${ri}" value="" aria-label="נשאר ${esc(r.drug)}"><button type="button" class="pl">+</button></div></div>`).join('')}</div>`;
+    ${g.rows.map((r,ri)=>`<div class="rtop line"><div class="name">${esc(named(r.drug))}<div class="sub max"></div></div><div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" class="left" data-r="${ri}" value="" aria-label="נשאר ${esc(r.drug)}"><button type="button" class="pl">+</button></div></div>`).join('')}</div>`;
 }
 /* How a sealed kit is said to be sealed. Soldiers know the seal and the bag, and may not understand "חתום". */
 const SEAL={by:'בפלומבה או בשקית',ask:'הפלומבה או השקית סגורה ושלמה?',opened:'הפלומבה או השקית נפתחה',whole:'סגור בפלומבה או בשקית'};
@@ -1209,7 +1215,7 @@ function notSaved(btn){ btn.disabled=false; btn.textContent='נסה/י שוב'; 
  */
 async function showSaved(out,ids,fine='הכל תקין.',back={text:'חזרה',view:S.role==='q'||admin?'count':'outbox'}){
   allowSending(ids);
-  const issues=out.flatMap(r=>r.rows.filter(x=>x.status!=='תקין').map(x=>`${KITS[r.k].label} ${r.no} · ${x.drug}: ${x.status}${x.reason?' ('+x.reason+')':''}`));
+  const issues=out.flatMap(r=>r.rows.filter(x=>x.status!=='תקין').map(x=>`${KITS[r.k].label} ${r.no} · ${named(x.drug)}: ${x.status}${x.reason?' ('+x.reason+')':''}`));
   main.innerHTML=`<div class="card"><h2>נשמר ✓</h2>${issues.length?`<p class="bad">${issues.length} חריגים:</p>${issues.map(i=>`<div class="rec">${esc(i)}</div>`).join('')}`:`<p class="ok">${esc(fine)}</p>`}
     <p class="sub" id="sst">${navigator.onLine?'שולח לגיליון…':'שמור בטלפון. יישלח כשתהיה קליטה והאפליקציה פתוחה.'}</p>
     <button type="button" class="primary" id="back">${esc(back.text)}</button></div>`;
@@ -1990,7 +1996,7 @@ function gapIn(last,r,x){
  */
 function vSign(out,last){
   const gaps=out.some(r=>r.rows.some(x=>gapIn(last,r,x)!==undefined));
-  const line=(r,x)=>{ const was=gapIn(last,r,x); return `<div class="rec">${x.sub?esc(x.sub)+' · ':''}${esc(x.drug)}: <b>${x.count}</b> מתוך ${x.tak}${lotsLine(x)}${was===undefined?'':`<div class="bad">בספירה האחרונה היה ${was}</div>`}</div>`; };
+  const line=(r,x)=>{ const was=gapIn(last,r,x); return `<div class="rec">${x.sub?esc(x.sub)+' · ':''}${esc(named(x.drug))}: <b>${x.count}</b> מתוך ${x.tak}${lotsLine(x)}${was===undefined?'':`<div class="bad">בספירה האחרונה היה ${was}</div>`}</div>`; };
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ תיקון הכמויות</button></div>
     ${out.map(r=>`<div class="card kitsum"><h2>${esc(partName('drugs',r.k,r.no))}</h2><div class="sub">${esc(r.loc)}</div>${r.rows.map(x=>line(r,x)).join('')}</div>`).join('')}
     <div class="card">${gaps?`<div class="flag show" id="gapBox"><span class="msg">יש הבדל מהספירה האחרונה. מה הסיבה?</span><input id="gw" placeholder="לכתוב כאן"></div>`:''}
@@ -2293,7 +2299,7 @@ function vFix(k=Object.keys(KITS).find(x=>KITS[x].n>0),no=1){
  * @param {Object[]} rows from Code.gs
  */
 function fixRows(k,no,rows){
-  $('#fr').innerHTML=rows.length?rows.map((r,i)=>`<div class="card fix" data-i="${i}"><div class="rtop"><div class="name"><b>${esc(r.drug)}</b><div class="sub">${r.sub?esc(r.sub)+' · ':''}תקן ${r.tak} · ${r.count===''?'עוד לא נספר':(r.total===undefined?'בפועל '+esc(r.count):`באצווה הזאת ${esc(r.count)}, בכולן ${esc(r.total)}`)}${r.status?' · '+esc(r.status):''}</div>
+  $('#fr').innerHTML=rows.length?rows.map((r,i)=>`<div class="card fix" data-i="${i}"><div class="rtop"><div class="name"><b>${esc(named(r.drug))}</b><div class="sub">${r.sub?esc(r.sub)+' · ':''}תקן ${r.tak} · ${r.count===''?'עוד לא נספר':(r.total===undefined?'בפועל '+esc(r.count):`באצווה הזאת ${esc(r.count)}, בכולן ${esc(r.total)}`)}${r.status?' · '+esc(r.status):''}</div>
     <div class="sub">אצווה ${esc(r.batch||'-')} · תוקף ${esc(r.exp||'-')} · ${esc(r.loc||'-')}</div></div><button type="button" class="fx">תיקון</button></div></div>`).join(''):'<div class="card">אין שורות לערכה הזאת בגיליון.</div>';
   $$('#fr .fix').forEach(card=>$('.fx',card).onclick=()=>fixForm(card,k,no,rows[+card.dataset.i]));
 }
@@ -2360,7 +2366,7 @@ function wireSave(){
 /** Edit kits and standards. Changes stay in memory until saved. */
 function vKits(){
   const kits=edit.cfg.kits, num=(cls,v,at,min=1)=>`<input type="number" inputmode="numeric" min="${min}" class="${cls}" ${at} value="${v}">`;
-  const drug=(k,gi,d,ri)=>`<div class="rtop line"><div class="name">${esc(d.drug)}</div>${num('pk',d.pk,`data-g="${gi}" data-r="${ri}" aria-label="תקן ${esc(d.drug)}"`)}<button type="button" class="dx" data-g="${gi}" data-r="${ri}" aria-label="הסרת ${esc(d.drug)}">✕</button></div>`;
+  const drug=(k,gi,d,ri)=>`<div class="rtop line"><div class="name">${esc(named(d.drug))}</div>${num('pk',d.pk,`data-g="${gi}" data-r="${ri}" aria-label="תקן ${esc(d.drug)}"`)}<button type="button" class="dx" data-g="${gi}" data-r="${ri}" aria-label="הסרת ${esc(d.drug)}">✕</button></div>`;
   const group=(k,g,gi)=>`<h3>${esc(g.label||g.sub||'תרופות')}</h3>${g.sealed?`<div class="rtop line"><div class="name sub">כמה ${esc(g.unitName)} בכל ערכה (התקן למטה הוא ליחידה)</div>${num('un',g.units,`data-g="${gi}"`)}</div>`:''}
     ${g.rows.map((d,ri)=>drug(k,gi,d,ri)).join('')}<div class="rtop line"><input class="nd" data-g="${gi}" placeholder="תרופה חדשה"><button type="button" class="da" data-g="${gi}">הוספה</button></div>`;
   main.innerHTML=backBar+`<div class="card"><h2>ערכות ותקנים</h2><p class="sub">השינויים נשמרים רק בלחיצה על "שמירה לכולם" בתחתית המסך.</p></div>`+
@@ -2720,7 +2726,7 @@ function peopleHtml(){
   return (html||`<p class="sub">${hold.list.length?LT.noMatch:LT.nobody}</p>`)+(byPlace?`<p class="sub">${LT.placeNote}</p>`:'');
 }
 /** @param {{status: string, drug: string, sub: string, count: number, std: number}} x - A line of a count. @returns {string} What is wrong with it. */
-const problemText=x=>`${x.status}: ${x.drug}${x.sub?` (${x.sub})`:''}${x.count===x.std||x.count===''?'':`, ${x.count} מתוך ${x.std}`}`;
+const problemText=x=>`${x.status}: ${named(x.drug)}${x.sub?` (${x.sub})`:''}${x.count===x.std||x.count===''?'':`, ${x.count} מתוך ${x.std}`}`;
 /** @param {object} p - From peopleIn(). @param {boolean} places - Whether to say where. @returns {string} HTML. */
 function personHtml(p,places){
   const drugs=p.kits.filter(k=>k.parts.includes('drugs')), many=drugs.length>1, label=k=>KITS[kitKeyOf(k.kit)]?.label||k.kit;
@@ -2918,11 +2924,13 @@ function drawSheet(){
   const c=document.createElement('canvas'), g=c.getContext('2d'), {w,h,edge,cols,font}=PAPER, {kits,totals}=sheetData(), right=w-edge; c.width=w; c.height=h;
   const face=(size,bold='')=>{ g.font=`${bold} ${size}px ${font}`; }, lead=i=>right-cols.slice(0,i).reduce((a,b)=>a+b,0); face(25);
   const high=(text,i)=>Math.max(42,wrapped(g,text,cols[i]-14).length*30+12);
-  const groups=kits.flatMap(k=>k.groups.map(p=>({p,rows:p.rows.map(r=>Math.max(high(r.drug,6),high(r.note,10)))})));
+  const groups=kits.flatMap(k=>k.groups.map(p=>({p,rows:p.rows.map(r=>Math.max(high(named(r.drug),6),high(r.note,10)))})));
   groups.forEach(x=>{ x.rows[x.rows.length-1]+=Math.max(0,high(x.p.sub,4)-x.rows.reduce((a,b)=>a+b,0)); });
   const kitHigh=k=>groups.filter(x=>k.groups.includes(x.p)).reduce((a,x)=>a+x.rows.reduce((m,n)=>m+n,0),0);
   kits.forEach(k=>{ const last=groups.find(x=>x.p===k.groups.at(-1)); last.rows[last.rows.length-1]+=Math.max(0,high(k.name,2)-kitHigh(k)); });
-  const top=170, table=top+110+kits.reduce((a,k)=>a+kitHigh(k),0), end=table+40+3*50+40+3*56, fit=Math.min(1,(h-edge/2)/end);
+  const first=170, one=Math.min(300,(right-edge-first)/Math.max(1,totals.length)); face(25,'bold');
+  const names=totals.reduce((a,t)=>Math.max(a,wrapped(g,named(t.drug),one-14).length*30+12),50);
+  const top=170, table=top+110+kits.reduce((a,k)=>a+kitHigh(k),0), end=table+40+names+2*50+40+3*56, fit=Math.min(1,(h-edge/2)/end);
   g.fillStyle='#fff'; g.fillRect(0,0,w,h); g.translate(w/2*(1-fit),0); g.scale(fit,fit); g.direction='rtl'; g.textBaseline='middle'; g.textAlign='center'; g.fillStyle='#111';
   const done=tally.kits.filter(isIn), n=done.length, all=tally.kits.length;
   face(54,'bold'); g.fillText(tally.title,w/2,75); face(28,n<all?'bold':''); if(n<all) g.fillStyle='#b91c1c'; g.fillText(n<all?SHT.part(n,all):SHT.full(all),w/2,130);
@@ -2932,11 +2940,11 @@ function drawSheet(){
     const tall=kitHigh(k); [i+1,k.mkt,k.name,k.n].forEach((t,x)=>cellOn(g,lead(x),y,cols[x],tall,t));
     groups.filter(x=>k.groups.includes(x.p)).forEach(({p,rows})=>{
       const sum=rows.reduce((a,b)=>a+b,0); cellOn(g,lead(4),y,cols[4],sum,p.sub); cellOn(g,lead(5),y,cols[5],sum,p.units);
-      p.rows.forEach((r,ri)=>{ [r.drug,r.one,r.std,r.count,r.note].forEach((t,x)=>cellOn(g,lead(6+x),y,cols[6+x],rows[ri],t,x===3&&r.count!==''&&r.count<r.std?'#fee2e2':'')); y+=rows[ri]; });
+      p.rows.forEach((r,ri)=>{ [named(r.drug),r.one,r.std,r.count,r.note].forEach((t,x)=>cellOn(g,lead(6+x),y,cols[6+x],rows[ri],t,x===3&&r.count!==''&&r.count<r.std?'#fee2e2':'')); y+=rows[ri]; });
     });
   });
-  y+=40; const first=170, one=Math.min(300,(right-edge-first)/Math.max(1,totals.length));
-  [['',t=>t.drug],[SHT.std,t=>t.std],[SHT.found,t=>t.count]].forEach(([name,of],i)=>{ face(25,'bold'); cellOn(g,right,y,first,50,name,i===2?'#fef3c7':'#e3e8e4'); if(i) face(25); totals.forEach((t,x)=>cellOn(g,right-first-x*one,y,one,50,of(t),i===2?'#fef3c7':i?'':'#e3e8e4')); y+=50; });
+  y+=40;
+  [['',t=>named(t.drug)],[SHT.std,t=>t.std],[SHT.found,t=>t.count]].forEach(([name,of],i)=>{ const tall=i?50:names; face(25,'bold'); cellOn(g,right,y,first,tall,name,i===2?'#fef3c7':'#e3e8e4'); if(i) face(25); totals.forEach((t,x)=>cellOn(g,right-first-x*one,y,one,tall,of(t),i===2?'#fef3c7':i?'':'#e3e8e4')); y+=tall; });
   y+=40; g.textAlign='right'; face(28);
   [[SHT.present,''],[SHT.date,datesText(done)],[SHT.sign,'']].forEach(([t,v])=>{ g.fillStyle='#111'; g.fillText(t,right,y+28); const x=right-g.measureText(t).width-14; if(v) g.fillText(v,x,y+28); else g.fillRect(x-560,y+44,560,2); y+=56; });
   return c;
@@ -3575,7 +3583,7 @@ function wireTool(row,{g},mark,set,draw){
 /** @param {{g: object}} u - An item that is counted. @param {object} [m] - Its marks. @param {number} i - Its place on the screen. @returns {string} HTML of its line. */
 function stockHtml({g},m,i){
   const about=[g.n===null?'':WT.std(g.n),g.or?WT.or(g.or):'',g.optional?WT.optional:'',m?.was?FT.was(m.was):''].filter(Boolean).join(' · ');
-  return `<div class="rtop"><label for="n-${i}" class="name">${esc(g.item)}<div class="sub">${esc(about)}</div></label><div class="step"><button type="button" class="mn" aria-label="פחות">−</button><input type="number" inputmode="numeric" min="0" id="n-${i}" class="left" value="${esc(m?.n??'')}"><button type="button" class="pl" aria-label="יותר">+</button></div></div>
+  return `<div class="rtop"><label for="n-${i}" class="name">${esc(named(g.item))}<div class="sub">${esc(about)}</div></label><div class="step"><button type="button" class="mn" aria-label="פחות">−</button><input type="number" inputmode="numeric" min="0" id="n-${i}" class="left" value="${esc(m?.n??'')}"><button type="button" class="pl" aria-label="יותר">+</button></div></div>
     ${g.gear?`<div class="flag lowbox">${whyHtml(`w-${i}`,WT.why,WT.whys,m?.why)}</div>`:''}${g.exp?`<div class="dated hidden">${expHtml(`e-${i}`,m.exp)}</div>`:''}`;
 }
 /** Wires stockHtml(). The line is never drawn again, so that no button moves under a finger. @param {HTMLElement} row @param {object} u @param {Function} mark @param {Function} set - As for wireItem(). */
@@ -3680,7 +3688,7 @@ const FT={
 /** @param {object} kit @param {number} copy @param {object} crew - Team, or whose kit it is. @returns {object|undefined} Its newest check of this week that this phone knows of. */
 const sentCheck=(kit,copy,crew)=>crew.person?vestCheck(kit.key,copy,crew.whose,myChecks()):teamNow(crew)?weekChecks(teamNow(crew)).get(`${kit.key}|${copy}`):undefined;
 /** @param {{box?: string, item: string}} x @param {string} text @returns {string} HTML of one line of a summary. */
-const sumRec=(x,text)=>`<div class="rec"><b>${esc(x.box?`${x.box}, ${x.item}`:x.item)}</b><div class="sub">${esc(text)}</div></div>`;
+const sumRec=(x,text)=>`<div class="rec"><b>${esc((x.box?`${x.box}, `:'')+named(x.item))}</b><div class="sub">${esc(text)}</div></div>`;
 /** @param {object} d - From weekReport(), or a check from the sheet. @returns {string} HTML of what was found, and of what has to be completed. */
 function sumHtml(d){
   const lack=m=>[m.std>1?DT.of(m.n,m.std):'',m.why].filter(Boolean).join(' · '), part=(list,title,text)=>list.length?`<h3>${title(list.length)}</h3>${list.map(x=>sumRec(x,text(x))).join('')}`:'';
@@ -3840,7 +3848,7 @@ function drawPeople(waiting){
 function vestsHtml(){
   const checks=[...people.checks,...(sheetChecks.weekly||[])], all=people.held.map(h=>({h,c:vestCheck(h.kit,h.no,h.by,checks)})).sort((a,b)=>byHolder(a.h,b.h));
   if(!all.length) return `<p class="sub">${VT.nobody}</p>`;
-  const lacks=c=>[...c.missing.map(m=>`${m.item}: ${DT.of(m.n,m.std)}`),...c.faults.map(f=>`${f.item}: ${f.text}`),...c.expiring.map(x=>`${x.item}: ${WT.exp} ${expText(x.exp)}`)];
+  const lacks=c=>[...c.missing.map(m=>`${named(m.item)}: ${DT.of(m.n,m.std)}`),...c.faults.map(f=>`${named(f.item)}: ${f.text}`),...c.expiring.map(x=>`${named(x.item)}: ${WT.exp} ${expText(x.exp)}`)];
   const line=({h,c})=>{ const about=[`${weekKit(h.kit)?.label||h.kit} ${h.no}`,c?WT.when(c.at):h.loc?`📍 ${h.loc}`:'',c&&!sameName(c.by,h.by)?`${VT.did}: ${c.by}`:''].filter(Boolean).join(' · ');
     return `<div class="rec"><b>${esc(h.by)}</b><div class="sub">${esc(about)}</div>${c?lacks(c).map(t=>`<div class="bad sub">${esc(t)}</div>`).join(''):''}</div>`; };
   const part=(title,list)=>list.length?`<h3>${title(list.length)}</h3>${list.map(line).join('')}`:'', did=all.filter(x=>x.c), todo=did.filter(x=>weekTodo(x.c));
@@ -3868,7 +3876,7 @@ function lastDepot(key){
   return [...own,S.depot[key]].filter(x=>x&&new Date(x.at)>=activationAt()).sort((a,b)=>a.at<b.at?-1:1).pop();
 }
 /** @param {string} item @param {string} where @param {string} right @returns {string} HTML of one thing to complete. */
-const depotRec=(item,where,right)=>`<div class="rec rtop"><div class="name"><b>${esc(item)}</b><div class="sub">${esc(where)}</div></div><b class="bad">${esc(right)}</b></div>`;
+const depotRec=(item,where,right)=>`<div class="rec rtop"><div class="name"><b>${esc(named(item))}</b><div class="sub">${esc(where)}</div></div><b class="bad">${esc(right)}</b></div>`;
 /** @param {object} kit @param {string} name @param {string} about - HTML. @param {string} look - Class of the button. @param {string} text @returns {string} HTML of one of the two checks. */
 function depotRow(kit,name,about,look,text){
   const at=weekKey(DEPOT,kit.key,1), going=isStarted(at)&&isFresh(S.weekly.open[at]);
@@ -4090,7 +4098,7 @@ function lacksByTeam(weekly,daily){
 }
 /** @param {object[]} weekly - This week's checks. @returns {string} HTML of a card with a closed list for each team that lacks something, or ''. */
 function teamsCard(weekly){
-  const rec=x=>`<div class="rec rtop"><div class="name"><b>${esc(x.item)}</b><div class="sub">${esc([x.gear&&WT.isGear,...[...x.at].map(([at,n])=>x.at.size>1?`${at}: ${n}`:at)].filter(Boolean).join(' · '))}</div></div><b class="bad">${DT.short(x.n)}</b></div>`;
+  const rec=x=>`<div class="rec rtop"><div class="name"><b>${esc(named(x.item))}</b><div class="sub">${esc([x.gear&&WT.isGear,...[...x.at].map(([at,n])=>x.at.size>1?`${at}: ${n}`:at)].filter(Boolean).join(' · '))}</div></div><b class="bad">${DT.short(x.n)}</b></div>`;
   const part=(title,list)=>list.length?`<p class="sub from">${title}</p>${list.map(rec).join('')}`:'';
   const teams=lacksByTeam(weekly,(dailyCame&&sheetChecks.daily||[]).filter(c=>isPlaced(c)&&dayOf(c.at)===dayOf(Date.now())));
   return foldCard('teams',byPlace()?MT.lacks:WT.lacks,teams.map(t=>foldHtml(`team ${t.id}`,`<h3>${esc(t.name)} (${t.weekly.length+t.daily.length})</h3>`,part(WT.fromWeek,t.weekly)+part(WT.fromDay,t.daily),'in')),WT.lacksAbout+(dailyCame===false?` <b>${WT.noDaily}</b>`:''));
@@ -4106,7 +4114,7 @@ function weekHtml(checks){
     if(kit.als&&type==='BLS'&&!did.length) return '<td></td>';
     return todo?`<td class="n">${todo}${did.length<kit.n?`<small>${did.length}/${kit.n}</small>`:''}</td>`:did.length>=kit.n?'<td class="y">✓</td>':`<td class="o">${did.length?`${did.length}/${kit.n}`:'·'}</td>`;
   };
-  const rec=(item,sub,right)=>`<div class="rec rtop"><div class="name"><b>${esc(item)}</b><div class="sub">${esc(sub)}</div></div><b class="bad">${esc(right)}</b></div>`;
+  const rec=(item,sub,right)=>`<div class="rec rtop"><div class="name"><b>${esc(named(item))}</b><div class="sub">${esc(sub)}</div></div><b class="bad">${esc(right)}</b></div>`;
   const each=(field,make)=>all.flatMap(c=>c[field].map(x=>make(x,where(c,x))));
   // An ambulance's old dates of a kit that belongs to a person stay only until its owner checks it, and for this week at most.
   const old=c=>!!weekKit(c.kit)?.personal&&(weekOf(c.at)!==now||checks.some(x=>x.team===c.team&&x.kit===c.kit&&x.copy===c.copy&&replaced(x))), isHeld=c=>people.held.some(h=>h.kit===c.kit&&h.no===c.copy);
@@ -4450,7 +4458,7 @@ function standardLists(){
 /** @returns {{check: string, kit: string, g: object}[]} The items on the screen: those found by the search in all kits, or those of the chosen kit. */
 function standardItems(){
   const lists=standardLists().filter(l=>l.check===std.check), q=std.q.trim();
-  return lists.filter(l=>q||l.kit===std.kit).flatMap(l=>l.items.filter(g=>g.item.includes(q)).map(g=>({check:l.check,kit:l.kit,g})));
+  return lists.filter(l=>q||l.kit===std.kit).flatMap(l=>l.items.filter(g=>named(g.item).includes(q)).map(g=>({check:l.check,kit:l.kit,g})));
 }
 /** @param {{check: string, kit: string, g: object}} x @returns {string} Its key in std.changes. */
 const standardKey=x=>[x.check,x.kit,x.g.item].join('|');
@@ -4481,7 +4489,7 @@ function vStandards(){
 /** Draws the items of the screen of standards. Side effects: replaces that part of the screen. */
 function drawStandards(){
   const items=standardItems(), box=$('#sl'), count=()=>{ const n=std.changes.size, b=$('#go'); b.disabled=!n; b.textContent=n?NT.review(n):NT.none; };
-  box.innerHTML=items.map((x,i)=>{ const now=standardNow(x); return `<div class="row"><div class="rtop"><label for="n-${i}" class="name">${esc(x.g.item)}${std.q&&x.kit?`<div class="sub">${esc(x.kit)}</div>`:''}</label><div class="step"><button type="button" class="mn" aria-label="פחות">−</button><input type="number" inputmode="numeric" min="1" id="n-${i}" class="left" value="${now.n??''}"><button type="button" class="pl" aria-label="יותר">+</button></div></div>
+  box.innerHTML=items.map((x,i)=>{ const now=standardNow(x); return `<div class="row"><div class="rtop"><label for="n-${i}" class="name">${esc(named(x.g.item))}${std.q&&x.kit?`<div class="sub">${esc(x.kit)}</div>`:''}</label><div class="step"><button type="button" class="mn" aria-label="פחות">−</button><input type="number" inputmode="numeric" min="1" id="n-${i}" class="left" value="${now.n??''}"><button type="button" class="pl" aria-label="יותר">+</button></div></div>
     <div class="rtop"><div class="sub name must">${now.optional?NT.may:NT.must}</div><button type="button" class="switch" role="switch" aria-checked="${!now.optional}" aria-label="${esc(`${NT.yes}: ${x.g.item}`)}"><i></i></button></div></div>`; }).join('')||`<p class="sub">${NT.empty}</p>`;
   $$('.row',box).forEach((row,i)=>{
     const x=items[i], left=$('.left',row), keep=()=>{ changeStandard(x,{n:left.value===''?null:+left.value}); clearErr(); count(); };
@@ -4494,7 +4502,7 @@ function drawStandards(){
 /** What is about to change for the whole company. Side effects: replaces the screen. */
 function vStandardsReview(){
   const list=[...std.changes.values()], words=(x,must)=>(must?`${x.optional?NT.no:NT.yes}, `:'')+NT.std(x.n);
-  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div><div class="card" id="sr"><h2>${NT.changed(list.length)}</h2>${list.map(x=>{ const must=x.optional!==x.was.optional; return `<div class="rec rtop"><div class="name"><b>${esc(x.item)}</b><div class="sub">${esc([x.check==='daily'?DT.title:x.kit,words(x.was,must)].join(' · '))}</div></div><b>${words(x,must)}</b></div>`; }).join('')}
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div><div class="card" id="sr"><h2>${NT.changed(list.length)}</h2>${list.map(x=>{ const must=x.optional!==x.was.optional; return `<div class="rec rtop"><div class="name"><b>${esc(named(x.item))}</b><div class="sub">${esc([x.check==='daily'?DT.title:x.kit,words(x.was,must)].join(' · '))}</div></div><b>${words(x,must)}</b></div>`; }).join('')}
     <p class="sub">${NT.logged}</p></div><button type="button" class="primary" id="go">${NT.save}</button><button type="button" id="cn" style="width:100%;margin-top:8px">${NT.cancel}</button>`;
   $('#bk').onclick=vStandards; $('#cn').onclick=()=>{ std.changes.clear(); vStandards(); }; $('#go').onclick=e=>saveStandards(e.currentTarget); scrollTo(0,0);
 }
