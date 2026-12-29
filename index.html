@@ -42,6 +42,7 @@ label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 .flag{display:none;margin-top:8px;background:var(--warnbg);border-radius:8px;padding:8px}
 .flag.show{display:block}
 .flag .grid2{margin-top:4px}
+.flag:not(.unexplained) .reasons{display:none}
 .short .step input{border-color:var(--bad);background:var(--badbg)}
 .lot{border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:8px}
 .lotdel{border:0;background:none;color:var(--muted);text-decoration:underline;padding:0;font-size:14px;min-height:44px}
@@ -683,18 +684,35 @@ function kitCard(k,no,opts={}){
   </div>`;
 }
 /**
- * The box that asks for a reason. It is hidden until something is unusual.
+ * The box that says what is unusual and asks for a reason, see showFlag(). It is hidden until something is unusual.
  * @param {string} [cls] - Extra class, to tell it from the boxes of the lines inside.
  * @returns {string} HTML.
  */
-function flagBox(cls=''){ return `<div class="flag ${cls}"><span class="msg"></span><div class="grid2"><select class="why"><option value="">בחירת סיבה</option>${REASONS.map(x=>`<option>${x}</option>`).join('')}</select><input class="whyt" placeholder="או לכתוב כאן"></div></div>`; }
+function flagBox(cls=''){ return `<div class="flag ${cls}"><span class="msg"></span><div class="grid2 reasons"><select class="why"><option value="">בחירת סיבה</option>${REASONS.map(x=>`<option>${x}</option>`).join('')}</select><input class="whyt" placeholder="או לכתוב כאן"></div></div>`; }
+/**
+ * @param {string} exp - An expiry, or '' when none was typed.
+ * @returns {string} What to warn about: expired, or expires within three months. Empty when all is well.
+ */
+function expNote(exp){ const m=monthsTo(exp); return m<0?'פג תוקף':m<=3?'תוקף קרוב':''; }
+/**
+ * Shows what is unusual in a line, and asks for a reason only for what a person has to explain. An expiry explains itself.
+ * @param {HTMLElement} flag - A box made by flagBox().
+ * @param {string[]} odd - What needs a reason: a shortage, a surplus or a broken seal.
+ * @param {string} exp - The expiry, which is only warned about.
+ */
+function showFlag(flag,odd,exp){
+  const msgs=[...odd,expNote(exp)].filter(Boolean);
+  flag.classList.toggle('show',msgs.length>0); flag.classList.toggle('unexplained',odd.length>0); $('.msg',flag).textContent=msgs.join(' · ');
+}
 /**
  * Reads a reason box.
  * @param {HTMLElement} flag
- * @returns {string} The choice and the typed text, joined. Empty while the box is hidden, because its text then
+ * @returns {string} The choice and the typed text, joined. Empty while no reason is asked for, because its text then
  *   explains something that was already corrected.
  */
-function reasonIn(flag){ if(!flag.classList.contains('show')) return ''; return [$('.why',flag).value,$('.whyt',flag).value.trim()].filter(Boolean).join(': '); }
+function reasonIn(flag){ if(!flag.classList.contains('unexplained')) return ''; return [$('.why',flag).value,$('.whyt',flag).value.trim()].filter(Boolean).join(': '); }
+/** @param {HTMLElement} flag @returns {boolean} True when a reason is asked for and was not given. */
+const lacksReason=flag=>flag.classList.contains('unexplained')&&!reasonIn(flag);
 /* ---- several batches of one drug, or of one set of sealed packs ---- */
 /** The fields of a batch: class names, what is asked, and the title of a sealed set's quantity. */
 const LOT={
@@ -902,16 +920,17 @@ function closedBox(k,no,g,gi){
     <div class="note hidden" data-n="no">לא צריך לספור. אחראי/ת צר״פ יראה/תראה בגיליון שהארגז בבדיקה.</div></div>`;
 }
 /**
- * Makes a closed box work: one answer at a time, and only what belongs to it is shown.
+ * Makes a closed box work: one answer at a time, and only what belongs to it is shown. Its expiry is only warned about, but the
+ * hidden fields of a reason stay in it: a count left open before version 29 has them, and draftFields() goes by their number.
  * @param {HTMLElement} sb - The group's box. Its answer is kept in `data-seal`, as for other sealed groups.
  */
 function wireClosed(sb){
   sb._u=()=>{
-    const state=sb.dataset.seal, ex=$('.sexp',sb).value, m=monthsTo(ex), msg=!ex||m>3?'':m<0?'פג תוקף':'תוקף קרוב';
+    const state=sb.dataset.seal;
     $$('.bst',sb).forEach(b=>{ const on=b.dataset.s===state; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
     $('.here',sb).classList.toggle('hidden',state!=='yes');
     $$('.note',sb).forEach(n=>n.classList.toggle('hidden',n.dataset.n!==state));
-    $('.sflag',sb).classList.toggle('show',state==='yes'&&!!msg); $('.sflag .msg',sb).textContent=msg;
+    showFlag($('.sflag',sb),[],state==='yes'?$('.sexp',sb).value:'');
   };
   $$('.bst',sb).forEach(b=>b.onclick=()=>{ sb.dataset.seal=b.dataset.s; sb._u(); });
   $('.sexp',sb).onchange=sb._u;
@@ -924,12 +943,11 @@ function wireClosed(sb){
  * @returns {{rows: object[], exp: string}|{err: string, el: HTMLElement}} `exp` is empty unless the box is there.
  */
 function readClosed(sb,g,at){
-  const state=BOX_STATES[sb.dataset.seal], here=sb.dataset.seal==='yes', fl=$('.sflag',sb);
+  const state=BOX_STATES[sb.dataset.seal], here=sb.dataset.seal==='yes';
   if(!state) return F($('.menu',sb),`${at}מה מצב הארגז?`);
   const exp=here?$('.sexp',sb).value:''; if(here&&!exp) return F($('.sexp',sb),`${at}חסר תוקף לארגז`);
-  const why=here?reasonIn(fl):''; if(fl.classList.contains('show')&&!why) return F(fl,`${at}לבחור או לכתוב סיבה לתוקף`);
-  const status=state.status||(monthsTo(exp)<0?'פג תוקף':'תקין'), reason=[why,state.reason].filter(Boolean).join(' · ');
-  return {exp,rows:g.rows.map(r=>({sub:g.sub,drug:r.drug,tak:r.pk,count:here?r.pk:0,batch:'',exp,status,reason}))};
+  const status=state.status||(monthsTo(exp)<0?'פג תוקף':'תקין');
+  return {exp,rows:g.rows.map(r=>({sub:g.sub,drug:r.drug,tak:r.pk,count:here?r.pk:0,batch:'',exp,status,reason:state.reason}))};
 }
 /**
  * Shows the question about opened packs when some are not intact, with the most each drug can have left.
@@ -973,9 +991,9 @@ function fillStandard(k,no,row){
  */
 function wireKit(k,no,opts={}){
   const card=$(`.kit[data-kit="${k}"][data-no="${no}"]`); if(!card) return;
-  const upd=row=>{ const t=+row.dataset.t, box=$('.lots',row), n=lotsTotal(box), ex=firstExp(box), m=monthsTo(ex);
-    const msgs=[]; if(n!==null&&n<t) msgs.push('חסר '+(t-n)); if(n!==null&&n>t) msgs.push('עודף '+(n-t)); if(ex&&m<0) msgs.push('פג תוקף'); else if(ex&&m<=3) msgs.push('תוקף קרוב');
-    row.classList.toggle('short',n!==null&&n<t); $('.flag',row).classList.toggle('show',msgs.length>0); $('.flag .msg',row).textContent=msgs.join(' · ');
+  const upd=row=>{ const t=+row.dataset.t, box=$('.lots',row), n=lotsTotal(box);
+    const msgs=[]; if(n!==null&&n<t) msgs.push('חסר '+(t-n)); if(n!==null&&n>t) msgs.push('עודף '+(n-t));
+    row.classList.toggle('short',n!==null&&n<t); showFlag($('.flag',row),msgs,firstExp(box));
   };
   $$('.row',card).forEach(row=>wireLots($('.lots',row),()=>upd(row),+row.dataset.t));
   $$('.all',card).forEach(b=>b.onclick=()=>{ $$(`.row[data-g="${b.dataset.g}"]`,card).forEach(row=>fillStandard(k,no,row)); });
@@ -984,8 +1002,7 @@ function wireKit(k,no,opts={}){
     const supd=()=>{ const msgs=[]; let open=false;
       if(g.units>1){ const v=lotsTotal($('.lots',sb)); if(v!==null&&v<g.units){msgs.push(`${g.units-v} ${g.unitName} לא שלמים`);} if(v!==null&&v>g.units) msgs.push('עודף'); showLoose(sb,g); }
       else { if(sb.dataset.seal==='no'){ msgs.push(SEAL.opened); open=true; } }
-      const ex=g.units>1?firstExp($('.lots',sb)):$('.sexp',sb).value, m=monthsTo(ex); if(ex&&m<0) msgs.push('פג תוקף'); else if(ex&&m<=3) msgs.push('תוקף קרוב');
-      $('.sflag',sb).classList.toggle('show',msgs.length>0); $('.sflag .msg',sb).textContent=msgs.join(' · ');
+      showFlag($('.sflag',sb),msgs,g.units>1?firstExp($('.lots',sb)):$('.sexp',sb).value);
       $('.opened',sb).classList.toggle('hidden',!open); showFromLast(card);
     };
     if(g.units>1){ wireLots($('.lots',sb),supd,g.units); wireLoose(sb); }
@@ -1086,7 +1103,7 @@ function readKit(k,no){
         const r=g.rows[+row.dataset.r], t=+row.dataset.t, fl=$('.flag',row), at=`${K.label} ${no}: `;
         const x=readLots($('.lots',row),{count:`${at}חסרה כמות ב${r.drug} (או "הכל בתקן")`,bad:`${at}כמות לא תקינה ב${r.drug}`,exp:`${at}חסר תוקף ב${r.drug}`,at:at+r.drug});
         if(x.err) return x;
-        const rs=reasonIn(fl); if(fl.classList.contains('show')&&!rs) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
+        const rs=reasonIn(fl); if(lacksReason(fl)) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
         rows.push({sub:g.sub,drug:r.drug,tak:t,...x,status:status(x.count,t,x.exp),reason:rs});
       }
     } else {
@@ -1100,7 +1117,7 @@ function readKit(k,no){
       const seal=g.units>1?readLots($('.lots',sb),{count:`${at}כמה ${g.unitName} שלמים ב${name}?`,bad:`${at}מספר לא תקין ב${name}`,exp:`${at}חסר תוקף ל${name}`,at:at+name}):readSeal(sb,at,name);
       if(seal.err) return seal;
       const units=seal.count, sno=seal.batch, sexp=seal.exp;
-      const rs=reasonIn(fl); if(fl.classList.contains('show')&&!rs) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${g.label||'ערכה'}`);
+      const rs=reasonIn(fl); if(lacksReason(fl)) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${g.label||'ערכה'}`);
       const opened = g.units===1 && sb.dataset.seal==='no', left=g.rows.map(()=>0);
       if(g.units>1&&units<g.units) for(const [ri,r] of g.rows.entries()){
         const e=$(`.left[data-r="${ri}"]`,sb), max=(g.units-units)*r.pk;
@@ -1116,7 +1133,7 @@ function readKit(k,no){
           const row=$(`.opened .row[data-r="${ri}"]`,sb), rfl=$('.flag',row);
           const x=readLots($('.lots',row),{count:`${at}הערכה נפתחה, ספור/י ${r.drug}`,bad:`${at}כמות לא תקינה ב${r.drug}`,exp:`${at}חסר תוקף ב${r.drug}`,at:at+r.drug},{batch:sno,exp:sexp});
           if(x.err) return x;
-          const rr=reasonIn(rfl); if(rfl.classList.contains('show')&&!rr) return F(rfl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
+          const rr=reasonIn(rfl); if(lacksReason(rfl)) return F(rfl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
           rows.push({sub:g.sub,drug:r.drug,tak:t,...x,status:'בבדיקה',reason:[rr,rs,sealNote].filter(Boolean).join(' · ')});
         } else {
           const x=packedLots(seal,r.pk,left[ri]), n=x.count, st=n<t?'חסר':status(n,t,sexp);
@@ -2109,14 +2126,6 @@ function vStore(){
   $$('.tbtn').forEach(b=>b.onclick=()=>{qType=b.dataset.k; qSel=new Set(); vStore();});
 }
 /**
- * Asks for a reason when the shared expiry of the marked kits is past or near, as the detailed count does.
- * Side effects: shows or hides the reason box.
- */
-function flagShared(){
-  const ex=$('#be').value, m=monthsTo(ex), msg=!ex||m>3?'':m<0?'פג תוקף':'תוקף קרוב', f=$('.bflag');
-  f.classList.toggle('show',!!msg); $('.msg',f).textContent=msg;
-}
-/**
  * Storage screen of one kit type: marks kits to report together, or opens the detailed count.
  * Side effects: reporting writes phone storage, then tries to send.
  */
@@ -2132,7 +2141,7 @@ function vStoreType(){
     <div class="toolbar"><button type="button" id="sa">סמן הכל</button><button type="button" id="sc">נקה</button></div>
     <div class="chips" id="ch">${Array.from({length:K.n},(_,i)=>chip(i+1)).join('')}</div><div class="note others" id="bo" role="status"></div></div>
     <div class="card"><label>מיקום לערכות המסומנות</label><select id="bl">${LOCS.map(l=>`<option ${isStore(l)?'selected':''}>${l}</option>`).join('')}</select>
-    <label>תוקף מוקדם ביותר בערכות המסומנות (חובה)</label><input type="month" id="be">${flagBox('bflag')}
+    <label>תוקף מוקדם ביותר בערכות המסומנות (חובה)</label><input type="month" id="be"><div class="flag bflag"><span class="msg"></span></div>
     <label>פלומבה / אצווה (לא חובה)</label><input id="bb" dir="ltr">
     <div style="margin-top:12px"><button type="button" class="primary" id="bulk">✓ המסומנות: הכל בתקן${K.groups.some(g=>g.sealed)?`, סגור ${SEAL.by}`:''}</button></div>
     <div style="margin-top:8px"><button type="button" id="one" style="width:100%">ספירה מפורטת לערכה אחת (לחריגים)</button></div></div>`;
@@ -2141,12 +2150,11 @@ function vStoreType(){
   $('#sa').onclick=()=>{for(let i=1;i<=K.n;i++)qSel.add(i);refresh();}; $('#sc').onclick=()=>{qSel.clear();refresh();};
   let pick=''; $('#bl').onchange=e=>{pick=e.target.value;};
   $('#bk').onclick=()=>{qType=null;vStore();};
-  $('#be').onchange=$('#be').oninput=flagShared;
+  $('#be').onchange=$('#be').oninput=()=>showFlag($('.bflag'),[],$('#be').value);
   $('#bulk').onclick=async()=>{
     if(busy) return; const btn=$('#bulk'); clearErr();
     if(!qSel.size) return errAt(btn,'לא סומנו ערכות',$('#ch')); const ex=$('#be').value; if(!ex) return errAt(btn,'חסר תוקף',$('#be'));
-    flagShared(); const fl=$('.bflag'), rs=reasonIn(fl); if(fl.classList.contains('show')&&!rs) return errAt(btn,'לבחור או לכתוב סיבה לתוקף',fl); busy=true;
-    const why=t=>[rs,'דיווח מרוכז: '+t].filter(Boolean).join(' · ');
+    busy=true; const why=t=>'דיווח מרוכז: '+t;
     const loc=$('#bl').value, b=$('#bb').value.trim(), st=monthsTo(ex)<0?'פג תוקף':'תקין';
     const ids=[...qSel].sort((a,b)=>a-b).map(no=>{
       const rows=[]; K.groups.forEach(g=>{ const u=g.units||1;

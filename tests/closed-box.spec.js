@@ -1,4 +1,4 @@
-const { test, expect, month } = require('./support/app');
+const { test, expect, month, STORE } = require('./support/app');
 
 const NOTE = 'לבקש ארגז חדש במקום הדמה';
 /** Makes the invented box one that is never opened. @param {object} receiver */
@@ -35,22 +35,36 @@ test('a closed box that is there needs its expiry and is reported whole', async 
   expect(receiver.log[0].rows).toEqual([{ sub: '', drug: 'פריט ג', tak: 23, count: 23, batch: '', exp: month(24), status: 'תקין', reason: 'ארגז סגור, לא נפתח' }]);
 });
 
-test('a closed box past its expiry needs a reason', async ({ phone, receiver }) => {
+test('a closed box past its expiry is marked and needs no reason', async ({ phone, receiver }) => {
   const box = await openAlone(phone);
   await box.locator('.bst[data-s="yes"]').click();
   await box.locator('.sexp').fill(month(-1));
-  await phone.send();
-  await expect(phone.error()).toContainText('לבחור או לכתוב סיבה');
-  await box.locator('.whyt').fill('סיבה');
+  await expect(box.locator('.sflag .msg')).toHaveText('פג תוקף');
+  await expect(box.locator('.whyt')).toBeHidden();
   await phone.send();
   await expect.poll(() => receiver.log.length).toBe(1);
-  expect(receiver.log[0].rows[0]).toMatchObject({ count: 23, status: 'פג תוקף', reason: 'סיבה · ארגז סגור, לא נפתח' });
+  expect(receiver.log[0].rows[0]).toMatchObject({ count: 23, status: 'פג תוקף', reason: 'ארגז סגור, לא נפתח' });
+});
+
+test('a count of a closed box left open in version 28 is restored, and no longer asks for a reason', async ({ phone, receiver }) => {
+  await openAlone(phone);
+  await phone.page.evaluate(([k, exp]) => { const s = JSON.parse(localStorage.getItem(k));
+    s.draft['tisp-3'] = { v: ['אתר ב', exp, '', ''], s: ['yes'], l: [], b: [], f: {}, ts: Date.now(), cv: s.cfgV }; localStorage.setItem(k, JSON.stringify(s)); }, [STORE, month(-1)]);
+  await phone.reopen();
+  await phone.page.click('.tbtn[data-k="tisp"]');
+  await phone.page.click('#ch button[data-i="3"]');
+  await phone.page.click('#one');
+  await expect(phone.page.locator('.draft')).toBeVisible();
+  await expect(phone.page.locator('.sflag .msg')).toHaveText('פג תוקף');
+  await phone.send();
+  await expect.poll(() => receiver.log.length).toBe(1);
+  expect(receiver.log[0]).toMatchObject({ loc: 'אתר ב', rows: [{ count: 23, exp: month(-1), status: 'פג תוקף' }] });
 });
 
 test('a box given to another team is reported missing, and says what to do', async ({ phone, receiver }) => {
   const box = await openAlone(phone);
   await box.locator('.bst[data-s="yes"]').click();
-  await box.locator('.sexp').fill(month(-1)); // must not ask for a reason once the box is said to be gone
+  await box.locator('.sexp').fill(month(-1)); // must not be reported once the box is said to be gone
   await box.locator('.bst[data-s="given"]').click();
   await expect(box).toContainText(`${NOTE}. עד אז הארגז רשום כחסר.`);
   await expect(box.locator('.sexp')).toBeHidden();

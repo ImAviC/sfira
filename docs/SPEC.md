@@ -163,7 +163,7 @@ With reception, the app checks for newer lists when it opens, when it comes back
 - "הכל בתקן" fills every quantity with the standard. The user then changes only what differs.
 - Each item needs a quantity and an expiry month. Every quantity is a whole number from 0 up; anything else is refused with a message. The batch is optional.
 - Batch and expiry are filled in from the last count, whoever made it, and stay until someone changes them. The quantity never is, because typing it, or pressing "הכל בתקן", is the count. See "Batches and expiries from the last count" below.
-- A filled-in expiry is checked like a typed one. A past or near one is marked as soon as the card opens, and needs a reason in every count.
+- A filled-in expiry is checked like a typed one. A past or near one is marked as soon as the card opens.
 
 **Several batches of one item**
 - "+ אצווה נוספת" adds a batch with its own quantity, number and expiry. "הסרה" removes one. With one batch left, the line looks as it always did.
@@ -183,7 +183,7 @@ With reception, the app checks for newer lists when it opens, when it comes back
 
 | Answer | Also asked | Reported for every drug in it |
 |---|---|---|
-| "נמצא וסגור" | The expiry written on the box; a reason if it is past or near | The standard; `תקין`, or `פג תוקף` |
+| "נמצא וסגור" | The expiry written on the box. A past or near one is marked | The standard; `תקין`, or `פג תוקף` |
 | "נמסר לצוות אחר" | Nothing. The app shows the text of `closed`, which says where to get a new box | 0, `חסר` |
 | "נפתח או ניזוק" | Nothing | 0, `בבדיקה`, with a note that the contents were not counted |
 
@@ -216,7 +216,9 @@ With reception, the app checks for newer lists when it opens, when it comes back
 | At standard, but part of it is in opened packs | `בבדיקה` |
 | Otherwise | `תקין` |
 
-**A reason is required** for a shortage, a surplus, a broken seal, a past expiry, and an expiry from this month to three months ahead. A choice from the list, typed text, or both are accepted. Both are joined as `choice: text`. If the count is corrected and no reason is needed any more, the old one is not sent.
+**A reason is required** for a shortage, a surplus and a broken seal. A choice from the list, typed text, or both are accepted. Both are joined as `choice: text`. If the count is corrected and no reason is needed any more, the old one is not sent.
+
+**An expiry never needs a reason**, because it is the reason. A past one is marked "פג תוקף", and one from this month to three months ahead "תוקף קרוב". Neither stops the count. A past one is reported in the status by the table above, so in an opened box, or with intact packs missing, only the expiry itself says it.
 
 **Errors** stay beside the button until the next try, start with "לא נשמר", and mark the field that needs attention.
 
@@ -429,7 +431,7 @@ The equipment lead and the admin open "כמויות תקן" from הפלוגה. F
 
 - A kit type with a single kit opens the detailed count directly.
 - For other types, the equipment lead marks any number of kits and reports them together as "all at standard, sealed kits intact".
-- An expiry is required and applies to every marked kit. A past or near one needs a reason, as in section 4. The place starts as `מחסן פלוגתי`. A seal or batch number is optional.
+- An expiry is required and applies to every marked kit. A past or near one is marked and needs no reason, as in section 4. The place starts as `מחסן פלוגתי`. A seal or batch number is optional.
 - All batches of a drug are replaced by the one typed here. A kit with several is counted in the detailed count.
 - Each marked kit becomes its own report, with "דיווח מרוכז" in the reason.
 - Exceptions are entered through the detailed count of a single kit.

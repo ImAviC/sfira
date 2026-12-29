@@ -6,6 +6,10 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 
 - "רענון" in the lead's summary of the drug count now shows that it is working ("מרענן…") and says when the summary is up to date. With no reception the button stays, to try again.
 
+## Version 29
+
+- In the drug count, an item that expired or is about to no longer asks for a reason. It is still marked in yellow, and the sheet shows it as before. A shortage, a surplus and an opened seal still need a reason.
+
 ## Version 28
 
 - The equipment lead sees in הפלוגה how the drug count is going: how many of all the kits were counted, in all and of each type, who did not count yet and where they are, who counted what and when, and the vest and bag of each team.

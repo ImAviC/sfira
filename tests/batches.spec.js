@@ -48,14 +48,12 @@ test('a shortage is worked out from all batches together', async ({ phone, recei
   expect((await sent(receiver)).rows[0]).toMatchObject({ count: 7, status: 'חסר' });
 });
 
-test('one expired batch out of two needs a reason', async ({ phone, receiver }) => {
+test('one expired batch out of two is reported, with no reason asked', async ({ phone, receiver }) => {
   await phone.start();
   const row = await twoBatches(phone, ['5', 'T-1', FAR], ['4', 'T-2', month(-1)]);
+  await expect(row.locator('.flag .msg')).toHaveText('פג תוקף');
   await phone.send();
-  await expect(phone.error()).toContainText('לבחור או לכתוב סיבה');
-  await row.locator('.whyt').fill('סיבת בדיקה');
-  await phone.send();
-  expect((await sent(receiver)).rows[0]).toMatchObject({ status: 'פג תוקף', exp: month(-1) });
+  expect((await sent(receiver)).rows[0]).toMatchObject({ status: 'פג תוקף', exp: month(-1), reason: '' });
 });
 
 for (const [title, second, message] of [
