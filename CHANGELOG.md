@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 35
+
+- In הגדרות, choosing the ambulance (or the team) now also fills in the number of the exchange box, as it does for the vest and the אר״ן bag. It can still be changed, or left out with "—" when there is none in the ambulance.
+
 ## Version 34
 
 - In הפלוגה the equipment lead sees "חוסרים לפי צוות": for each team, what is missing, how many and in which kit, so the equipment can be prepared for one team at a time. By place, the list goes by ambulance. A personal vest is under its owner's name.

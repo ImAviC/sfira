@@ -338,6 +338,48 @@ test('a senior medic chooses the ambulance, and gets the number beside it', asyn
   await expect.poll(async () => (await phone.stored()).mine).toMatchObject({ vest: '1', aran: '1' });
 });
 
+test('the ambulance also fills in the number of the exchange box, which can still be changed or left out', async ({ phone, receiver }) => {
+  receiver.config.kits.tisp.n = 2; // fewer boxes than bags
+  byPlace(receiver, [LIST[0], { ...LIST[1], bag: 3 }, { ...LIST[2], bag: 0 }]);
+  await phone.open();
+  await phone.join();
+  await phone.page.fill('#nm', 'בודק');
+  await phone.page.click('#rl [data-r="mtb"]');
+  await phone.page.click('#st [data-s="אתר א"]');
+  if (await phone.page.locator('#allc').count()) await phone.page.click('#allc');
+  const choose = n => phone.page.click(`#tm [data-n="${n}"]`), box = phone.page.locator('#mt');
+  await choose(1);
+  await expect(box).toHaveValue('1');
+  await choose(2); // no box has this number
+  await expect(phone.page.locator('#ma')).toHaveValue('3');
+  await expect(box).toHaveValue('');
+  await choose(1);
+  await choose(3); // nothing is written beside this ambulance
+  await expect(box).toHaveValue('');
+  await choose(1);
+  await box.selectOption('2');
+  await expect(phone.page.locator('#ma')).toHaveValue('1');
+  await box.selectOption('');
+  await phone.page.click('#sv');
+  await expect.poll(async () => (await phone.stored()).mine).toMatchObject({ vest: '1', aran: '1', tisp: '' });
+  await phone.page.click('[data-v="setup"]');
+  if (await phone.page.locator('#allc').count()) await phone.page.click('#allc');
+  await choose(1);
+  await phone.page.click('#sv');
+  await expect.poll(async () => (await phone.stored()).mine).toMatchObject({ vest: '1', aran: '1', tisp: '1' });
+});
+
+test('choosing the same ambulance again keeps another exchange box that the person has', async ({ phone, receiver }) => {
+  byPlace(receiver);
+  await phone.start({ role: 'mtb', kits: { mv: '1', ma: '1', mt: '3' } });
+  await phone.page.click('[data-v="setup"]');
+  if (await phone.page.locator('#allc').count()) await phone.page.click('#allc');
+  await phone.page.click('#tm [data-n="2"]');
+  await expect(phone.page.locator('#mt')).toHaveValue('2');
+  await phone.page.click('#tm [data-n="1"]');
+  await expect(phone.page.locator('#mt')).toHaveValue('3');
+});
+
 test('a new activation starts with ambulances by place', async ({ phone, receiver }) => {
   receiver.company.cars.last = 3; // from the activation before
   await lead(phone);

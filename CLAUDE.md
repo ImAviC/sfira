@@ -45,6 +45,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Only a senior medic is ever written as responsible for an אר״ן bag. A count by the lead or the admin keeps the name, so every report takes its role from `roleFor()`.
 - `S.mine` is whose drugs are on this medic, and `S.bag` whose bag and permanent equipment. Reach them through `owned(part)`, and never let one part move the other. A report with no `part` is about the drugs.
 - A kit number has one holder, kept by the receiver (`מי מחזיק מה`). A new number is saved only after `askHold()` succeeded, never with no reception. A count is never refused because of its number.
+- The number of the team or the ambulance is only filled in for the bags and the exchange box (`fillOwnNo()`), never forced: there may be more boxes than ambulances, or none in one.
 - A number leaves a phone only through `letGo()`, never during a count (`mayLoseHolds()`), and never while its handover waits to be sent. What a person gives up goes to `S.free` through `setFree()` until the sheet has heard of it, and so does a number that was asked for, because its reply may be lost.
 - What this person carries and the settings are combined between two open copies by `mergeHeld()`: the last change of each part wins, so change a part only through `takePart()`.
 - Without `S.cfg.holds` the receiver is from before version 25, and everything about holders stays off.

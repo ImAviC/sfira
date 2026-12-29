@@ -26,7 +26,7 @@ async function sign(page) {
 }
 const PHOTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
-test('a senior medic picks a team, and both bags get its number', async ({ phone, receiver }) => {
+test('a senior medic picks a team, and both bags and the exchange box get its number', async ({ phone, receiver }) => {
   await phone.open(); await phone.join();
   await phone.page.fill('#nm', 'נועה');
   await phone.page.click('#rl button[data-r="mtb"]');
@@ -36,10 +36,11 @@ test('a senior medic picks a team, and both bags get its number', async ({ phone
   await expect(phone.page.locator('#off')).not.toBeChecked();
   await expect(phone.page.locator('#mv')).toHaveValue('3');
   await expect(phone.page.locator('#ma')).toHaveValue('3');
+  await expect(phone.page.locator('#mt')).toHaveValue('3');
   await expect(phone.page.locator('[data-t="3"]')).toHaveClass('on');
   await phone.page.click('#sv');
   await expect(phone.page.locator('#minecard')).toContainText('מס׳ 3');
-  expect(names(receiver)).toEqual([`${VEST}|3|bag|נועה`, `${VEST}|3|drugs|נועה`, `${BAG}|3|bag|נועה`, `${BAG}|3|drugs|נועה`].sort());
+  expect(names(receiver)).toEqual([`${VEST}|3|bag|נועה`, `${VEST}|3|drugs|נועה`, `${BAG}|3|bag|נועה`, `${BAG}|3|drugs|נועה`, `${receiver.config.kits.tisp.name}|3|drugs|נועה`].sort());
 });
 
 test('a number that someone holds cannot be saved, and the way to receive it opens with it chosen', async ({ phone, receiver }) => {
