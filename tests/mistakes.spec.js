@@ -120,18 +120,15 @@ test('a reason typed before the quantity was corrected is not sent', async ({ ph
   expect((await sent(receiver)).rows[0]).toMatchObject({ status: 'תקין', reason: '' });
 });
 
-for (const [title, offset, status] of [['a past', -1, 'פג תוקף'], ['a near', 3, 'תקין']]) {
-  test(`${title} expiry of kits reported together needs a reason`, async ({ phone, receiver }) => {
+for (const [title, offset, status, note] of [['a past', -1, 'פג תוקף', 'פג תוקף'], ['a near', 3, 'תקין', 'תוקף קרוב']]) {
+  test(`${title} expiry of kits reported together is marked and needs no reason`, async ({ phone, receiver }) => {
     await phone.start({ role: 'q', kits: {} });
     await phone.page.click('.tbtn[data-k="medic"]');
     await phone.page.click('#ch button[data-i="3"]');
     await phone.page.fill('#be', month(offset));
+    await expect(phone.page.locator('.bflag')).toHaveText(note);
     await phone.page.click('#bulk');
-    await expect(phone.error()).toContainText('לבחור או לכתוב סיבה');
-    expect((await phone.stored()).records).toHaveLength(0);
-    await phone.page.fill('.bflag .whyt', 'הוזמן חדש');
-    await phone.page.click('#bulk');
-    expect((await sent(receiver)).rows[0]).toMatchObject({ status, reason: 'הוזמן חדש · דיווח מרוכז: הכל בתקן' });
+    expect((await sent(receiver)).rows[0]).toMatchObject({ status, reason: 'דיווח מרוכז: הכל בתקן' });
   });
 }
 
