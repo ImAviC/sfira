@@ -528,12 +528,13 @@ const asksUnit=()=>byUnits()&&roleNow()!=='q';
 const unitNow=()=>S._u??S.unit;
 /** @returns {string} The place chosen in settings, also before it is saved: the one of the platoon, when it has one. */
 const siteNow=()=>asksUnit()&&siteOf(unitNow())?.loc||(S._s??S.site);
-/** @returns {string} HTML of the choice of a platoon, or of a place. A platoon that is not on standby is there only for whoever belongs to it. */
+/** @returns {string} HTML of the choice of a platoon, or of a place. All the platoons, those on standby first, because whoever rests can sign up too. */
 function siteChoice(){
   const site=siteNow();
   if(!asksUnit()) return `<label>מיקום עיקרי</label><div class="seg" id="st">${LOCS.filter(l=>!isStore(l)).map(l=>`<button type="button" data-s="${esc(l)}" class="${site===l?'on':''}">${esc(l)}</button>`).join('')}</div>`;
-  const isOff=S.unit&&!onStandby(S.unit), units=[...sitesNow().map(x=>[x.now,x.loc]),...(isOff?[[S.unit,UT.off]]:[])];
-  return `<label>${UT.which}</label><div class="amb three" id="un">${units.map(([n,sub])=>`<button type="button" data-u="${n}" class="${n===unitNow()?'on':''}" aria-pressed="${n===unitNow()}">${n}<small>${esc(sub)}</small></button>`).join('')}</div>${unitNow()&&site?`<p class="sub">${UT.yourPlace(esc(site))}</p>`:''}`;
+  const chosen=unitNow(), rest=new Set([...sitesNow().flatMap(x=>x.pair.filter(n=>n!==x.now)),...(S.unit&&!onStandby(S.unit)?[S.unit]:[])]); // their own also when it serves nowhere now
+  const units=[...sitesNow().map(x=>[x.now,x.loc]),...[...rest].sort((a,b)=>a-b).map(n=>[n,UT.off])];
+  return `<label>${UT.which}</label><div class="amb three" id="un">${units.map(([n,sub])=>`<button type="button" data-u="${n}" class="${n===chosen?'on':''}" aria-pressed="${n===chosen}">${n}<small>${esc(sub)}</small></button>`).join('')}</div>${chosen&&!onStandby(chosen)?`<div class="note">${UT.offNow(chosen)}</div>`:''}${chosen&&site?`<p class="sub">${UT.yourPlace(esc(site))}</p>`:''}`;
 }
 /** Draws the roles in settings, also after the platoons arrived, because a commander needs one. Side effects: replaces that part. */
 function drawRoles(){ $('#rl').innerHTML=rolesNow().map(k=>`<button type="button" data-r="${k}" class="${roleNow()===k?'on':''}">${ROLES[k]}</button>`).join(''); }
@@ -665,7 +666,9 @@ function keepSettings({r,name,site,unit},want,told){
   setFree(waiting); // after joining, which forgets those of an earlier activation
   if(r!==S.role) dropRecv();
   if(r!=='q') S.leadCode=''; if(r!=='platoon') S.platoonCode=''; if(S.sees&&!isGuest(r)) endSees();
-  S.role=r; S.setAt=nextTime(S.setAt); if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.unit=unit; S.name=name; delete S._r; delete S._s; delete S._u;
+  S.role=r; S.setAt=nextTime(S.setAt); if(site!==S.site) S.siteAt=Date.now(); S.site=site;
+  if(unit!==S.unit) S.stay=unit&&!onStandby(unit)?swapAt(siteOf(unit)):0; // chosen while it rests, so there is nothing to ask about its replacement
+  S.unit=unit; S.name=name; delete S._r; delete S._s; delete S._u;
   const noOf=(k,part)=>String(want.find(w=>w.k===k&&w.part===part)?.no||'');
   Object.keys(S.mine).forEach(k=>takePart('drugs',k,noOf(k,'drugs'))); BAGS.forEach(k=>takePart('bag',k,noOf(k,'bag')));
   cameBack(want.map(w=>goneKey(w.part,w.k)));
@@ -4421,7 +4424,7 @@ async function setShare(b){
    Until the lead moves the company to platoons, checks go by a team and a typed car number, or by the list of version 27. */
 const UNITS=6, LETTERS={ALS:'A',BLS:'B'};
 const UT={
-  unit:n=>`לבנה ${n}`, which:'באיזו לבנה את/ה?', yourPlace:loc=>`המיקום שלך: ${loc}`, off:'לא בכוננות', noUnit:'בחר/י לבנה', by:n=>` (לבנה ${n})`, lacks:'חוסרים לפי לבנה',
+  unit:n=>`לבנה ${n}`, which:'באיזו לבנה את/ה?', yourPlace:loc=>`המיקום שלך: ${loc}`, off:'לא בכוננות', offNow:n=>`<b>לבנה ${n} לא בכוננות כרגע.</b>`, noUnit:'בחר/י לבנה', by:n=>` (לבנה ${n})`, lacks:'חוסרים לפי לבנה',
   ask:'<b>מעכשיו הכול לפי לבנות.</b> באיזו לבנה את/ה?', another:'לבנה אחרת',
   left:(was,now)=>`<b>לבנה ${was} ירדה מכוננות.${now?` לבנה ${now} החליפה אותה.`:''}</b>`, stillKit:no=>`ערכה מספר ${no} עדיין רשומה עליך.`, still:list=>`עדיין רשום עליך: ${list}.`,
   gaveKit:'מסרתי את הערכה', gave:'מסרתי את הציוד', staysKit:'הערכה נשארת אצלי', stays:'הציוד נשאר אצלי', moved:'עברתי ללבנה אחרת', given:'הציוד כבר לא רשום עליך',

@@ -380,7 +380,7 @@ Soldiers tap an ambulance in a list that is grouped by platoon and place. They c
 When two leads change the list, the second is told that it changed, and nothing is saved.
 
 **Soldiers**
-- In settings, soldiers choose one of the platoons on standby. A platoon that was replaced is shown only to whoever belongs to it.
+- In settings, soldiers choose one of all the platoons, those on standby first. The others say "לא בכוננות", and so does a note after choosing one. The place is the one where the platoon serves. A kit chosen together with such a platoon stays with its holder, and the app does not ask about it before the next replacement.
 - Someone who set up the app before the platoons is asked for theirs above the count, with one tap. The app never guesses it from the place, because the platoon may have been replaced since.
 - After a replacement, whoever belongs to the platoon that left and still has equipment is asked about it above the count. "מסרתי" gives up its numbers, also with no reception, and then the sheet hears of it later. "נשאר אצלי" keeps them, and the app does not ask again before the next replacement. "עברתי ללבנה אחרת" opens settings. This never appears during a count or a handover.
 - A check that another platoon made says so beside the name, such as "(לבנה 3)", when that is known. It still counts for this week.

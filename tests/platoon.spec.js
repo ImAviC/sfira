@@ -309,3 +309,8 @@ test('the exchange boxes of its ambulances are in the count, under the ambulance
   await expect(card(phone, 'לא תקין (1)')).toBeVisible();
   await expect(card(phone, 'מה חסר בציוד (0)')).toBeVisible();
 });
+
+test('a commander can choose a platoon that is not on standby on a new phone', async ({ phone, receiver }) => {
+  platoons(receiver); await commander(phone, 1);
+  await expect(phone.page.locator('#lv')).toContainText('לבנה 1 לא בכוננות. לבנה 2 החליפה אותה.');
+});
