@@ -3420,7 +3420,7 @@ function openKit(kit,copy,crew=crewNow()){ const at=weekKey(crew,kit.key,copy); 
 function startKit(kit,copy,crew=crewNow()){
   const at=weekKey(crew,kit.key,copy); S.weekly.at=at;
   if(!weekNow()||!isStarted(at)) S.weekly.open[at]={...crew,kit:kit.key,copy,step:0,note:'',marks:{},last:lastExps({...crew,kit:kit.key,copy}),ts:changeTime(at)};
-  else { if(crew.person) weekNow().whose=crew.whose; weekNow().last=lastExps(weekNow()); } // the number may have passed to someone else meanwhile
+  else { if(crew.amb) Object.assign(weekNow(),{type:crew.type,car:crew.car}); if(crew.person) weekNow().whose=crew.whose; weekNow().last=lastExps(weekNow()); } // meanwhile the lead may have corrected the ambulance, and the number may have passed to someone else
   saveLocal(); vWeekly(); scrollTo(0,0);
 }
 
@@ -3435,7 +3435,7 @@ const unitsOf=g=>Array.from({length:g.n??1},(_,i)=>({g,name:g.n>1?`${g.item} ${i
 function weekSteps(c){
   return weekKit(c.kit).parts.map(p=>p.items?{...p,items:itemsFor(p,c)}:p).flatMap(p=>{
     const step={...p,id:p.title}; if(p.kind!=='boxes') return [step];
-    const inside=p.items.flatMap(g=>unitsOf(g).filter(u=>c.marks[p.title]?.[u.name]?.state==='open').map(u=>({kind:'stock',id:`in|${u.name}`,title:u.name,box:u.name,items:S.cfg.weekly.boxes[g.box].items})));
+    const inside=p.items.flatMap(g=>unitsOf(g).filter(u=>c.marks[p.title]?.[u.name]?.state==='open').map(u=>({kind:'stock',id:`in|${u.name}`,title:u.name,box:u.name,items:itemsFor(S.cfg.weekly.boxes[g.box],c)})));
     return [step,...inside.filter(s=>s.items.length)];
   });
 }
