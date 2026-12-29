@@ -62,6 +62,10 @@ test('the weekly look takes one screen, and a missing box is shown until it is b
   await expect(phone.saved()).toBeVisible();
   await expect.poll(() => receiver.log.length).toBe(2);
   await phone.page.click('#back');
+  await expect(box(phone).locator('.rec').first()).toBeHidden();
+  await box(phone).getByText('מה להשלים (2)').click();
+  await expect(box(phone).locator('.rec')).toHaveCount(2);
+  await expect(box(phone).locator('.rec').first()).toBeVisible();
   for (const text of ['נבדק השבוע ✓', 'תיבה ב', 'אבד', 'מלאי ה']) await expect(box(phone)).toContainText(text);
   await button(phone, 'storeLook').click();
   for (const name of ['תיבה א', 'תיבה ב']) await mark(phone, name, true);
