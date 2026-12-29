@@ -1,6 +1,6 @@
 # sfira: specification
 
-What the app must do, taken from the code of version 30, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
+What the app must do, taken from the code of version 32, the receiver script in `sfira-backend`, and the decisions made while building it. This repository is public, so this file describes kits only by structure. Names, quantities, catalogue numbers and places are in the sheet tabs `ערכות ותקנים` and `מיקומים`, which `setupAdmin()` fills from `CONFIG` in `sfira-backend/Code.js`. Until it has run, `CONFIG` itself is used.
 
 Sections 1 to 8 are how the app behaves today and what a change must not break. Section 9 lists where it falls short, and section 10 what is planned but not built.
 
@@ -100,6 +100,7 @@ Nobody can start a count until the equipment lead opens counting for the company
 | "כמויות תקן" | Opens the standards of the daily and the weekly check, see below |
 | "ציוד שאין תמיד" | A switch for each item the company does not always have. The daily check asks about it only while it is on. It starts as off |
 
+- The lists of what has to be completed (missing, to order, not in order, expiring, notes) start closed, for the teams, the vests, the company's own equipment and the storage room. The title of each says how many entries it has, and a tap opens or closes it. What is open stays open when the screen is drawn again, until the lead goes to another tab. Who has not checked yet, the tables and "אין מה להשלים" are always shown.
 - Changes need reception and a name, are never queued, and are logged in `יומן שינויים`.
 - The phone keeps the plan and works out by itself whether counting is open, so a planned opening also works with no reception.
 - While counting is closed, the count tab says so. It asks the sheet every 60 seconds and opens by itself.
@@ -617,7 +618,7 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 
 ## 10. Planned, not built
 
-Requested or proposed for the system, and absent from version 30. Each needs its own agreed spec before work starts.
+Requested or proposed for the system, and absent from version 32. Each needs its own agreed spec before work starts.
 
 - **More kits in the weekly check**, as their lists arrive.
 - **Controlled-drug log**: beyond the bag handovers of section 4, each receipt, use, transfer, breakage and expiry as its own entry, ideally confirmed by two people, with the balance calculated from the entries. The official forms remain the formal record.
@@ -671,11 +672,11 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 36. On a third phone, receive only the bag. On the second phone expect a message that it left, the drugs still there, and the count still asked for. On the third expect no count.
 37. On a phone that has version 16 with a bag, move to this version. Expect both parts in "מה עליי".
 38. In airplane mode, open בדיקות, choose יומית, BLS, a team and a vehicle number. Press "✓ הכול נמצא" on the first part, answer the questions, and close the app fully. Open it and expect the same marks. Mark one item as missing, finish and send. Expect "שמור בטלפון", and one line in `בדיקה יומית` once reception returns.
-39. On the equipment lead's phone open הפלוגה. Expect the team in red, and the missing item under "מה צריך להשלים". Turn on the switch under "ציוד שאין תמיד", and on another phone expect that item in a new check of an ALS ambulance. Turn it off again.
+39. On the equipment lead's phone open הפלוגה. Expect the team in red, and "מה צריך להשלים" closed, with a number. Tap it, and expect the missing item. Turn on the switch under "ציוד שאין תמיד", and on another phone expect that item in a new check of an ALS ambulance. Turn it off again.
 40. On a phone that has version 17 with one report waiting and a count half filled in, move to this version. Expect the count to be restored, the report to be sent, and the בדיקות tab to appear.
 41. In airplane mode, open בדיקות, press שבועית and choose an ALS ambulance. Open a kit with sealed kits, mark one of them "פתוחה", and expect a step with its items. Close the app fully, open it, and expect the same step and marks. Finish with one quantity below the standard and one item about to expire, and write an expiry or "לא כתוב" for the others. Send. Expect "שמור בטלפון". Turn reception on, and expect one line in `בדיקה שבועית`.
 42. On a second phone choose the same team in the weekly check. Expect that kit as checked, with the number of things to complete. A kit with nothing to complete shows the hour and the name instead. Check another kit, and expect both on the first phone after opening the tab again.
-43. On the equipment lead's phone open הפלוגה. Expect the kit in red in the table and the item under "מה להזמין". Press "שינוי כמויות תקן", raise one standard, and save. Expect a line in `תקני בדיקות` and in `יומן שינויים`. On another phone open the app with reception, and expect the new standard in the check. Change it back.
+43. On the equipment lead's phone open הפלוגה. Expect the kit in red in the table. Tap "מה להזמין", and expect the item there. Press "שינוי כמויות תקן", raise one standard, and save. Expect a line in `תקני בדיקות` and in `יומן שינויים`. On another phone open the app with reception, and expect the new standard in the check. Change it back.
 44. Check the same kit of the same team again, once on the phone that checked it and once on another. Expect every expiry filled in and every quantity empty. Repeat in airplane mode on the first phone, after closing the app fully. Change one expiry, send, and expect the new date on the other phone.
 45. As the equipment lead open הפלוגה and start the full count of the company's equipment. Mark a few items, go back, close the app fully, and open it in airplane mode. Expect "המשך", and the same marks. Finish and send. Turn reception on, and expect one line in `בדיקה שבועית` with no team, and the next date on the card. Then press "לבדיקה" or "✓ נבדק" beside the boxes, and expect one screen.
 46. With reception, set up a phone as a medic and choose "ערכה בלי מספר". Expect a big number. Set up a second phone the same way, with another name, and expect another number. In `מי מחזיק מה` expect a line for each.

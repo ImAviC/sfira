@@ -94,6 +94,12 @@ input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;width:100%
 .line input[type=number]{width:76px;flex:none;text-align:center}
 .line button{flex:none}
 summary{cursor:pointer;min-height:32px}
+.fold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;list-style:none}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:'';flex:none;width:9px;height:9px;margin:0 4px 5px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.fold[open]>summary::after{margin:5px 4px 0;transform:rotate(225deg)}
+.fold>summary h2,.fold>summary h3{margin:0}
+.fold.card{padding-top:6px;padding-bottom:6px}
 .quiet{border:0;background:none;color:var(--muted);font-size:13px;width:100%}
 .hidden{display:none!important}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;color:var(--ink)}
@@ -206,7 +212,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='30';
+const VER='32';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -398,7 +404,7 @@ const isSetUp=()=>!!S.name&&(!!admin||(!!S.role&&!!S.site));
  */
 function go(v){
   if(!S.cfg) v='join'; else if(!isSetUp()&&v!=='admin'&&v!=='code') v='setup';
-  view=v; showTabs();
+  view=v; if(v!=='company') unfolded.clear(); showTabs();
   $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===({receive:'count',code:'outbox'}[v]||v)));
   $('#hdr').textContent = S.cfg&&(admin||S.role)? 'ספירה '+S.cfg.unit+' · '+(admin?'מנהל':ROLES[S.role].split(' ')[0]) : 'ספירת ציוד';
   ({join:vJoin, count:vCount, receive:vReceive, daily:vDaily, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
@@ -3231,6 +3237,23 @@ function lastCheck(team){
   return knownChecks('daily').filter(x=>x.team===team&&dayOf(x.at)===dayOf(Date.now())).sort((a,b)=>a.at<b.at?-1:1).pop();
 }
 
+/* The lists that the lead opened in הפלוגה. They start closed, so that the whole screen is easy to go over. What is open stays open when the
+   sheet answers and the screen is drawn again, until the lead goes to another tab. */
+const unfolded=new Set();
+/**
+ * A list in הפלוגה that starts closed, with how many entries it has beside its title so that nothing in it goes unseen.
+ * @param {string} id - Tells the lists apart when the screen is drawn again.
+ * @param {string} head - HTML of the title.
+ * @param {string} body - HTML of the list.
+ * @param {string} [look] - More classes.
+ * @returns {string} HTML.
+ */
+const foldHtml=(id,head,body,look='')=>`<details class="fold ${look}" data-fold="${id}" ${unfolded.has(id)?'open':''}><summary>${head}</summary>${body}</details>`;
+/** @param {string} id - As in foldHtml(). @param {string} title - HTML. @param {string[]} list - HTML of each line. @param {string} [about] @returns {string} HTML of a card with a list that starts closed, or '' when it is empty. */
+const foldCard=(id,title,list,about='')=>list.length?foldHtml(id,`<h2>${title} (${list.length})</h2>`,`${about?`<p class="sub">${about}</p>`:''}${list.join('')}`,'card'):'';
+/* On the tap and not on `toggle`, which comes later and would miss a screen that is drawn again in between. */
+main.addEventListener('click',e=>{ const box=e.target.closest('summary')?.parentElement, id=box?.dataset.fold; if(id) unfolded[box.open?'delete':'add'](id); });
+
 /** Shows the lead who checked today and what has to be completed. Side effects: network, and fills its place on the הפלוגה screen. */
 async function showDailyToday(){
   await showChecks('daily','#dy',DT.today,todayHtml);
@@ -3259,7 +3282,7 @@ function todayHtml(checks){
     ...c.missing.map(m=>rec(m.item,[who,m.why].filter(Boolean).join(' · '),DT.short(m.std-m.n))), ...c.faults.map(f=>rec(f.item,`${who} · ${f.text}`,DT.broken)),
     ...(c.note?[rec(c.note,`${who} · ${c.by}`,DT.noteOf)]:[])]; });
   return `<div class="card"><h2>${DT.today}</h2><p class="sub">${byPlace()?MT.did(carList().filter(a=>of.has(a.n)).length,carList().length):DT.did(checks.length,all)}</p>${crews}</div>
-    ${checks.length?`<div class="card" id="df"><h2>${DT.fix}</h2>${list.join('')||`<p class="ok">${DT.nothing}</p>`}</div>`:''}`;
+    ${foldCard('daily',DT.fix,list)||(checks.length?`<div class="card"><h2>${DT.fix}</h2><p class="ok">${DT.nothing}</p></div>`:'')}`;
 }
 /** @returns {string} HTML of the equipment the company does not always have. The daily check asks about it only while it is on. */
 function extrasCard(){
@@ -3805,8 +3828,8 @@ function vestsHtml(){
   const lacks=c=>[...c.missing.map(m=>`${m.item}: ${DT.of(m.n,m.std)}`),...c.faults.map(f=>`${f.item}: ${f.text}`),...c.expiring.map(x=>`${x.item}: ${WT.exp} ${expText(x.exp)}`)];
   const line=({h,c})=>{ const about=[`${weekKit(h.kit)?.label||h.kit} ${h.no}`,c?WT.when(c.at):h.loc?`📍 ${h.loc}`:'',c&&!sameName(c.by,h.by)?`${VT.did}: ${c.by}`:''].filter(Boolean).join(' · ');
     return `<div class="rec"><b>${esc(h.by)}</b><div class="sub">${esc(about)}</div>${c?lacks(c).map(t=>`<div class="bad sub">${esc(t)}</div>`).join(''):''}</div>`; };
-  const part=(title,list)=>list.length?`<h3>${title(list.length)}</h3>${list.map(line).join('')}`:'', did=all.filter(x=>x.c);
-  return `<p class="sub">${VT.count(did.length,all.length)}</p>${part(VT.open,all.filter(x=>!x.c))}${part(VT.todo,did.filter(x=>weekTodo(x.c)))}${part(VT.fine,did.filter(x=>!weekTodo(x.c)))}`;
+  const part=(title,list)=>list.length?`<h3>${title(list.length)}</h3>${list.map(line).join('')}`:'', did=all.filter(x=>x.c), todo=did.filter(x=>weekTodo(x.c));
+  return `<p class="sub">${VT.count(did.length,all.length)}</p>${part(VT.open,all.filter(x=>!x.c))}${todo.length?foldHtml('vests',`<h3>${VT.todo(todo.length)}</h3>`,todo.map(line).join('')):''}${part(VT.fine,did.filter(x=>!weekTodo(x.c)))}`;
 }
 
 /* ============ THE COMPANY'S OWN EQUIPMENT ============ */
@@ -3846,12 +3869,12 @@ function depotDue(full,days,text=HT){
 function depotHtml(){
   const {label,count,look}=S.cfg.weekly.company, full=lastDepot(count.key), seen=lastDepot(look.key), newest=!full||(seen&&seen.at>full.at)?seen:full; // a full count sees the boxes too
   const due=depotDue(full,count.days), here=!!newest&&weekOf(newest.at)===weekOf(Date.now()), isBox=m=>look.parts.some(p=>p.items.some(g=>g.item===m.item));
-  const missing=[...(newest?.missing||[]).filter(isBox),...(full?.missing||[]).filter(m=>!isBox(m))], card=(title,list)=>list.length?`<div class="card"><h2>${esc(label)}: ${title}</h2>${list.join('')}</div>`:'';
+  const missing=[...(newest?.missing||[]).filter(isBox),...(full?.missing||[]).filter(m=>!isBox(m))], card=(id,title,list)=>foldCard(id,`${esc(label)}: ${title}`,list);
   const near=Object.entries(lastExps({team:0,kit:count.key,copy:1})).filter(([,exp])=>expNear(exp)).sort((a,b)=>a[1]<b[1]?-1:1);
   return `<div class="card"><h2>${esc(label)}</h2><p class="sub">${HT.about}</p>${depotRow(count,HT.count,due.html,due.late?'soft':'',HT.toCount)}
     ${depotRow(look,HT.here,`<div class="sub">${here?HT.did:HT.weekly}</div>`,here?'did':'',here?WT.done:WT.check)}</div>`
-    +card(HT.open,[...missing.map(m=>depotRec(m.item,[m.box,m.why].filter(Boolean).join(' · '),DT.short(m.std-m.n))),...(full?.faults||[]).map(f=>depotRec(f.item,'',f.text))])
-    +card(WT.soonList,near.map(([at,exp])=>{ const [box,item]=at.split('|'); return depotRec(item,box,expText(exp)); }));
+    +card('depot',HT.open,[...missing.map(m=>depotRec(m.item,[m.box,m.why].filter(Boolean).join(' · '),DT.short(m.std-m.n))),...(full?.faults||[]).map(f=>depotRec(f.item,'',f.text))])
+    +card('depot-exp',WT.soonList,near.map(([at,exp])=>{ const [box,item]=at.split('|'); return depotRec(item,box,expText(exp)); }));
 }
 /** Draws the company's own equipment in הפלוגה. It is drawn again after each answer of the sheet, see showWeek(). */
 function drawDepot(){
@@ -3992,13 +4015,13 @@ function roomHtml(){
   const {room}=S.cfg.weekly, top=`<h2>${esc(room.label)}</h2><p class="sub">${RM.about}</p>`; if(!S.room) return `<div class="card">${top}<p class="sub">${roomError?esc(roomError):SYNC()&&navigator.onLine&&!roomFailed?RM.asking:RM.noNet}</p></div>`;
   const look=lastHere(room.key), here=!!look&&weekOf(look.at)===weekOf(Date.now()), kits=roomKits(), wait=kits.filter(k=>k.wait).length;
   const sub=!look?RM.first:!kits.length?RM.none:`${RM.each} · ${wait?RM.wait(wait):RM.done}`, held=new Set(S.room.held.map(h=>`${KITS[h.kit]?.label} ${h.no}`));
-  const card=(title,list)=>list.length?`<div class="card"><h2>${esc(room.label)}: ${title}</h2>${list.join('')}</div>`:'', did=kits.filter(k=>k.last), at=(k,x)=>[kitName(k.last),x.box].filter(Boolean).join(' · ');
+  const card=(id,title,list)=>foldCard(id,`${esc(room.label)}: ${title}`,list), did=kits.filter(k=>k.last), at=(k,x)=>[kitName(k.last),x.box].filter(Boolean).join(' · ');
   const open=[...(look?.missing||[]).filter(m=>!held.has(m.item)).map(m=>depotRec(m.item,m.why,DT.short(m.std-m.n))),
     ...did.flatMap(k=>[...k.last.missing.map(m=>depotRec(m.item,[at(k,m),m.why].filter(Boolean).join(' · '),DT.short(m.std-m.n))),...k.last.faults.map(f=>depotRec(f.item,at(k,f),f.text))])];
   const near=did.flatMap(k=>(k.last.exps||[]).filter(x=>expNear(x.exp)).map(x=>({x,k}))).sort((a,b)=>a.x.exp<b.x.exp?-1:1);
   return `<div class="card">${top}${depotRow(weekKit(room.key),RM.here,`<div class="sub">${here?HT.did:HT.weekly}</div>`,here?'did':'soft',here?WT.done:WT.check)}
     <div class="row rtop"><div class="name">${RM.kits}<div class="sub">${sub}</div></div><button type="button" id="rmk" class="${wait?'soft':''}" ${kits.length?'':'disabled'}>${RM.toKits}</button></div></div>`
-    +card(RM.open,open)+card(WT.soonList,near.map(({x,k})=>depotRec(x.item,at(k,x),expText(x.exp))));
+    +card('room',RM.open,open)+card('room-exp',WT.soonList,near.map(({x,k})=>depotRec(x.item,at(k,x),expText(x.exp))));
 }
 /* True after the sheet did not answer, so that the card stops saying that it is asking. */
 let roomFailed=false;
@@ -4045,17 +4068,16 @@ function weekHtml(checks){
     return todo?`<td class="n">${todo}${did.length<kit.n?`<small>${did.length}/${kit.n}</small>`:''}</td>`:did.length>=kit.n?'<td class="y">✓</td>':`<td class="o">${did.length?`${did.length}/${kit.n}`:'·'}</td>`;
   };
   const rec=(item,sub,right)=>`<div class="rec rtop"><div class="name"><b>${esc(item)}</b><div class="sub">${esc(sub)}</div></div><b class="bad">${esc(right)}</b></div>`;
-  const card=(title,list,about='')=>list.length?`<div class="card"><h2>${title}</h2>${about?`<p class="sub">${about}</p>`:''}${list.join('')}</div>`:'';
   const each=(field,make)=>all.flatMap(c=>c[field].map(x=>make(x,where(c,x))));
   // An ambulance's old dates of a kit that belongs to a person stay only until its owner checks it, and for this week at most.
   const old=c=>!!weekKit(c.kit)?.personal&&(weekOf(c.at)!==now||checks.some(x=>x.team===c.team&&x.kit===c.kit&&x.copy===c.copy&&replaced(x))), isHeld=c=>people.held.some(h=>h.kit===c.kit&&h.no===c.copy);
   const near=[...(sheetExps?.filter(isPlaced)||checks.map(c=>({...c,exps:c.expiring}))).filter(c=>!old(c)),...own.filter(isHeld)].flatMap(c=>(c.exps||[]).filter(x=>expNear(x.exp)).map(x=>({x,at:where(c,x)})))
     .sort((a,b)=>a.x.exp<b.x.exp?-1:1).map(({x,at})=>rec(x.item,at,expText(x.exp)));
   const order=new Map(); all.forEach(c=>c.missing.filter(m=>!m.gear).forEach(m=>{ const o=order.get(m.item)||{n:0,teams:new Map(),people:new Set()}; o.n+=m.std-m.n; if(c.person) o.people.add(ownerOf(c)); else o.teams.set(c.team,whereIs(c)); order.set(m.item,o); }));
-  const cards=card(WT.order,[...order].map(([item,o])=>rec(item,[...(byPlace()?o.teams.values():o.teams.size?[WT.teams([...o.teams.keys()].sort((a,b)=>a-b))]:[]),...o.people].join(' · '),DT.short(o.n))),byPlace()?MT.orderAbout:WT.orderAbout)
-    +card(WT.gear,each('missing',(m,at)=>m.gear?rec(m.item,[at,m.why].filter(Boolean).join(' · '),DT.short(m.std-m.n)):'').filter(Boolean))
-    +card(WT.faults,each('faults',(f,at)=>rec(f.item,at,f.text)))+card(WT.soonList,near)
-    +card(WT.notes,all.filter(c=>c.note).map(c=>rec(c.note,`${where(c)} · ${c.by}`,'')));
+  const cards=foldCard('order',WT.order,[...order].map(([item,o])=>rec(item,[...(byPlace()?o.teams.values():o.teams.size?[WT.teams([...o.teams.keys()].sort((a,b)=>a-b))]:[]),...o.people].join(' · '),DT.short(o.n))),byPlace()?MT.orderAbout:WT.orderAbout)
+    +foldCard('gear',WT.gear,each('missing',(m,at)=>m.gear?rec(m.item,[at,m.why].filter(Boolean).join(' · '),DT.short(m.std-m.n)):'').filter(Boolean))
+    +foldCard('faults',WT.faults,each('faults',(f,at)=>rec(f.item,at,f.text)))+foldCard('exp',WT.soonList,near)
+    +foldCard('notes',WT.notes,all.filter(c=>c.note).map(c=>rec(c.note,`${where(c)} · ${c.by}`,'')));
   const line=(team,name)=>`<tr><th${byPlace()?' class="car"':''}>${name}</th>${kits.map(k=>cell(team,k)).join('')}</tr>`;
   const lines=byPlace()?byLoc(carList()).map(({loc,cars})=>`<tr><th colspan="${kits.length+1}" class="grp">${placeName(loc)}</th></tr>${cars.map(a=>line(a.n,esc(a.car))).join('')}`):teams.map(t=>line(t,t));
   return `<div class="card"><h2>${WT.week}</h2><p class="sub">${WT.weekAbout}</p><table class="weeks"><thead><tr><th>${byPlace()?MT.one:WT.team}</th>${kits.map(k=>`<th>${esc(k.short)}</th>`).join('')}</tr></thead><tbody>${lines.join('')}</tbody></table>
