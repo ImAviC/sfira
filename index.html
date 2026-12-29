@@ -205,7 +205,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='29';
+const VER='31';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -2973,7 +2973,7 @@ function keepCheck(){ S.check.ts=Date.now(); saveLocal(); }
 /**
  * The items one part of the list has for this ambulance.
  * @param {{items: object[]}} part - From the receiver, see section 7 of the spec.
- * @param {object} c - From checkNow().
+ * @param {object} c - From checkNow() or weekNow().
  * @returns {object[]}
  */
 const itemsFor=(part,c)=>part.items.filter(g=>(!g.als||c.type==='ALS')&&(!g.when||c.extras[g.when]));
@@ -3418,11 +3418,12 @@ function startKit(kit,copy,crew=crewNow()){
 const unitsOf=g=>Array.from({length:g.n??1},(_,i)=>({g,name:g.n>1?`${g.item} ${i+1}`:g.item}));
 /**
  * The steps of a kit. A sealed kit that was found open adds a step with what should be in it.
+ * What only an ALS ambulance needs is left out of a BLS one, and of a kit in the storage room.
  * @param {object} c - From weekNow().
  * @returns {{id: string, kind: string, title: string, box?: string, items?: object[], asks?: object[]}[]} `id` is where its marks are kept.
  */
 function weekSteps(c){
-  return weekKit(c.kit).parts.flatMap(p=>{
+  return weekKit(c.kit).parts.map(p=>p.items?{...p,items:itemsFor(p,c)}:p).flatMap(p=>{
     const step={...p,id:p.title}; if(p.kind!=='boxes') return [step];
     const inside=p.items.flatMap(g=>unitsOf(g).filter(u=>c.marks[p.title]?.[u.name]?.state==='open').map(u=>({kind:'stock',id:`in|${u.name}`,title:u.name,box:u.name,items:S.cfg.weekly.boxes[g.box].items})));
     return [step,...inside.filter(s=>s.items.length)];

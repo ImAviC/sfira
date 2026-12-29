@@ -572,3 +572,28 @@ test('an item that another one can stand in for is missing only when there are n
   await expect.poll(() => receiver.log.length).toBe(4);
   expect(receiver.log.map(r => r.weekly.missing.map(m => [m.item, m.n, m.std]))).toEqual([[], [], [['חלף רב פעמי', 0, 1]], [['חלף חד פעמי', 1, 2]]]);
 });
+
+test('an item that only an ALS ambulance needs is not asked about in a BLS one', async ({ phone, receiver }) => {
+  const c = structuredClone(receiver.config), item = c.weekly.kits.find(k => k.key === 'bag').parts.flatMap(p => p.items || []).find(g => g.item === 'מלאי א');
+  item.als = true; receiver.config = c;
+  await phone.start();
+  await openWeekly(phone, { type: 'BLS' });
+  await openKit(phone, 'bag');
+  await toStock(phone);
+  await expect(line(phone, 'מלאי א')).toHaveCount(0);
+  await phone.page.click('#wf');
+  await next(phone);
+  await phone.send();
+  await expect.poll(() => receiver.log.length).toBe(1);
+  expect(receiver.log[0].weekly).toMatchObject({ type: 'BLS', of: 5, missing: [] });
+});
+
+test('an item that only an ALS ambulance needs is asked about in one', async ({ phone, receiver }) => {
+  const c = structuredClone(receiver.config);
+  c.weekly.kits.find(k => k.key === 'bag').parts.flatMap(p => p.items || []).find(g => g.item === 'מלאי א').als = true; receiver.config = c;
+  await phone.start();
+  await openWeekly(phone);
+  await openKit(phone, 'bag');
+  await toStock(phone);
+  await expect(line(phone, 'מלאי א')).toHaveCount(1);
+});

@@ -243,3 +243,13 @@ test('a refusal of the sheet is shown as it is', async ({ phone, receiver }) => 
   await phone.reopen(); await phone.tab('company');
   await expect(card(phone)).toContainText('קוד אחראי/ת צר״פ שגוי');
 });
+
+test('a kit in the room is not asked about what only an ALS ambulance needs', async ({ phone, receiver }) => {
+  receiver.config.weekly.kits.find(k => k.key === 'extra').parts[0].items.push({ item: 'מלאי לאמבולנס', n: 2, als: true });
+  receiver.log.push(report('room', 1, 1, { here: [{ kit: 'extra', n: 1 }] }));
+  receiver.company.activation.at = Date.now() - 60 * DAY;
+  await phone.start(LEAD); await phone.tab('company'); await phone.page.click('#rmk');
+  await phone.page.locator('#rml [data-n="1"]').click();
+  await expect(line(phone, 'מלאי ג')).toHaveCount(1);
+  await expect(line(phone, 'מלאי לאמבולנס')).toHaveCount(0);
+});
