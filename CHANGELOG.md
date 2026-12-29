@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 33
+
+- In the weekly check, an item that only an ALS ambulance needs is no longer asked about in a BLS one, as in the daily check.
+
 ## Version 32
 
 - In הפלוגה, the lists of what is missing, what to order, what expires and the like start closed, so the whole screen is easier to go over. Each shows how many entries it has, and opens and closes with a tap.

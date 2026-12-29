@@ -544,3 +544,24 @@ test('a check that fits no ambulance is not shown before one is chosen', async (
   await expect(car(phone, 1)).toBeVisible();
   await expect(phone.page.locator('main')).not.toContainText('כבר נבדק היום');
 });
+
+test('a weekly check under way asks for what the ambulance needs after the lead corrected its type', async ({ phone, receiver }) => {
+  receiver.config.weekly.kits.find(k => k.key === 'extra').parts[0].items.push({ item: 'מלאי לאמבולנס', n: 2, als: true });
+  const line = () => phone.page.locator('#wp .row').filter({ hasText: 'מלאי לאמבולנס' }), again = () => phone.page.locator('[data-kit="extra"] button').click();
+  byPlace(receiver, [amb(3, '11-003', 'BLS', 'אתר ב')]);
+  await phone.start();
+  await openChecks(phone, true);
+  await car(phone, 3).click();
+  await phone.page.click('#go');
+  await startExtra(phone);
+  for (const [type, lines] of [['ALS', 1], ['BLS', 0]]) {
+    byPlace(receiver, [amb(3, '11-003', type, 'אתר ב')]);
+    await comeBack(phone);
+    await expect.poll(() => phone.page.evaluate(() => JSON.parse(localStorage.getItem('sfira.company')).company.cars.list[0].type)).toBe(type);
+    await phone.tab('daily');
+    await again();
+    await expect(phone.page.locator('#wp h2')).toBeVisible();
+    await expect(line()).toHaveCount(lines);
+    await phone.page.click('#bk');
+  }
+});
