@@ -153,6 +153,58 @@ test('the summary is handed to another app as a file where the phone can', async
   expect(await phone.page.evaluate(() => window.shared)).toEqual({ name: expect.stringMatching(/^סיכום דמה .*\.pdf$/), type: 'application/pdf' });
 });
 
+/** Holds back the replies about the count. @returns {Promise<Function[]>} One function for each request that waits, which lets it go on, or fail when called with true. */
+async function holdCounts(phone) {
+  const waiting = [];
+  await phone.context.route('**/*', async (route, request) => {
+    if (!(request.postData() || '').includes('"leadCount"')) return route.fallback();
+    const fail = await new Promise(go => waiting.push(go));
+    return fail ? route.abort() : route.fallback();
+  });
+  return waiting;
+}
+
+test('refresh shows at once that it is working, and says when the summary is up to date', async ({ phone, receiver }) => {
+  await openLead(phone);
+  const waiting = await holdCounts(phone), again = phone.page.locator('#tl-r');
+  await again.click();
+  await expect(again).toHaveText('מרענן…');
+  await expect(again).toBeDisabled();
+  await phone.page.click('[data-tv="done"]');
+  await expect(again).toHaveText('מרענן…');
+  receiver.log.push(report('medic', 1, 'גל'));
+  waiting[0]();
+  await expect(phone.page.locator('.toast')).toHaveText('הסיכום מעודכן');
+  await expect(again).toHaveText('רענון');
+  await expect(card(phone).locator('.tally')).toContainText('1 מתוך');
+});
+
+test('after a refresh that failed, the button is still there and works', async ({ phone }) => {
+  await openLead(phone);
+  await phone.airplane(true);
+  await phone.page.click('#tl-r');
+  await expect(card(phone)).toContainText('אין חיבור לגיליון');
+  await phone.airplane(false);
+  await phone.page.click('#tl-r');
+  await expect(card(phone).locator('.tally')).toBeVisible();
+});
+
+test('an earlier request that fails late does not remove newer numbers', async ({ phone }) => {
+  await openLead(phone);
+  const waiting = await holdCounts(phone);
+  await phone.page.click('#tl-r');
+  await expect.poll(() => waiting.length).toBe(1);
+  await phone.tab('setup'); await phone.tab('company');
+  await expect.poll(() => waiting.length).toBe(2);
+  waiting[1]();
+  await expect(phone.page.locator('#tl-r')).toHaveText('רענון');
+  const failed = phone.page.waitForEvent('requestfailed');
+  waiting[0](true);
+  await failed;
+  await phone.page.evaluate(() => new Promise(done => setTimeout(done, 100)));
+  await expect(card(phone).locator('.tally')).toBeVisible();
+});
+
 test('with no reception the summary says so, and a soldier never sees it', async ({ phone, receiver }) => {
   await openLead(phone);
   await phone.airplane(true);

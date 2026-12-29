@@ -6,6 +6,10 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 
 - In the weekly check, an item that only an ALS ambulance needs is no longer asked about in a BLS one, as in the daily check.
 
+## Version 30
+
+- "רענון" in the lead's summary of the drug count now shows that it is working ("מרענן…") and says when the summary is up to date. With no reception the button stays, to try again.
+
 ## Version 29
 
 - In the drug count, an item that expired or is about to no longer asks for a reason. It is still marked in yellow, and the sheet shows it as before. A shortage, a surplus and an opened seal still need a reason.
