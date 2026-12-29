@@ -292,3 +292,20 @@ test('someone with no kit who moved to another role is told to the sheet, also l
   await expect.poll(() => receiver.views[id]).toBeUndefined();
   await expect.poll(async () => (await phone.stored()).sees).toBe(0);
 });
+
+test('the exchange boxes of its ambulances are in the count, under the ambulance', async ({ phone, receiver }) => {
+  receiver.config.kits.tisp.groups[0].closed = 'לבקש ארגז חדש';
+  platoons(receiver); receiver.company.cars.list.forEach(a => { a.box = a.n; });
+  receiver.holds = [hold('medic', 4, 'ליאור')]; receiver.log = [check('daily', 1, { box: { state: 'gone', exp: '' } })];
+  await commander(phone);
+  const drugs = card(phone, 'ספירת סמים'), done = card(phone, 'ספרו (1)');
+  await expect(drugs.locator('.tally')).toHaveText('1 מתוך 3 ערכות נספרו');
+  await expect(drugs.locator('.rec').filter({ hasText: '2B' })).toHaveText(/ארגז תספוקת · נספר בבדיקה היומית.*לא נספר/);
+  await done.locator('summary').click();
+  await expect(done.locator('.rec')).toHaveText(/2A.*ארגז תספוקת.*ספר\/ה: בודק\/ת.*לא נמצא באמבולנס.*לא תקין/);
+  await expect(card(phone, 'מה חסר בציוד (1)')).toBeVisible();
+  receiver.log.push({ ...check('daily', 1, { box: { state: 'no', exp: '' } }), id: 'later', ts: new Date().toISOString() });
+  await phone.page.click('#lv-r');
+  await expect(card(phone, 'לא תקין (1)')).toBeVisible();
+  await expect(card(phone, 'מה חסר בציוד (0)')).toBeVisible();
+});
