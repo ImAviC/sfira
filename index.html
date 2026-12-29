@@ -100,6 +100,8 @@ summary{cursor:pointer;min-height:32px}
 .fold[open]>summary::after{margin:5px 4px 0;transform:rotate(225deg)}
 .fold>summary h2,.fold>summary h3{margin:0}
 .fold.card{padding-top:6px;padding-bottom:6px}
+.fold.in{border-top:1px solid var(--line)}
+.fold .from{margin:8px 0 0;font-weight:700}
 .quiet{border:0;background:none;color:var(--muted);font-size:13px;width:100%}
 .hidden{display:none!important}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;color:var(--ink)}
@@ -212,7 +214,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='33';
+const VER='34';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -3248,15 +3250,18 @@ const unfolded=new Set();
  * @param {string} [look] - More classes.
  * @returns {string} HTML.
  */
-const foldHtml=(id,head,body,look='')=>`<details class="fold ${look}" data-fold="${id}" ${unfolded.has(id)?'open':''}><summary>${head}</summary>${body}</details>`;
+const foldHtml=(id,head,body,look='')=>`<details class="fold ${look}" data-fold="${esc(id)}" ${unfolded.has(id)?'open':''}><summary>${head}</summary>${body}</details>`;
 /** @param {string} id - As in foldHtml(). @param {string} title - HTML. @param {string[]} list - HTML of each line. @param {string} [about] @returns {string} HTML of a card with a list that starts closed, or '' when it is empty. */
 const foldCard=(id,title,list,about='')=>list.length?foldHtml(id,`<h2>${title} (${list.length})</h2>`,`${about?`<p class="sub">${about}</p>`:''}${list.join('')}`,'card'):'';
 /* On the tap and not on `toggle`, which comes later and would miss a screen that is drawn again in between. */
 main.addEventListener('click',e=>{ const box=e.target.closest('summary')?.parentElement, id=box?.dataset.fold; if(id) unfolded[box.open?'delete':'add'](id); });
 
+/* Whether today's checks came for the lead's screen as it is now: null while asking. Without it, older ones would look like today's. */
+let dailyCame=null;
 /** Shows the lead who checked today and what has to be completed. Side effects: network, and fills its place on the הפלוגה screen. */
 async function showDailyToday(){
-  await showChecks('daily','#dy',DT.today,todayHtml);
+  dailyCame=null; dailyCame=await showChecks('daily','#dy',DT.today,todayHtml);
+  drawWeek(); // the list of each team also has what today's check found
 }
 /**
  * Fills a place on the lead's screen with checks from the sheet.
@@ -3264,12 +3269,13 @@ async function showDailyToday(){
  * @param {string} at - Selector of the place.
  * @param {string} title - Shown while asking, and when there is no answer.
  * @param {Function} html - Makes HTML of the checks.
+ * @returns {Promise<boolean>} True when the sheet answered.
  * Side effects: network.
  */
 async function showChecks(part,at,title,html){
   const fill=text=>{ const box=$(at); if(box) keepPlace(box,()=>{ box.innerHTML=text; }); };
   fill(`<div class="card"><h2>${title}</h2><p class="sub">${DT.asking}</p></div>`);
-  fill(await askChecks(part)?html(sheetChecks[part].filter(isPlaced)):`<div class="card"><h2>${title}</h2><p class="sub">${DT.noNet}</p></div>`);
+  const came=await askChecks(part); fill(came?html(sheetChecks[part].filter(isPlaced)):`<div class="card"><h2>${title}</h2><p class="sub">${DT.noNet}</p></div>`); return came;
 }
 /** @param {object[]} checks - Today's newest check of each team or ambulance. @returns {string} HTML. */
 function todayHtml(checks){
@@ -3309,6 +3315,7 @@ const WT={
   noState:i=>`לסמן "סגורה", "פתוחה" או "חסרה": ${i}`, noWhy:i=>`לבחור מה קרה: ${i}`, noCount:i=>`לכתוב כמה יש: ${i}`, noDate:i=>`לכתוב תוקף, או לסמן "לא כתוב": ${i}`, noAnswer:q=>`לענות על השאלה: ${q}`,
   gearGone:n=>`ציוד קבוע שחסר (${n})`, expiring:n=>`תוקף קרוב או שעבר (${n})`, fine:'הכול תקין.', saved:n=>`${WT.todo(n)}. אחראי/ת הצר״פ יראו במסך הפלוגה.`, toKits:'לערכה הבאה',
   week:'בדיקה שבועית, השבוע', weekAbout:'מיום ראשון עד שבת. אדום: מספר הדברים להשלמה.', team:'צוות', teams:l=>l.length===1?`צוות ${l[0]}`:`צוותים ${l.join(', ')}`,
+  lacks:'חוסרים לפי צוות', lacksAbout:'להכנת הציוד. רק ממה שכבר נבדק.', isGear:'ציוד קבוע', fromWeek:'מהבדיקה השבועית', fromDay:'מהבדיקה היומית של היום', noDaily:'הבדיקות היומיות לא הגיעו מהגיליון.',
   order:'מה להזמין', orderAbout:'סך הכול מכל הצוותים', gear:'ציוד קבוע שלא נמצא', soonList:'פג תוקף או יפוג בקרוב', faults:'לא תקין', notes:'הערות', nothing:'אין מה להשלים בבדיקות של השבוע.',
 };
 /** @returns {object[]} The two checks of the company's own equipment, the full count and the weekly look. None when the receiver sends none. */
@@ -4051,11 +4058,35 @@ function vRoomKits(){
   $('#bk').onclick=()=>{ roomList=false; go('company'); }; showRoom();
 }
 
+/** Draws the weekly checks in הפלוגה again after another answer. Only when they are on the screen, so that old ones never replace "no reception". Side effects: changes the screen. */
+function drawWeek(){ const box=$('#wk'); if(box?.querySelector('.weeks')) keepPlace(box,()=>{ box.innerHTML=weekHtml(sheetChecks.weekly.filter(isPlaced)); }); }
 /** Shows the lead which kits were checked this week and what has to be completed. Side effects: network, and fills its place on the הפלוגה screen. */
 async function showWeek(){
   const asked=askPeople('leadPeople'); drawPeople(VT.asking); await showChecks('weekly','#wk',WT.week,weekHtml); await asked; drawPeople(DT.noNet);
-  const box=$('#wk'); if(people&&box&&sheetChecks.weekly) keepPlace(box,()=>{ box.innerHTML=weekHtml(sheetChecks.weekly); });
+  if(people) drawWeek();
   if(S.cfg.weekly.company){ drawDepot(); lateExps(); }
+}
+/**
+ * What is missing for each team or ambulance, and then for each owner of a personal kit, so that the lead can pack for one at a time.
+ * @param {object[]} weekly - This week's checks. @param {object[]} daily - Today's checks.
+ * @returns {{id: string, name: string, weekly: object[], daily: object[]}[]} Only who lacks something. Each entry is an item, with n (how many are missing), gear and at (how many are missing in each kit).
+ */
+function lacksByTeam(weekly,daily){
+  const teams=new Map(), cars=byPlace()?byLoc(carList()).flatMap(g=>g.cars.map(a=>a.n)):[], rank=c=>c.person?Infinity:byPlace()?(cars.indexOf(c.team)+1||cars.length+1):c.team;
+  const add=(c,part)=>c.missing.forEach(m=>{
+    const id=c.person?`p|${plainName(ownerOf(c))}`:`t|${c.team}`, t=teams.get(id)||{id,rank:rank(c),name:c.person?ownerOf(c):whereIs(c),weekly:[],daily:[]}; teams.set(id,t);
+    let x=t[part].find(y=>y.item===m.item&&y.gear===!!m.gear); if(!x) t[part].push(x={item:m.item,gear:!!m.gear,n:0,at:new Map()});
+    x.n+=m.std-m.n; const at=part==='weekly'?[kitName(c,''),m.box].filter(Boolean).join(' · '):''; if(at) x.at.set(at,(x.at.get(at)||0)+m.std-m.n);
+  });
+  weekly.forEach(c=>add(c,'weekly')); daily.forEach(c=>add(c,'daily'));
+  return [...teams.values()].sort((a,b)=>a.rank===b.rank?(a.name<b.name?-1:1):a.rank-b.rank);
+}
+/** @param {object[]} weekly - This week's checks. @returns {string} HTML of a card with a closed list for each team that lacks something, or ''. */
+function teamsCard(weekly){
+  const rec=x=>`<div class="rec rtop"><div class="name"><b>${esc(x.item)}</b><div class="sub">${esc([x.gear&&WT.isGear,...[...x.at].map(([at,n])=>x.at.size>1?`${at}: ${n}`:at)].filter(Boolean).join(' · '))}</div></div><b class="bad">${DT.short(x.n)}</b></div>`;
+  const part=(title,list)=>list.length?`<p class="sub from">${title}</p>${list.map(rec).join('')}`:'';
+  const teams=lacksByTeam(weekly,(dailyCame&&sheetChecks.daily||[]).filter(c=>isPlaced(c)&&dayOf(c.at)===dayOf(Date.now())));
+  return foldCard('teams',byPlace()?MT.lacks:WT.lacks,teams.map(t=>foldHtml(`team ${t.id}`,`<h3>${esc(t.name)} (${t.weekly.length+t.daily.length})</h3>`,part(WT.fromWeek,t.weekly)+part(WT.fromDay,t.daily),'in')),WT.lacksAbout+(dailyCame===false?` <b>${WT.noDaily}</b>`:''));
 }
 /** @param {object[]} checks - This week's newest check of each kit. @returns {string} HTML. */
 function weekHtml(checks){
@@ -4082,7 +4113,7 @@ function weekHtml(checks){
   const line=(team,name)=>`<tr><th${byPlace()?' class="car"':''}>${name}</th>${kits.map(k=>cell(team,k)).join('')}</tr>`;
   const lines=byPlace()?byLoc(carList()).map(({loc,cars})=>`<tr><th colspan="${kits.length+1}" class="grp">${placeName(loc)}</th></tr>${cars.map(a=>line(a.n,esc(a.car))).join('')}`):teams.map(t=>line(t,t));
   return `<div class="card"><h2>${WT.week}</h2><p class="sub">${WT.weekAbout}</p><table class="weeks"><thead><tr><th>${byPlace()?MT.one:WT.team}</th>${kits.map(k=>`<th>${esc(k.short)}</th>`).join('')}</tr></thead><tbody>${lines.join('')}</tbody></table>
-    ${all.length&&!cards?`<p class="ok">${WT.nothing}</p>`:''}</div>${cards}`;
+    ${all.length&&!cards?`<p class="ok">${WT.nothing}</p>`:''}</div>${teamsCard(all)}${cards}`;
 }
 
 /* ============ AMBULANCES BY PLACE ============ */
@@ -4093,7 +4124,7 @@ const MT={
   mine:'באיזה אמבולנס את/ה?', dash:'אין לך אחד מהם? לבחור בו "—".', bagNo:no=>`הווסט ותיק האר״ן שלך: <b>מספר ${no}</b>`, elsewhere:'אמבולנס במקום אחר', noBag:'לאמבולנס הזה לא נרשם מספר תיק. לבחור את המספר כאן למטה.', bag:no=>`תיק ${no}`,
   unlisted:'האמבולנס לא ברשימה, או שהסוג לא נכון? לפנות לאחראי/ת הצר״פ.', noPick:'לבחור אמבולנס', changed:'מעכשיו בוחרים אמבולנס, לא צוות. מה שכבר בדקתם נשמר.',
   moved:(car,loc)=>`<b><bdi>${car}</bdi> עבר ל${loc}.</b> גם את/ה עברת?`, meToo:'כן, לעדכן גם אותי', notMe:'לא', updated:loc=>`המיקום שלך עודכן: ${loc}`,
-  one:'אמבולנס', did:(n,all)=>`${n} מתוך ${all} אמבולנסים נבדקו`, none:'לא נבדק', orderAbout:'סך הכול מכל האמבולנסים',
+  one:'אמבולנס', lacks:'חוסרים לפי אמבולנס', did:(n,all)=>`${n} מתוך ${all} אמבולנסים נבדקו`, none:'לא נבדק', orderAbout:'סך הכול מכל האמבולנסים',
   title:'האמבולנסים', nowTeams:'עכשיו הבדיקות <b>לפי צוותים</b>', toPlace:'מעבר לבחירה לפי מיקום', moves:'עבר אמבולנס למקום אחר? מעדכנים כאן.', move:'העברה', where:car=>`לאן עבר <bdi>${car}</bdi>?`,
   goes:'הבדיקות, התקפים ומספר התיק עוברים עם האמבולנס.', moveTo:loc=>`העברה ל${loc}`, cancel:'ביטול', edit:'הוספה או שינוי של אמבולנס', toTeam:'חזרה לבחירה לפי צוותים', oneLoc:'יש רק מקום אחד ברשימה. מנהל יכול להוסיף מקום.',
   waiting:n=>n===1?'בדיקה אחת לא מופיעה, כי לא ברור לאיזה אמבולנס היא שייכת.':`${n} בדיקות לא מופיעות, כי לא ברור לאיזה אמבולנס הן שייכות.`, choose:'לבחירת האמבולנס',

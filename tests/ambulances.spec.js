@@ -105,6 +105,8 @@ test('the lead goes from teams to places, and settles the checks that fit no amb
   await expect(week.locator('tbody tr').nth(1).locator('td')).toHaveText(['·', '·', '1/3', '·']);
   await expect(week.locator('tbody tr').nth(2).locator('td')).toHaveText(['·', '', '11/3', '·']);
   await expect(week).toContainText('11-002 באתר א');
+  await expect(week.locator('[data-fold="teams"] summary').first()).toHaveText('חוסרים לפי אמבולנס (1)');
+  await expect(week.locator('[data-fold="teams"] h3')).toHaveText('11-002 באתר א (1)');
   await expect(phone.page.locator('#dy')).toContainText('1 מתוך 4 אמבולנסים נבדקו');
 });
 
