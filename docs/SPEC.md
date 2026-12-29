@@ -61,7 +61,7 @@ The app looks up the kit keys `vest`, `aran`, `tisp` and `medic` by name, so the
 
 A number of a vest, an אר״ן bag, an exchange box or a medic's kit belongs to one person at a time. The receiver keeps who, in `מי מחזיק מה`, and another person cannot choose it. It passes on in a handover, or becomes free when its holder gives it up in settings or the lead releases it. For a bag the drugs and the equipment are kept apart, as in a handover.
 
-- **A senior medic** answers "באיזה צוות את/ה?", and the vest and the אר״ן bag get the number of the team. Each can still be changed, or left out with "—".
+- **A senior medic** answers "באיזה צוות את/ה?", and the vest, the אר״ן bag and the exchange box get the number of the team. Each can still be changed, or left out with "—". A kind that has no such number stays empty. Choosing the same team again keeps an exchange box with another number that is already on this person.
 - **A medic** does not know the number of a kit, so none is asked for. "ערכה בלי מספר" gets a free one from the receiver, and a screen shows it and says to write it on the drugs and on the paper count form. A number that nobody ever had comes before a released one, and one that was counted but is nobody's comes last. The last number that a medic counted in this activation is theirs until they are registered, because their phone may not be updated yet, so it is never given. Numbers they tried before it are free. A medic who changes to another kit with no number gets a new one. "קיבלתי ערכה מחובש/ת אחר/ת" opens the handover. "כבר רשום מספר" lets the medic pick the number that is written on the kit, if it is free.
 - **A taken number** is not saved, and neither is anything else chosen with it. Settings say who holds it, and offer to receive it from that person.
 - **The same name on another phone** may be the same person with a new phone, or someone else. The app asks "זה את/ה?". After "כן" the number moves to this phone. After "לא" it asks to add a family name.
@@ -360,7 +360,7 @@ When two leads change the list, the second is told that it changed, and nothing 
 - A check under way ends as it began. An unfinished one that waits goes on when the same ambulance is chosen, also after the lead goes back to teams: number, type and vehicle number all have to fit. A correction goes on with the check it corrects, wherever the lead put that one, and is never compared with a check of another ambulance.
 - When the chosen ambulance moved and this person's own place is the old one, the app asks "גם את/ה עברת?". A person's place never changes without the answer, and it is asked once.
 - The report of a check by place says where the ambulance is. By teams it says the person's own place.
-- In settings a senior medic taps an ambulance instead of a team, first those in the chosen place, and the number of its bags is filled in.
+- In settings a senior medic taps an ambulance instead of a team, first those in the chosen place, and the number of its bags is filled in, also for the exchange box.
 - With no reception the last known list is used.
 
 ### A check that was sent

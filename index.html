@@ -214,7 +214,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='34';
+const VER='35';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -517,7 +517,7 @@ function drawMine(){
   else if(r==='medic') box.innerHTML=`<h3>${RT.mine}</h3><label for="mm">${esc(KITS.medic.label)} מס׳</label>${numberSelect('mm','medic',S.mine.medic)}`;
   else box.innerHTML=r==='q'?`<p class="sub">במסך הספירה תראה/י את כל הערכות, כולל מצב מחסן פלוגתי לסימון מהיר.</p>${S.leadCode||C.company===false?'':`<label for="lc">קוד אחראי/ת צר״פ (פעם אחת, צריך קליטה)</label><input id="lc" dir="ltr" autocapitalize="characters" autocomplete="off">`}`:'';
 }
-/** @returns {string} HTML of what a senior medic carries. The number of the team, or the one beside the ambulance, fills in both bags, because they have the same one. */
+/** @returns {string} HTML of what a senior medic carries. The number of the team, or the one beside the ambulance, fills in both bags and the exchange box, because they have the same one. */
 function bagsHtml(){
   const teams=Math.min(S.cfg.daily?.teams||Infinity,Math.max(...BAGS.map(k=>KITS[k].n)));
   const apart=k=>S.mine[k]&&S.bag[k]&&String(S.mine[k])!==String(S.bag[k])?`<p class="sub" id="${MINE_ID[k]}-apart">${PT.apart(S.mine[k],S.bag[k])}</p>`:'';
@@ -528,6 +528,13 @@ function bagsHtml(){
     <label for="mt">ארגז שחלוף/תספוקת מס׳ (אם באמבולנס)</label>${numberSelect('mt','tisp',S.mine.tisp)}
     <label class="chk"><input type="checkbox" id="off" ${S.role==='mtb'&&!S.again&&!holdsAny()?'checked':''}>${PT.off}</label>`;
 }
+/** Fills in the number of the team or the ambulance. @param {string} no - '' when none is written beside it. A kind that has no such number stays empty. Side effects: changes the fields of settings, and saves nothing. */
+function fillOwnNo(no){
+  const has=k=>+no<=KITS[k].n?no:'';
+  BAGS.forEach(k=>{ const pick=$('#'+MINE_ID[k]); pick.value=has(k); pick.onchange(); });
+  const isOwn=S.role==='mtb'&&no&&BAGS.some(k=>String(heldNow(k).no)===no); // a box with another number was chosen on purpose, so the same ambulance must not swap it
+  $('#mt').value=isOwn&&S.mine.tisp||has('tisp');
+}
 /** Wires bagsHtml(). Choosing a team or an ambulance ends "off duty". */
 function wireTeam(){
   const off=$('#off'), nos=()=>BAGS.map(k=>$('#'+MINE_ID[k]).value).filter(Boolean);
@@ -537,7 +544,7 @@ function wireTeam(){
   if(byPlace()) drawOwnCars(mark);
   $('#tm').onclick=e=>{ if(e.target.closest('#allc')) return drawOwnCars(mark,true); const no=e.target.closest('button')?.dataset.t; if(no===undefined) return;
     $('#tk').innerHTML=''; off.checked=false; lock();
-    BAGS.forEach(k=>{ const pick=$('#'+MINE_ID[k]); pick.value=+no<=KITS[k].n?no:''; pick.onchange(); }); mark(); if(!no) showNoBag(); };
+    fillOwnNo(no); mark(); if(!no) showNoBag(); };
   off.onchange=lock; lock();
 }
 /** @returns {string} HTML of what a medic carries: the number, or the ways to get one. Medics do not know the numbers of their kits, so they are not asked to pick. */
