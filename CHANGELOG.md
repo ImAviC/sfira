@@ -2,6 +2,13 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 37
+
+- The app goes by platoons (לבנות) instead of teams. The equipment lead moves the company once, in הפלוגה, and says which platoon is on standby in each place. Everything that was checked and counted stays, and no kit number changes.
+- The ambulances are named after their platoon: 1A is the ALS one of platoon 1, and 1B the BLS one.
+- In הגדרות soldiers choose their platoon, and the place is filled in from it. Whoever already uses the app is asked once, above the count.
+- When one platoon replaces another, the lead presses one button. The ambulances and the equipment stay in their place. Whoever leaves with equipment still registered to them is asked what happened to it.
+
 ## Version 35
 
 - In הגדרות, choosing the ambulance (or the team) now also fills in the number of the exchange box, as it does for the vest and the אר״ן bag. It can still be changed, or left out with "—" when there is none in the ambulance.
