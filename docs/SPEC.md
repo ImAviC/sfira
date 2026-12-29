@@ -100,7 +100,7 @@ Nobody can start a count until the equipment lead opens counting for the company
 | "כמויות תקן" | Opens the standards of the daily and the weekly check, see below |
 | "ציוד שאין תמיד" | A switch for each item the company does not always have. The daily check asks about it only while it is on. It starts as off |
 
-- The lists of what has to be completed (missing, to order, not in order, expiring, notes) start closed, for the teams, the vests, the company's own equipment and the storage room. The title of each says how many entries it has, and a tap opens or closes it. What is open stays open when the screen is drawn again, until the lead goes to another tab. Who has not checked yet, the tables and "אין מה להשלים" are always shown.
+- The lists of what has to be completed (missing, by team, to order, not in order, expiring, notes) start closed, for the teams, the vests, the company's own equipment and the storage room. The title of each says how many entries it has, and a tap opens or closes it. What is open stays open when the screen is drawn again, until the lead goes to another tab. Who has not checked yet, the tables and "אין מה להשלים" are always shown.
 - Changes need reception and a name, are never queued, and are logged in `יומן שינויים`.
 - The phone keeps the plan and works out by itself whether counting is open, so a planned opening also works with no reception.
 - While counting is closed, the count tab says so. It asks the sheet every 60 seconds and opens by itself.
@@ -331,7 +331,8 @@ The בדיקות tab starts with a choice between the daily and the weekly check
 - It is open to everyone, also while counting is closed and with no reception.
 - Several kits can be under way on one phone. Each is kept for 4 hours after its last change, also when its screen stayed open.
 - A weekly check does not count as a drug count anywhere, and does not change `ציוד קבוע`, which only a handover writes.
-- In הפלוגה the lead sees a table of the kits of every team, then what to order (the sum over all teams), permanent equipment that was not found, what is not in order, what expired or is about to, and notes. The expiries are those of the newest check of each kit since the activation started, also from an earlier week.
+- In הפלוגה the lead sees a table of the kits of every team, then what is missing by team, what to order (the sum over all teams), permanent equipment that was not found, what is not in order, what expired or is about to, and notes. The expiries are those of the newest check of each kit since the activation started, also from an earlier week.
+- "חוסרים לפי צוות" is for preparing the equipment of one team at a time. It has a closed list for each team that lacks something, then one for each owner of a personal kit, and the number in its title is how many of those there are. Each item is there once with how many are missing in all, the kits it is missing from, and "ציוד קבוע" where it is permanent equipment. What this week's checks found and what today's daily checks found are under separate titles and are never added together, so an item missing in both appears twice. What expired or is not in order stays in its own list. A team that has not checked is not there, and the card says that it is only from what was checked. When today's daily checks did not arrive, the card says so and leaves out those that came earlier.
 
 ### Ambulances by place
 
@@ -350,7 +351,7 @@ The equipment lead decides how the checks find an ambulance: by teams, as above,
 3. "העברה" moves an ambulance to another place. "הוספה או שינוי של אמבולנס" changes the list.
 4. A note counts the unclear checks, also those that arrive later.
 5. "חזרה לבחירה לפי צוותים" goes back. The checks are again under the team they were sent with. The list and the choices are kept.
-6. The table of the weekly check, today's checks and the list of what to order go by ambulance, grouped by place.
+6. The table of the weekly check, today's checks, what is missing ("חוסרים לפי אמבולנס") and the list of what to order go by ambulance, grouped by place.
 
 When two leads change the list, the second is told that it changed, and nothing is saved.
 
@@ -676,7 +677,7 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 40. On a phone that has version 17 with one report waiting and a count half filled in, move to this version. Expect the count to be restored, the report to be sent, and the בדיקות tab to appear.
 41. In airplane mode, open בדיקות, press שבועית and choose an ALS ambulance. Open a kit with sealed kits, mark one of them "פתוחה", and expect a step with its items. Close the app fully, open it, and expect the same step and marks. Finish with one quantity below the standard and one item about to expire, and write an expiry or "לא כתוב" for the others. Send. Expect "שמור בטלפון". Turn reception on, and expect one line in `בדיקה שבועית`.
 42. On a second phone choose the same team in the weekly check. Expect that kit as checked, with the number of things to complete. A kit with nothing to complete shows the hour and the name instead. Check another kit, and expect both on the first phone after opening the tab again.
-43. On the equipment lead's phone open הפלוגה. Expect the kit in red in the table. Tap "מה להזמין", and expect the item there. Press "שינוי כמויות תקן", raise one standard, and save. Expect a line in `תקני בדיקות` and in `יומן שינויים`. On another phone open the app with reception, and expect the new standard in the check. Change it back.
+43. On the equipment lead's phone open הפלוגה. Expect the kit in red in the table. Tap "מה להזמין", and expect the item there. Tap "חוסרים לפי צוות" and then the team, and expect the item with its kit. Press "שינוי כמויות תקן", raise one standard, and save. Expect a line in `תקני בדיקות` and in `יומן שינויים`. On another phone open the app with reception, and expect the new standard in the check. Change it back.
 44. Check the same kit of the same team again, once on the phone that checked it and once on another. Expect every expiry filled in and every quantity empty. Repeat in airplane mode on the first phone, after closing the app fully. Change one expiry, send, and expect the new date on the other phone.
 45. As the equipment lead open הפלוגה and start the full count of the company's equipment. Mark a few items, go back, close the app fully, and open it in airplane mode. Expect "המשך", and the same marks. Finish and send. Turn reception on, and expect one line in `בדיקה שבועית` with no team, and the next date on the card. Then press "לבדיקה" or "✓ נבדק" beside the boxes, and expect one screen.
 46. With reception, set up a phone as a medic and choose "ערכה בלי מספר". Expect a big number. Set up a second phone the same way, with another name, and expect another number. In `מי מחזיק מה` expect a line for each.

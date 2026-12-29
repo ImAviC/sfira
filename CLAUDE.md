@@ -58,6 +58,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - A sent check is never changed. A correction is a new report with `fixes`, timed after the first one, and it needs the first one's `marks`. The receiver returns `marks` only to a phone that asks for that team or number. Write whose check it is through `kitName()` and the summary through `sumHtml()`.
 - The storage room (`weekly.room`) has no fixed list: it is what the company has and nobody is known to hold (`S.room`). A number registered to nobody may still be with someone, so never count one as missing unless the lead chose "לא יודעים", and never fill in how many kits without numbers are there.
 - Every list of what a check found missing starts closed in הפלוגה. Make it with `foldCard()` or `foldHtml()`, which show how many entries it has, and never leave out that number.
+- What is missing by team (`teamsCard()`) keeps the weekly and the daily check apart and never adds them together: the same item may be in both.
 - Checks with team 0 are of the company's own equipment, of the storage room, or of a kit in it. Tell them apart with `inRoom()`. They never reach the teams.
 - An item can stand in for another one (`or`). Decide what is missing through `isLow()`, never by comparing a quantity with `n`.
 - An item of the daily check with `more` has only a least number. How many there are is typed each time (`isTyped()`), and no button fills it in.

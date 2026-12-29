@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 34
+
+- In הפלוגה the equipment lead sees "חוסרים לפי צוות": for each team, what is missing, how many and in which kit, so the equipment can be prepared for one team at a time. By place, the list goes by ambulance. A personal vest is under its owner's name.
+
 ## Version 33
 
 - In the weekly check, an item that only an ALS ambulance needs is no longer asked about in a BLS one, as in the daily check.

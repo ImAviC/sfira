@@ -325,6 +325,63 @@ test('the lists of what is missing start closed with their number, and what the 
   await expect(item).toBeHidden();
 });
 
+test('the lead sees what is missing for each team, from both checks, one team at a time', async ({ phone, receiver }) => {
+  const low = (item, n, std, more) => ({ item, box: '', n, std, why: '', gear: false, ...more });
+  const daily = (id, team, missing, ts = new Date().toISOString()) => ({ id, part: 'daily', kit: 'בדיקה יומית', no: team, by: 'בודק/ת', ts, rows: [], daily: { team, type: 'ALS', car: '1', of: 3, missing, faults: [], also: [], note: '' } });
+  receiver.log.push(report('a', { missing: [low('מלאי א', 1, 4), low('כלי א', 0, 1, { gear: true })] }), report('b', { kit: 'pouch', copy: 2, missing: [low('מלאי א', 0, 2)] }),
+    report('c', { team: 3, missing: [low('<b>מלאי ב</b>', 1, 2, { box: 'אריזה א 1' })] }), report('d', { team: 2 }), daily('e', 1, [low('דבר א', 1, 3)]), daily('f', 4, [low('דבר ב', 0, 1)]));
+  await phone.start(LEAD);
+  await phone.tab('company');
+  const card = phone.page.locator('[data-fold="teams"]'), team = n => card.locator(`[data-fold="team t|${n}"]`);
+  await expect(card.locator('summary').first()).toHaveText('חוסרים לפי צוות (3)');
+  await expect(team(1)).toBeHidden();
+  await card.locator('summary').first().click();
+  await expect(card.locator('h3')).toHaveText(['צוות 1 (3)', 'צוות 3 (1)', 'צוות 4 (1)']);
+  await expect(team(1).locator('.rec').first()).toBeHidden();
+  await team(1).locator('summary').click();
+  await expect(team(1).locator('.from')).toHaveText(['מהבדיקה השבועית', 'מהבדיקה היומית של היום']);
+  await expect(team(1).locator('.rec')).toHaveText(['מלאי אתיק דמה: 3 · נרתיק דמה 2: 2חסרים 5', 'כלי אציוד קבוע · תיק דמהחסר 1', 'דבר אחסרים 2']);
+  await expect(team(3).locator('.rec').first()).toBeHidden();
+  await team(3).locator('summary').click();
+  await expect(team(3).locator('.rec')).toHaveText('<b>מלאי ב</b>תיק דמה · אריזה א 1חסר 1');
+  await expect(team(4).locator('.from')).toHaveText('מהבדיקה היומית של היום');
+});
+
+test('weekly checks that the sheet did not send again stay off the screen when the daily ones arrive', async ({ phone, receiver }) => {
+  receiver.log.push(report('a', { missing: [{ item: 'מלאי א', box: '', n: 1, std: 4, why: '', gear: false }] }));
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await expect(phone.page.locator('#wk .weeks')).toBeVisible();
+  await phone.tab('outbox');
+  let dailyLeft = false;
+  await phone.page.route(url => url.port === new URL(receiver.url).port, async route => {
+    const body = route.request().postData() || '';
+    if (/"action":"weekly"/.test(body)) return route.abort();
+    if (/"action":"daily"/.test(body)) { await expect(phone.page.locator('#wk')).toContainText('אין חיבור לגיליון'); dailyLeft = true; }
+    return route.continue();
+  });
+  await phone.tab('company');
+  await expect(phone.page.locator('#dy')).toContainText('0 מתוך 4 צוותים בדקו');
+  expect(dailyLeft).toBe(true);
+  await expect(phone.page.locator('#wk')).toContainText('אין חיבור לגיליון');
+  await expect(phone.page.locator('#wk .weeks')).toHaveCount(0);
+});
+
+test('daily checks that did not arrive are not taken from an earlier visit, and the list by team says so', async ({ phone, receiver }) => {
+  const low = item => [{ item, box: '', n: 1, std: 4, why: '', gear: false }];
+  receiver.log.push(report('a', { missing: low('מלאי א') }), { ...report('b'), part: 'daily', weekly: undefined, daily: { team: 1, type: 'ALS', car: '1', of: 3, missing: low('דבר א'), faults: [], also: [], note: '' } });
+  await phone.start(LEAD);
+  await phone.tab('company');
+  const card = phone.page.locator('[data-fold="teams"]');
+  await expect(card.locator('h3')).toHaveText('צוות 1 (2)');
+  await phone.tab('outbox');
+  await phone.page.route(url => url.port === new URL(receiver.url).port, route => /"action":"daily"/.test(route.request().postData() || '') ? route.abort() : route.continue());
+  await phone.tab('company');
+  await expect(card).toContainText('הבדיקות היומיות לא הגיעו מהגיליון.');
+  await expect(card.locator('h3')).toHaveText('צוות 1 (1)');
+  await expect(card).not.toContainText('דבר א');
+});
+
 test('the lead changes standards after seeing what changes, and the checks use them', async ({ phone, receiver }) => {
   await phone.start(LEAD);
   await phone.tab('company');

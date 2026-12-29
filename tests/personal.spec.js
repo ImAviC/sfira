@@ -130,6 +130,23 @@ test('the lead sees who has not checked, what is missing and who is done', async
   await expect(week).toContainText('חסרים 2');
   await expect(week).toContainText('ווסט דמה ב, מספר 2, של דנה');
   await expect(phone.page.locator('#rm')).not.toContainText('ווסט דמה');
+  await expect(week.locator('[data-fold="teams"] h3')).toHaveText(['צוות 1 (1)', 'דנה (1)']);
+});
+
+test('a name with quotes or markup is only text in the list by team, and its list stays open', async ({ phone, receiver }) => {
+  const lack = [{ item: 'מלאי ו', box: '', n: 1, std: 2, why: '', gear: false }], name = 'רס"ן <img src=x onerror="window.hacked=1">';
+  receiver.holds = [held(MEDIC, 1, name)];
+  receiver.log.push(own(name, 'medic', 1, { missing: lack }));
+  await phone.start(LEAD); await phone.tab('company');
+  const card = phone.page.locator('[data-fold="teams"]'), item = card.getByText('מלאי ו');
+  await card.locator('summary').first().click();
+  await expect(card.locator('h3')).toHaveText(`${name} (1)`);
+  await card.locator('summary').nth(1).click();
+  await expect(item).toBeVisible();
+  await phone.page.click('#cl'); // draws the whole screen again
+  await expect(phone.page.locator('#op')).toBeVisible();
+  await expect(item).toBeVisible();
+  expect(await phone.page.evaluate(() => window.hacked)).toBeUndefined();
 });
 
 test('a check by its owner replaces the one from the ambulance', async ({ phone, receiver }) => {
