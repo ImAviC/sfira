@@ -1,6 +1,6 @@
 # sfira
 
-Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a medical unit's kits. Reports go to a Google Sheet through an Apps Script web app. `docs/SPEC.md` is the source of truth for behaviour: read it before changing anything.
+Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a medical unit's kits, and for the daily and weekly checks of its ambulances. Reports go to a Google Sheet through an Apps Script web app. `docs/SPEC.md` is the source of truth for behaviour: read it before changing anything.
 
 ## This repository is public
 
@@ -30,11 +30,26 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Keep the storage key `sfira.v3` and the shape of its data, or migrate them. Phones may hold unsent reports.
 - Raise `VER` in `index.html` and `CACHE` in `sw.js` together whenever an app file changes.
 - Escape anything from the user or the receiver with `esc()` before putting it in HTML.
+- Every request goes through `post()`, which ends it after a time limit. A request that hangs would block the next ones. The receiver may have handled it anyway, so a resend must be harmless.
 - Sending stays `text/plain`. Another content type triggers a preflight that Apps Script cannot answer.
 - Admin powers are enforced by the receiver, never only hidden in the app. The admin code is never stored on the phone or written in either repository.
+- The equipment lead's choices are checked by the receiver too. Closed counting only stops a new count: it never blocks a count under way, a saved report or a phone with no reception.
 - The receiver decides which count is newest, by the time it was made. Never let arrival order decide.
 - The same-day notices never block or delay a count or a report, and a failed request for them stays silent.
 - Every typed quantity goes through `isCount()` before it is saved.
+- A drug may have several batches (`lots`). `count` is always their total, and `exp` the earliest. Read quantities through `readLots()` or `lotsTotal()`, never from a single `.cnt` field.
+- Batches and expiries are filled in from the last count (`S.last`), and the sheet's are newer unless a report waits on the phone. Never fill in a quantity, and never replace what a person typed.
+- A closed box (`closed` in the lists) is never counted by its contents. The text of what to do after giving it away comes from the lists, never from this repository.
+- A new activation never touches stored reports. What it clears on a phone goes through `chooseAgain()`, after the new lists and never during a count.
+- Only a senior medic is ever written as responsible for an אר״ן bag. A count by the lead or the admin keeps the name, so every report takes its role from `roleFor()`.
+- `S.mine` is whose drugs are on this medic, and `S.bag` whose bag and permanent equipment. Reach them through `owned(part)`, and never let one part move the other. A report with no `part` is about the drugs.
+- The names of the equipment (`gear`, `daily` and `weekly`) are private kit data, like the drugs: they come from the receiver and never appear here.
+- A check (`part: 'daily'` or `part: 'weekly'`) is not a drug count: read drug reports through `ofDrugs()`. It never blocks or is blocked by counting, and an optional item is never a shortage.
+- A screen can stay open overnight, so every change to a check asks `checkEnded()` or `weekEnded()` first.
+- Expiries of the weekly check (`exps`, kept in `S.weekExps`) are filled in from the last check of that kit. Read them through `lineMarks()`: `''` means that none is written on the item, null that a person cleared it. Never fill in a quantity there either.
+- Never write "חתום" about a closed kit or box where soldiers see it. The words are in `SEAL`: "בפלומבה או בשקית".
+- Permanent equipment never gets a button that marks it all as there. Whoever loses it pays for it.
+- An item's standard (`n`) can be null, when it is optional. People change standards in the app, so never write one in the code.
 - Handover photos live only in IndexedDB and are stored before their report. A signature must belong to the numbers shown with it, so any way back to the numbers clears it.
 - Never switch to new kit lists during an open count: see "List updates" in the spec.
 - If the request or reply changes, update the stand-in in `tests/support/servers.js` and section 7 of the spec.

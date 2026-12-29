@@ -41,7 +41,7 @@ test('what is left in opened packs is counted', async ({ phone, receiver }) => {
   await expect(phone.saved()).toBeVisible();
   const { rows } = await sent(receiver);
   expect(rows[0]).toMatchObject({ drug: 'פריט א', tak: 63, count: 47, status: 'חסר' });
-  expect(rows[0].reason).toBe('נפתח בטיפול · 2 מתוך 3 חתומים · נשאר בפתוחים: 5');
+  expect(rows[0].reason).toBe('נפתח בטיפול · 2 מתוך 3 סגורים בפלומבה או בשקית · נשאר בפתוחים: 5');
 });
 
 test('more than the opened packs can hold is not accepted', async ({ phone }) => {
@@ -71,7 +71,7 @@ test('a number left in opened packs is ignored once all packs are intact', async
   await phone.page.fill('.units', '3');
   await expect(phone.page.locator('.loose')).toBeHidden();
   await phone.send();
-  expect((await sent(receiver)).rows[0]).toMatchObject({ count: 63, status: 'תקין', reason: 'חתום, לא נפתח' });
+  expect((await sent(receiver)).rows[0]).toMatchObject({ count: 63, status: 'תקין', reason: 'סגור בפלומבה או בשקית' });
 });
 
 test('an unfinished count keeps what was left in opened packs', async ({ phone }) => {
@@ -140,12 +140,12 @@ async function moveTo(phone, site) { await phone.tab('setup'); await phone.page.
 
 test('a new main place applies to kits already reported', async ({ phone }) => {
   await phone.start();
-  await phone.page.selectOption('.loc', 'מחסן');
+  await phone.page.selectOption('.loc', 'מחסן פלוגתי');
   await phone.countAll();
   await phone.send();
   await expect(phone.saved()).toBeVisible();
   await phone.tab('count');
-  await expect(phone.page.locator('.loc')).toHaveValue('מחסן');
+  await expect(phone.page.locator('.loc')).toHaveValue('מחסן פלוגתי');
   await moveTo(phone, 'אתר ב');
   await expect(phone.page.locator('.loc')).toHaveValue('אתר ב');
 });
@@ -192,5 +192,5 @@ test('starting a single kit again keeps the storage place', async ({ phone }) =>
   await phone.page.click('#bk');
   await phone.page.click('.tbtn[data-k="box"]');
   await phone.page.click('.draft button');
-  await expect(phone.page.locator('.loc')).toHaveValue('מחסן');
+  await expect(phone.page.locator('.loc')).toHaveValue('מחסן פלוגתי');
 });

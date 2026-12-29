@@ -1,6 +1,6 @@
 const base = require('@playwright/test');
 const { startApp, startReceiver } = require('./servers');
-const { CODE } = require('./kits');
+const { CODE, LEAD_CODE } = require('./kits');
 const { expect } = base;
 
 const STORE = 'sfira.v3';
@@ -41,12 +41,13 @@ class Phone {
   /** Enters with the right code and waits for settings. Side effects: stores the code and the kits on the phone. */
   async join() { await this.enterCode(); await expect(this.page.locator('#sv')).toBeVisible(); }
   /**
-   * Fills in settings and saves them on the phone.
+   * Fills in settings, with the lead's code when they ask for it, and saves them on the phone.
    * @param {{role?: string, kits?: object, site?: string, name?: string}} [options] - `kits` maps a select id to a kit number. A null role keeps the chosen one.
    */
   async setup({ role = 'medic', kits = { mm: '2' }, site = 'אתר א', name = 'בודק' } = {}) {
     await this.page.fill('#nm', name);
     if (role) await this.page.click(`#rl button[data-r="${role}"]`);
+    if (await this.page.locator('#lc').isVisible()) await this.page.fill('#lc', LEAD_CODE);
     await this.page.click(`#st button[data-s="${site}"]`);
     for (const [id, no] of Object.entries(kits)) await this.page.selectOption(`#${id}`, no);
     await this.page.click('#sv');
