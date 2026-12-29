@@ -126,9 +126,11 @@ function leadReply(r, body) {
   if (body.action === 'leadRoom') return leadRoom(r);
   if (body.action === 'leadCars') { const list = body.list || (r.company.cars.list.length ? r.company.cars.list : r.suggested); return { ok: true, list, pairs: r.pairs, unclear: unclearIn(r, list) }; }
   if (body.action === 'leadPeople') return people(r);
+  if (body.action === 'leadLacks') return leadLacks(r);
   r.lead.push(body);
   if (body.action === 'leadActivate') return activate(r, body);
   if (body.action === 'leadCarsSet') return setCars(r, body);
+  if (body.action === 'leadLackSet') return setLacks(r, body);
   if (body.action === 'leadStandards') { setStandards(r.config, body.changes); return lists(r.config); }
   if (body.action === 'leadFree') r.holds.filter(h => h.by === body.from && body.parts.some(part => sameHold(h, { ...body, part }))).forEach(h => { h.by = ''; });
   if (body.action === 'leadFree') return leadHolders(r);
@@ -211,6 +213,37 @@ function leadRoom(r) {
 /** @param {object} r - The stand-in receiver. @returns {object} Who has a kit that belongs to a person, and what was checked, as Code.js returns it to the lead. Others get no places. */
 const people = r => ({ ok: true, held: heldKits(r, r.config.weekly.kits.filter(k => k.personal).map(k => k.key)), checks: teamless(r, x => x.weekly.person).map(c => ({ ...c, marks: undefined })) });
 
+/**
+ * What the weekly checks found, for the lead, as Code.js returns it. Simpler than there: since when is the first check in a row that found the
+ * same thing, corrections are not told apart, and a kit of a person is there only by its number.
+ * @param {object} r - The stand-in receiver.
+ * @returns {object} The reply.
+ */
+function leadLacks(r) {
+  const kits = new Map(), held = heldKits(r, r.config.weekly.kits.filter(k => k.personal).map(k => k.key)), all = r.log.filter(x => x.part === 'weekly' && !companyKeys(r).includes(x.weekly.kit) && (x.weekly.team || x.weekly.person) && Date.parse(x.ts) >= r.company.activation.at);
+  for (const x of all.sort((a, b) => (a.ts < b.ts ? -1 : 1))) {
+    const d = placed(r, x, 'weekly'); if (!d) continue;
+    const at = [d.team, d.kit, d.copy].join('|'), was = kits.get(at)?.found || new Map(), found = new Map();
+    const tell = (kind, more) => item => {
+      const key = [kind, item.box || '', item.item, more(item)].join('|'), start = was.get(key) || x.ts, said = r.lackStates[`${at}|${key}`], s = said && said.seen >= start ? said : null, again = s?.state === 'done' && s.seen < x.ts;
+      found.set(key, start); return { ...item, key, since: start, state: s && !again ? s.state : 'new', ...(s && !again && { stateBy: s.by, stateAt: s.at }), ...(again && { again: s.at }) };
+    };
+    const check = { ...d, marks: undefined, expiring: undefined, id: x.id, by: x.by, at: x.ts, missing: d.missing.map(tell('missing', m => (m.gear ? 'gear' : ''))), faults: d.faults.map(tell('fault', f => f.text.split(': ')[0])), exps: (d.exps || d.expiring).filter(e => e.exp).map(tell('exp', e => e.exp)) };
+    kits.set(at, { found, check: { ...check, ...(d.person && { holder: held.find(h => h.kit === d.kit && h.no === d.copy)?.by || '' }) }, at });
+  }
+  return { ok: true, checks: [...kits.values()].map(k => k.check) };
+}
+
+/** Changes the state of shortages, as Code.js does. @param {object} r - The stand-in receiver. @param {object} body - The request. @returns {object} The reply. Side effects: changes `r.lackStates`. */
+function setLacks(r, body) {
+  const { checks } = leadLacks(r); let skipped = 0;
+  for (const x of body.list) {
+    const c = checks.find(y => y.id === x.check && [...y.missing, ...y.faults, ...y.exps].some(e => e.key === x.key)); if (!c) { skipped++; continue; }
+    r.lackStates[[c.team, c.kit, c.copy, x.key].join('|')] = { state: body.state, by: body.by, at: new Date().toISOString(), seen: c.at };
+  }
+  return { ...leadLacks(r), skipped };
+}
+
 /** @param {object} r - The stand-in receiver. @param {string[]} keys - Kits with numbers. @returns {object[]} Who has each of them. A bag is with whoever has the bag itself, not only its drugs. */
 function heldKits(r, keys) {
   const key = name => Object.keys(r.config.kits).find(k => r.config.kits[k].name === name), partOf = k => (['vest', 'aran'].includes(k) ? 'bag' : 'drugs');
@@ -285,7 +318,8 @@ function setCars(r, body) {
 
 /** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @param {number} [team] - Whose checks keep their dates and marks. @returns {object[]} The newest check of each team or ambulance, or of each kit of one, as Code.js returns them. */
 function checksReply(r, part, team) {
-  const newest = new Map(), checks = r.log.filter(x => x.part === part).sort((a, b) => (a.ts < b.ts ? -1 : 1));
+  const sunday = new Date(); sunday.setHours(0, 0, 0, 0); sunday.setDate(sunday.getDate() - sunday.getDay()); // tests that check it keep the clock of this machine
+  const newest = new Map(), checks = r.log.filter(x => x.part === part && (part !== 'weekly' || new Date(x.ts) >= sunday)).sort((a, b) => (a.ts < b.ts ? -1 : 1));
   for (const { x, d } of checks.map(c => ({ x: c, d: placed(r, c, part) }))) {
     if (d) newest.set([d.team, d.kit, d.copy].join('|'), { ...d, ...(!(team && d.team === team) && { exps: undefined, marks: undefined }), id: x.id, by: x.by, at: x.ts });
   }
@@ -327,6 +361,7 @@ function teamless(r, wanted) {
  * `code` is the access code it accepts, `missing` the items that have no line in סמים, and `hangs` picks reports whose request gets no answer.
  * `holds` is who holds each number: kit, no, part, by, phone and loc. Delete `config.holds` to answer like a script from before version 25.
  * `company.cars` are the ambulances by place. Delete it to answer like a script from before version 27. `suggested` is the first list the lead gets, `pairs` the platoons that take turns in each place, and `places` the ambulance chosen for an unclear check, by its id.
+ * `lackStates` is what the lead said about shortages, by kit and item.
  * `rows` is what the sheet holds for a kit, and `admin` keeps the admin requests that had the right admin code.
  * @returns {Promise<object>} The server plus `mode`, `config`, `log` (reports kept), `posts` (ids in each request)
  *   and `release`.
@@ -365,7 +400,7 @@ async function startReceiver() {
     });
   });
   return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], holds: [], photos: [], asks: [], counting: [], old: false, lead: [], companyAsks: 0,
-    company: { opened: Date.now(), closed: 0, auto: [], handover: true, activation: { id: '', at: 0 }, cars: { on: false, rev: 0, id: '', last: 0, list: [] } }, places: {}, suggested: [], pairs: {},
+    company: { opened: Date.now(), closed: 0, auto: [], handover: true, activation: { id: '', at: 0 }, cars: { on: false, rev: 0, id: '', last: 0, list: [] } }, places: {}, lackStates: {}, suggested: [], pairs: {},
     rows: [{ sub: '', drug: 'פריט א', tak: 9, count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א', status: 'חסר' }], release: () => {} });
 }
 

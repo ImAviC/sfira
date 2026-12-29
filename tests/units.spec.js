@@ -182,8 +182,8 @@ test('the lead moves the company to platoons, and settles the checks that fit no
   expect(receiver.lead.at(-1).list).toEqual(LIST);
   await expect(phone.page.locator('#wk .grp')).toHaveText(['לבנה 2 · 📍 אתר א', 'לבנה 5 · 📍 אתר ב']);
   await expect(phone.page.locator('#wk .car')).toHaveText(['2A', '2B', '5A']);
-  await expect(phone.page.locator('[data-fold="teams"] summary').first()).toHaveText('חוסרים לפי לבנה (1)');
-  await expect(phone.page.locator('[data-fold="teams"] h3')).toHaveText('2B באתר א (1)');
+  await phone.page.click('#lk [data-go="list"]');
+  await expect(phone.page.locator('#lkl h3')).toHaveText('2B · לבנה 2 (1)');
 });
 
 test('the lead replaces a platoon, and sees who of it still has equipment', async ({ phone, receiver, browser }) => {

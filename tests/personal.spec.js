@@ -126,25 +126,24 @@ test('the lead sees who has not checked, what is missing and who is done', async
   await expect(card.locator('.rec').filter({ hasText: 'דנה' })).toContainText('מלאי ו: יש 1 מתוך 2');
   await expect(card).not.toContainText('לא מחזיק');
   await expect(week.locator('th')).not.toContainText(['ווסט']);
-  await expect(week).toContainText('צוות 1 · דנה');
-  await expect(week).toContainText('חסרים 2');
-  await expect(week).toContainText('ווסט דמה ב, מספר 2, של דנה');
   await expect(phone.page.locator('#rm')).not.toContainText('ווסט דמה');
-  await expect(week.locator('[data-fold="teams"] h3')).toHaveText(['צוות 1 (1)', 'דנה (1)']);
+  await phone.page.click('#lk [data-go="list"]');
+  await expect(phone.page.locator('#lkl h3')).toHaveText(['צוות 1 (1)', 'ווסט דמה ב, מספר 2 · דנה (2)']);
 });
 
-test('a name with quotes or markup is only text in the list by team, and its list stays open', async ({ phone, receiver }) => {
+test('a name with quotes or markup is only text in the list of what is missing, and its list stays open', async ({ phone, receiver }) => {
   const lack = [{ item: 'מלאי ו', box: '', n: 1, std: 2, why: '', gear: false }], name = 'רס"ן <img src=x onerror="window.hacked=1">';
   receiver.holds = [held(MEDIC, 1, name)];
   receiver.log.push(own(name, 'medic', 1, { missing: lack }));
   await phone.start(LEAD); await phone.tab('company');
-  const card = phone.page.locator('[data-fold="teams"]'), item = card.getByText('מלאי ו');
-  await card.locator('summary').first().click();
-  await expect(card.locator('h3')).toHaveText(`${name} (1)`);
-  await card.locator('summary').nth(1).click();
+  await phone.page.click('#lk [data-go="list"]');
+  const list = phone.page.locator('#lkl'), item = list.getByText('מלאי ו');
+  await expect(list.locator('h3')).toHaveText(`ווסט דמה ב, מספר 1 · ${name} (1)`);
+  await list.locator('summary').click();
   await expect(item).toBeVisible();
-  await phone.page.click('#cl'); // draws the whole screen again
-  await expect(phone.page.locator('#op')).toBeVisible();
+  await list.locator('.st').click();
+  await expect(phone.page.locator('main')).toContainText(name);
+  await phone.page.click('#bk'); // draws the list again
   await expect(item).toBeVisible();
   expect(await phone.page.evaluate(() => window.hacked)).toBeUndefined();
 });
@@ -152,17 +151,19 @@ test('a name with quotes or markup is only text in the list by team, and its lis
 test('a check by its owner replaces the one from the ambulance', async ({ phone, receiver }) => {
   const near = [{ item: 'מלאי ו', box: '', exp: month(1) }], lack = [{ item: 'מלאי ו', box: '', n: 0, std: 2, why: '', gear: false }];
   receiver.holds = [held(MEDIC, 3, 'גיל')];
-  receiver.log.push(report('גיל', { kit: 'medic', team: 1, type: 'BLS', missing: lack, exps: near, expiring: near }), { ...own('גיל', 'medic', 3), ts: new Date(Date.now() + 1000).toISOString() });
+  receiver.log.push(report('גיל', { kit: 'medic', team: 1, type: 'BLS', missing: lack, exps: near, expiring: near, note: 'הערה ישנה' }), { ...own('גיל', 'medic', 3), ts: new Date(Date.now() + 1000).toISOString() });
   await phone.start(LEAD); await phone.tab('company');
   await expect(phone.page.locator('#pv')).toContainText('נבדקו ותקינים (1)');
-  await expect(phone.page.locator('#wk')).toContainText('אין מה להשלים');
+  await expect(phone.page.locator('#wk')).not.toContainText('הערה ישנה');
 });
 
 test('what someone checked for others in an ambulance stays on the lead\'s list', async ({ phone, receiver }) => {
   const lack = [{ item: 'מלאי ו', box: '', n: 0, std: 2, why: '', gear: false }];
   receiver.log.push(report('גיל', { kit: 'medic', team: 1, type: 'BLS' }), { ...report('גיל', { kit: 'medic', team: 1, type: 'BLS', copy: 2, missing: lack }), id: 'two' }, own('גיל', 'medic', 3));
   await phone.start(LEAD); await phone.tab('company');
-  await expect(phone.page.locator('#wk')).toContainText('חסרים 2');
+  await phone.page.click('#lk [data-go="list"]');
+  await phone.page.locator('#lkl summary').first().click();
+  await expect(phone.page.locator('#lkl .fold').first()).toContainText('חסרים 2');
 });
 
 test('with no answer the lead is told so', async ({ phone, receiver }) => {

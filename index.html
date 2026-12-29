@@ -102,6 +102,23 @@ summary{cursor:pointer;min-height:32px}
 .fold.card{padding-top:6px;padding-bottom:6px}
 .fold.in{border-top:1px solid var(--line)}
 .fold .from{margin:8px 0 0;font-weight:700}
+.st{min-height:38px;padding:4px 14px;font-size:14px;font-weight:700;border-radius:19px}
+.st.new,.tiles .new{background:#fff;color:var(--bad);border-color:var(--bad)}
+.st.ordered,.tiles .ordered{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.st.ready,.tiles .ready{background:#dbeafe;color:#1e3a8a;border-color:#1e3a8a}
+.st.done,.tiles .done{background:var(--okbg);color:var(--pri);border-color:var(--ok)}
+.lack .low{align-items:center;margin-top:6px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 12px}
+.tiles div{border:1px solid;border-radius:10px;padding:6px 12px}
+.tiles b{font-size:20px;margin-inline-end:8px}
+.past{background:var(--badbg);color:var(--bad);border-radius:10px;padding:8px 12px;font-weight:700}
+.card.alarm{border:2px solid var(--bad)}
+.pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pick button{min-height:38px;padding:4px 12px;font-size:14px;border-radius:19px}
+.pick .on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.way{display:block;width:100%;text-align:start;margin-top:8px;padding:10px 14px}
+.way small{display:block;font-size:13px;color:var(--muted)}
+.way.on{border:2px solid var(--pri);background:var(--okbg)}
 .quiet{border:0;background:none;color:var(--muted);font-size:13px;width:100%}
 .hidden{display:none!important}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;color:var(--ink)}
@@ -218,7 +235,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='37';
+const VER='39';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -410,7 +427,7 @@ const isSetUp=()=>!!S.name&&(!!admin||(!!S.role&&!!S.site));
  */
 function go(v){
   if(!S.cfg) v='join'; else if(!isSetUp()&&v!=='admin'&&v!=='code') v='setup';
-  view=v; if(v!=='company') unfolded.clear(); showTabs();
+  view=v; if(v!=='company'){ unfolded.clear(); lackPage=null; lacks.find=''; lacks.show='all'; } showTabs();
   $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===({receive:'count',code:'outbox'}[v]||v)));
   $('#hdr').textContent = S.cfg&&(admin||S.role)? 'ספירה '+S.cfg.unit+' · '+(admin?'מנהל':ROLES[S.role].split(' ')[0]) : 'ספירת ציוד';
   ({join:vJoin, count:vCount, receive:vReceive, daily:vDaily, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
@@ -2643,11 +2660,12 @@ function vCompany(){
   if(roomList&&S.room&&S.cfg.weekly?.room) return vRoomKits();
   if(start) return vStart();
   if(fleet) return vFleet();
+  if(lackPage&&S.cfg.weekly) return vLackPage();
   const c=C.company||{opened:0,closed:0,auto:[],handover:false}, at=openSince(c,companyNow());
   const sw=(id,on,label)=>`<button type="button" class="switch" id="${id}" role="switch" aria-checked="${on}" aria-label="${label}"><i></i></button>`;
   main.innerHTML=(at?`<div class="card"><h2 class="ok">${CT.leadOpenT}</h2><p class="sub">${CT.leadOpen(at)}</p><button type="button" id="cl" style="width:100%">${CT.close}</button><p class="sub">${CT.keeps}</p></div>`
       :`<div class="card"><h2>${CT.leadClosedT}</h2><p class="sub">${CT.leadClosed}</p><button type="button" class="primary" id="op">${CT.open}</button></div>`)
-    +(C.company?'<div class="card" id="tl"></div>':'')+(keepsNumbers()?'<div class="card" id="hl"></div>':'')+(S.cfg.weekly?.room?'<div id="rm"></div>':'')+(S.cfg.weekly?.company?'<div id="dp"></div>':'')+(S.cfg.daily?`${carsNow()?'<div class="card" id="cr"></div>':''}<div id="dy"></div>${S.cfg.weekly?'<div id="pv"></div><div id="wk"></div>'+standardsCard():''}${extrasCard()}`:'')
+    +(C.company?'<div class="card" id="tl"></div>':'')+(keepsNumbers()?'<div class="card" id="hl"></div>':'')+(S.cfg.weekly?.room?'<div id="rm"></div>':'')+(S.cfg.weekly?.company?'<div id="dp"></div>':'')+(S.cfg.daily?`${carsNow()?'<div class="card" id="cr"></div>':''}<div id="dy"></div>${S.cfg.weekly?'<div id="pv"></div><div id="wk"></div><div id="lk"></div>'+standardsCard():''}${extrasCard()}`:'')
     +`<div class="card"><div class="rtop"><h2>${CT.auto}</h2>${sw('au',!!(plan||c.auto).length,CT.auto)}</div><div id="pl"></div></div>`
     +`<div class="card"><div class="rtop"><h2>${CT.hand}</h2>${sw('ha',c.handover,CT.hand)}</div><p class="sub">${c.handover?CT.handOn:CT.handOff}</p></div>`
     +(c.activation?`<div class="card"><h2>${AT.title}</h2><p class="sub">${AT.about}</p><button type="button" id="ns" style="width:100%">${AT.begin}</button></div>`:'');
@@ -2656,7 +2674,7 @@ function vCompany(){
   if(S.cfg.daily){ wireExtras(); showDailyToday(); if(carsNow()) showCars(); }
   if(S.cfg.weekly?.room) showRoom();
   if(S.cfg.weekly?.company) drawDepot();
-  if(S.cfg.weekly){ $('#st').onclick=vStandards; showWeek(); }
+  if(S.cfg.weekly){ $('#st').onclick=vStandards; $('#wk').onclick=e=>{ const b=e.target.closest('[data-crew]'); if(b) openLack({name:'crew',n:+b.dataset.crew}); }; showWeek(); showLacks(); }
   if($('#ns')) $('#ns').onclick=e=>openStart(e.currentTarget);
   if(at) $('#cl').onclick=e=>setCompany(e.currentTarget,{open:false}); else $('#op').onclick=e=>setCompany(e.currentTarget,{open:true});
   $('#ha').onclick=e=>setCompany(e.currentTarget,{handover:!c.handover});
@@ -3257,8 +3275,6 @@ async function submitDaily(){
 
 /* Today's daily checks and this week's weekly ones as the sheet last told them, or null before it did. */
 const sheetChecks={daily:null,weekly:null};
-/* The expiry dates of all kits, for the lead's screen, or null when the receiver does not send them. */
-let sheetExps=null;
 /** Asks the sheet for its newest checks. @param {'daily'|'weekly'} part @param {number} [team] - Whose expiry dates to remember here. Without it they are only shown. @param {{kit: string, no: number}[]} [also] - Kits of other people to ask about. @returns {Promise<boolean>} True when it answered. Side effects: network, and phone storage with a team. */
 async function askChecks(part,team,also=[]){
   if(!SYNC()||!navigator.onLine) return false;
@@ -3266,7 +3282,7 @@ async function askChecks(part,team,also=[]){
   const j=await post({action:part,...(team&&{team}),...(mine.length&&{mine})},20000).catch(()=>null); if(!j?.ok||!j.checks) return false;
   if(j.checks.some(x=>!isPlaced(x))) refreshCompany(); // the lead changed how ambulances are chosen, and this phone has not heard yet
   sheetChecks[part]=j.checks;
-  if(part==='weekly'){ if(team) keepExps(j.exps||[]); else sheetExps=j.exps||null; keepDepot(j.company||[]); sheetChecks.mine=j.mine||[]; keepExps(datesOf(sheetChecks.mine)); }
+  if(part==='weekly'){ if(team) keepExps(j.exps||[]); keepDepot(j.company||[]); sheetChecks.mine=j.mine||[]; keepExps(datesOf(sheetChecks.mine)); }
   return true;
 }
 /**
@@ -3296,13 +3312,8 @@ const foldCard=(id,title,list,about='')=>list.length?foldHtml(id,`<h2>${title} (
 /* On the tap and not on `toggle`, which comes later and would miss a screen that is drawn again in between. */
 main.addEventListener('click',e=>{ const box=e.target.closest('summary')?.parentElement, id=box?.dataset.fold; if(id) unfolded[box.open?'delete':'add'](id); });
 
-/* Whether today's checks came for the lead's screen as it is now: null while asking. Without it, older ones would look like today's. */
-let dailyCame=null;
 /** Shows the lead who checked today and what has to be completed. Side effects: network, and fills its place on the הפלוגה screen. */
-async function showDailyToday(){
-  dailyCame=null; dailyCame=await showChecks('daily','#dy',DT.today,todayHtml);
-  drawWeek(); // the list of each team also has what today's check found
-}
+const showDailyToday=()=>showChecks('daily','#dy',DT.today,todayHtml);
 /**
  * Fills a place on the lead's screen with checks from the sheet.
  * @param {'daily'|'weekly'} part
@@ -3354,9 +3365,8 @@ const WT={
   fromLast:'התוקף מולא מהבדיקה הקודמת. לבדוק שהוא עדיין נכון, ולשנות רק מה שהשתנה.', broken:'מה לא תקין? (לא חובה)',
   noState:i=>`לסמן "סגורה", "פתוחה" או "חסרה": ${i}`, noWhy:i=>`לבחור מה קרה: ${i}`, noCount:i=>`לכתוב כמה יש: ${i}`, noDate:i=>`לכתוב תוקף, או לסמן "לא כתוב": ${i}`, noAnswer:q=>`לענות על השאלה: ${q}`,
   gearGone:n=>`ציוד קבוע שחסר (${n})`, expiring:n=>`תוקף קרוב או שעבר (${n})`, fine:'הכול תקין.', saved:n=>`${WT.todo(n)}. אחראי/ת הצר״פ יראו במסך הפלוגה.`, toKits:'לערכה הבאה',
-  week:'בדיקה שבועית, השבוע', weekAbout:'מיום ראשון עד שבת. אדום: מספר הדברים להשלמה.', team:'צוות', teams:l=>l.length===1?`צוות ${l[0]}`:`צוותים ${l.join(', ')}`,
-  lacks:'חוסרים לפי צוות', lacksAbout:'להכנת הציוד. רק ממה שכבר נבדק.', isGear:'ציוד קבוע', fromWeek:'מהבדיקה השבועית', fromDay:'מהבדיקה היומית של היום', noDaily:'הבדיקות היומיות לא הגיעו מהגיליון.',
-  order:'מה להזמין', orderAbout:'סך הכול מכל הצוותים', gear:'ציוד קבוע שלא נמצא', soonList:'פג תוקף או יפוג בקרוב', faults:'לא תקין', notes:'הערות', nothing:'אין מה להשלים בבדיקות של השבוע.',
+  week:'בדיקה שבועית, השבוע', weekAbout:'מיום ראשון עד שבת. אדום: מספר הדברים להשלמה. לחיצה על השם או המספר בצד פותחת את כל התוצאות.', team:'צוות',
+  soonList:'פג תוקף או יפוג בקרוב', notes:'הערות',
 };
 /** @returns {object[]} The two checks of the company's own equipment, the full count and the weekly look. None when the receiver sends none. */
 const depotKits=()=>{ const c=S.cfg?.weekly?.company; return c?[c.count,c.look]:[]; };
@@ -4106,55 +4116,214 @@ async function showWeek(){
   if(people) drawWeek();
   if(S.cfg.weekly.company){ drawDepot(); lateExps(); }
 }
-/**
- * What is missing for each team or ambulance, and then for each owner of a personal kit, so that the lead can pack for one at a time.
- * @param {object[]} weekly - This week's checks. @param {object[]} daily - Today's checks.
- * @returns {{id: string, name: string, weekly: object[], daily: object[]}[]} Only who lacks something. Each entry is an item, with n (how many are missing), gear and at (how many are missing in each kit).
- */
-function lacksByTeam(weekly,daily){
-  const teams=new Map(), cars=byPlace()?byLoc(carList()).flatMap(g=>g.cars.map(a=>a.n)):[], rank=c=>c.person?Infinity:byPlace()?(cars.indexOf(c.team)+1||cars.length+1):c.team;
-  const add=(c,part)=>c.missing.forEach(m=>{
-    const id=c.person?`p|${plainName(ownerOf(c))}`:`t|${c.team}`, t=teams.get(id)||{id,rank:rank(c),name:c.person?ownerOf(c):whereIs(c),weekly:[],daily:[]}; teams.set(id,t);
-    let x=t[part].find(y=>y.item===m.item&&y.gear===!!m.gear); if(!x) t[part].push(x={item:m.item,gear:!!m.gear,n:0,at:new Map()});
-    x.n+=m.std-m.n; const at=part==='weekly'?[kitName(c,''),m.box].filter(Boolean).join(' · '):''; if(at) x.at.set(at,(x.at.get(at)||0)+m.std-m.n);
-  });
-  weekly.forEach(c=>add(c,'weekly')); daily.forEach(c=>add(c,'daily'));
-  return [...teams.values()].sort((a,b)=>a.rank===b.rank?(a.name<b.name?-1:1):a.rank-b.rank);
-}
-/** @param {object[]} weekly - This week's checks. @returns {string} HTML of a card with a closed list for each team that lacks something, or ''. */
-function teamsCard(weekly){
-  const rec=x=>`<div class="rec rtop"><div class="name"><b>${esc(x.item)}</b><div class="sub">${esc([x.gear&&WT.isGear,...[...x.at].map(([at,n])=>x.at.size>1?`${at}: ${n}`:at)].filter(Boolean).join(' · '))}</div></div><b class="bad">${DT.short(x.n)}</b></div>`;
-  const part=(title,list)=>list.length?`<p class="sub from">${title}</p>${list.map(rec).join('')}`:'';
-  const teams=lacksByTeam(weekly,(dailyCame&&sheetChecks.daily||[]).filter(c=>isPlaced(c)&&dayOf(c.at)===dayOf(Date.now())));
-  return foldCard('teams',byUnits()?UT.lacks:byPlace()?MT.lacks:WT.lacks,teams.map(t=>foldHtml(`team ${t.id}`,`<h3>${esc(t.name)} (${t.weekly.length+t.daily.length})</h3>`,part(WT.fromWeek,t.weekly)+part(WT.fromDay,t.daily),'in')),WT.lacksAbout+(dailyCame===false?` <b>${WT.noDaily}</b>`:''));
-}
 /** @param {object[]} checks - This week's newest check of each kit. @returns {string} HTML. */
 function weekHtml(checks){
   const kits=S.cfg.weekly.kits.filter(k=>!k.personal), teams=Array.from({length:S.cfg.daily.teams},(_,i)=>i+1), typeOf=new Map(byPlace()?carList().map(a=>[a.n,a.type]):[]), now=weekOf(Date.now());
   const own=(people?.checks||[]), byOwner=own.filter(c=>weekOf(c.at)===now), alone=c=>checks.filter(x=>x.kit===c.kit&&sameName(x.by,c.by)).length===1; // whoever checked several did it for others too
   const replaced=c=>!!weekKit(c.kit)?.personal&&alone(c)&&byOwner.some(p=>p.kit===c.kit&&sameName(ownerOf(p),c.by));
-  const all=[...checks.filter(c=>!replaced(c)),...byOwner], where=(c,x)=>[c.person?'':whereIs(c),kitName(c,''),x?.box].filter(Boolean).join(' · ');
+  const all=[...checks.filter(c=>!replaced(c)),...byOwner], where=c=>[c.person?'':whereIs(c),kitName(c,'')].filter(Boolean).join(' · ');
   const cell=(team,kit)=>{
     const own=checks.filter(c=>c.team===team), type=typeOf.get(team)||own.map(c=>c.type).pop(), did=own.filter(c=>c.kit===kit.key), todo=did.reduce((n,c)=>n+weekTodo(c),0);
     if(kit.als&&type==='BLS'&&!did.length) return '<td></td>';
     return todo?`<td class="n">${todo}${did.length<kit.n?`<small>${did.length}/${kit.n}</small>`:''}</td>`:did.length>=kit.n?'<td class="y">✓</td>':`<td class="o">${did.length?`${did.length}/${kit.n}`:'·'}</td>`;
   };
-  const rec=(item,sub,right)=>`<div class="rec rtop"><div class="name"><b>${esc(item)}</b><div class="sub">${esc(sub)}</div></div><b class="bad">${esc(right)}</b></div>`;
-  const each=(field,make)=>all.flatMap(c=>c[field].map(x=>make(x,where(c,x))));
-  // An ambulance's old dates of a kit that belongs to a person stay only until its owner checks it, and for this week at most.
-  const old=c=>!!weekKit(c.kit)?.personal&&(weekOf(c.at)!==now||checks.some(x=>x.team===c.team&&x.kit===c.kit&&x.copy===c.copy&&replaced(x))), isHeld=c=>people.held.some(h=>h.kit===c.kit&&h.no===c.copy);
-  const near=[...(sheetExps?.filter(isPlaced)||checks.map(c=>({...c,exps:c.expiring}))).filter(c=>!old(c)),...own.filter(isHeld)].flatMap(c=>(c.exps||[]).filter(x=>expNear(x.exp)).map(x=>({x,at:where(c,x)})))
-    .sort((a,b)=>a.x.exp<b.x.exp?-1:1).map(({x,at})=>rec(x.item,at,expText(x.exp)));
-  const order=new Map(); all.forEach(c=>c.missing.filter(m=>!m.gear).forEach(m=>{ const o=order.get(m.item)||{n:0,teams:new Map(),people:new Set()}; o.n+=m.std-m.n; if(c.person) o.people.add(ownerOf(c)); else o.teams.set(c.team,whereIs(c)); order.set(m.item,o); }));
-  const cards=foldCard('order',WT.order,[...order].map(([item,o])=>rec(item,[...(byPlace()?o.teams.values():o.teams.size?[WT.teams([...o.teams.keys()].sort((a,b)=>a-b))]:[]),...o.people].join(' · '),DT.short(o.n))),byPlace()?MT.orderAbout:WT.orderAbout)
-    +foldCard('gear',WT.gear,each('missing',(m,at)=>m.gear?rec(m.item,[at,m.why].filter(Boolean).join(' · '),DT.short(m.std-m.n)):'').filter(Boolean))
-    +foldCard('faults',WT.faults,each('faults',(f,at)=>rec(f.item,at,f.text)))+foldCard('exp',WT.soonList,near)
-    +foldCard('notes',WT.notes,all.filter(c=>c.note).map(c=>rec(c.note,`${where(c)} · ${c.by}${fromUnit(c)}`,'')));
-  const line=(team,name)=>`<tr><th${byPlace()?' class="car"':''}>${name}</th>${kits.map(k=>cell(team,k)).join('')}</tr>`;
+  const notes=foldCard('notes',WT.notes,all.filter(c=>c.note).map(c=>`<div class="rec"><b>${esc(c.note)}</b><div class="sub">${esc(`${where(c)} · ${c.by}${fromUnit(c)}`)}</div></div>`));
+  const line=(team,name)=>`<tr><th${byPlace()?' class="car"':''}><button type="button" class="link" data-crew="${team}" aria-label="${LK.results}: ${byPlace()?'':`${WT.team} `}${name}">${name}</button></th>${kits.map(k=>cell(team,k)).join('')}</tr>`;
   const lines=byPlace()?byLoc(carList()).map(({loc,cars})=>`<tr><th colspan="${kits.length+1}" class="grp">${placeName(loc)}</th></tr>${cars.map(a=>line(a.n,esc(carName(a)))).join('')}`):teams.map(t=>line(t,t));
-  return `<div class="card"><h2>${WT.week}</h2><p class="sub">${WT.weekAbout}</p><table class="weeks"><thead><tr><th>${byPlace()?MT.one:WT.team}</th>${kits.map(k=>`<th>${esc(k.short)}</th>`).join('')}</tr></thead><tbody>${lines.join('')}</tbody></table>
-    ${all.length&&!cards?`<p class="ok">${WT.nothing}</p>`:''}</div>${teamsCard(all)}${cards}`;
+  return `<div class="card"><h2>${WT.week}</h2><p class="sub">${WT.weekAbout}</p><table class="weeks"><thead><tr><th>${byPlace()?MT.one:WT.team}</th>${kits.map(k=>`<th>${esc(k.short)}</th>`).join('')}</tr></thead><tbody>${lines.join('')}</tbody></table></div>${notes}`;
 }
+
+/* ============ WHAT IS MISSING, UNTIL IT IS FILLED IN ============ */
+/* What the newest weekly check of each kit found, also from an earlier week, since when, and what the lead does about it. The sheet works out
+   all of it, because only it has the earlier checks. A line leaves the list only through a check, never because the lead marked it. */
+const LK={
+  title:'חוסרים ותקפים', asking:'בודק…', noNet:'אין חיבור לגיליון. צריך קליטה כדי לראות את החוסרים.', old:'הגיליון עוד לא מכיר את רשימת החוסרים. לפנות למנהל.', none:'אין מה להשלים לפי הבדיקות השבועיות ✓', noChecks:'עוד לא נשלחה בדיקה שבועית.', all:'לכל החוסרים והתקפים', sheet:'דף לשליחה', results:'כל התוצאות',
+  pastN:n=>n===1?'פריט אחד שפג תוקפו':`${n} פריטים שפג תוקפם`, find:'חיפוש פריט', noMatch:'אין פריט כזה ברשימה.', views:{crew:'לפי לבנה',item:'לפי פריט'}, byCar:'לפי אמבולנס', byTeam:'לפי צוות', everything:'הכול', past:'פג תוקף',
+  states:{new:'עוד לא טופל',ordered:'הוזמן',ready:'מוכן לניפוק',done:'הושלם'},
+  abouts:{new:'עוד לא התחיל טיפול',ordered:'מחכים שיגיע',ready:'הציוד כאן, ואפשר לבוא לקחת',done:'הציוד נמסר. נשאר ברשימה עד הבדיקה השבועית הבאה של הערכה'},
+  isGear:'ציוד קבוע', exp:exp=>`תוקף ${expText(exp)}`, since:{missing:'חסר',fault:'לא תקין',exp:'ברשימה'}, from:(word,day)=>`${word} מ-${day}`, days:n=>n<1?'היום':n===1?'יום אחד':n===2?'יומיים':`${n} ימים`,
+  again:(kind,done,at)=>`סומן "הושלם" ב-${done}, ו${{missing:'עדיין חסר',fault:'עדיין לא תקין',exp:'עדיין עם אותו תוקף'}[kind]} בבדיקה של ${at}.`,
+  what:'מה המצב?', forAll:n=>`שינוי המצב של כל ה-${n}`, these:n=>`${n} שורות`, by:(at,by)=>`עודכן ב-${at}, על ידי ${by}`, saved:'המצב עודכן ✓', skipped:n=>n===1?'שורה אחת לא עודכנה, כי הגיעה בינתיים בדיקה חדשה.':`${n} שורות לא עודכנו, כי הגיעה בינתיים בדיקה חדשה.`,
+  week:'בדיקה שבועית', todo:n=>n===1?'דבר אחד להשלמה':`${n} להשלמה`, fine:'תקין ✓', notYet:'עוד לא נבדק השבוע', before:day=>`בבדיקה הקודמת, ${day}:`, checked:(at,by)=>`נבדק: ${at}, על ידי ${by}`,
+  about:'כך ייראה הדף. הוא נשלח כקובץ PDF.', source:'לפי הבדיקה השבועית האחרונה של כל ערכה.', wait:n=>n===1?'ערכה אחת באמבולנסים עוד לא נבדקה השבוע.':`${n} ערכות באמבולנסים עוד לא נבדקו השבוע.`, page:(n,all)=>`עמוד ${n} מתוך ${all}`,
+  parts:{past:'פג תוקף, להחליף עכשיו',near:'התוקף עומד לפוג',missing:'חוסרים',fault:'לא תקין'}, head:{item:'פריט',at:'איפה',many:'כמה חסר',exp:'תוקף',text:'מה לא תקין',since:'ממתי',state:'מצב'},
+};
+/* The newest answer of the sheet (null before it came), what it said when it refused, and how the lead looks at the list. `ask` numbers the requests. */
+const lacks={checks:null,error:'',view:'crew',show:'all',find:'',ask:0};
+/* The screen that is open over הפלוגה: `list`, `crew` with its number n, `state` with the lines it is about, or `sheet`. `from` is the one before it, and `y` where that one was scrolled to. */
+let lackPage=null;
+/** Asks the sheet for the list and shows it. @returns {Promise<void>} Side effects: network, and fills the card or the open screen. */
+async function showLacks(){
+  const id=++lacks.ask; drawLacks();
+  const j=SYNC()&&navigator.onLine?await post({action:'leadLacks',by:S.name,...leadCode()}).catch(()=>null):null; if(id!==lacks.ask) return;
+  const came=!!j?.ok&&Array.isArray(j.checks); lacks.checks=came?j.checks:null; lacks.error=came?'':!j?LK.noNet:j.ok||j.error==='פעולה לא מוכרת'?LK.old:j.error||LK.noNet;
+  drawLacks();
+}
+/** @returns {object[]} The checks of the list. A phone that has not heard yet how ambulances are chosen leaves out the others. */
+const lackChecks=()=>(lacks.checks||[]).filter(c=>c.person||isPlaced(c));
+/**
+ * @param {object} c - A check from the sheet.
+ * @returns {{id: string, c: object, kind: 'missing'|'fault'|'exp', x: object, past: boolean}[]} What has to be completed in it. A date that is still far is left out.
+ */
+function lackLines(c){
+  const line=kind=>x=>({id:`${c.id} ${x.key}`,c,kind,x,past:kind==='exp'&&expNear(x.exp)===WT.past});
+  return [...c.exps.filter(x=>expNear(x.exp)).sort((a,b)=>a.exp<b.exp?-1:1).map(line('exp')),...c.missing.map(line('missing')),...c.faults.map(line('fault'))];
+}
+/** @returns {object[]} Everything that has to be completed, by ambulance and then by person. */
+function allLacks(){
+  const cars=byPlace()?byLoc(carList()).flatMap(g=>g.cars.map(a=>a.n)):[], rank=c=>c.person?Infinity:byPlace()?cars.indexOf(c.team):c.team;
+  return lackChecks().slice().sort((a,b)=>rank(a)===rank(b)?(lackOf(a)<lackOf(b)?-1:1):rank(a)-rank(b)).flatMap(lackLines);
+}
+/** @param {object} c - A check from the sheet. @returns {string} Whose it is: an ambulance with its platoon, a team, or a kit with who has it now. */
+function lackOf(c){
+  if(c.person) return `${VT.name(weekKit(c.kit)?.label||c.kit,c.copy)} · ${c.holder||ownerOf(c)}`;
+  const a=c.amb&&carOf(c.amb), unit=a&&siteAt(a.loc)?.now; return unit?`${carName(a)} · ${UT.unit(unit)}`:whereIs(c);
+}
+/** @param {object} l - From lackLines(). @returns {string} The kit it is in. Empty for a kit of a person, which lackOf() names. */
+const lackKit=l=>[l.c.person?'':kitName(l.c,''),l.x.box].filter(Boolean).join(' · ');
+/** @param {object} l - From lackLines(). @returns {string} Since when it is known, and for how many days. A date that came near after the check has none. */
+function sinceText(l){
+  if(!l.x.since) return ''; const day=dayOf(l.x.since), n=Math.round((Date.parse(dayOf(companyNow()))-Date.parse(day))/864e5);
+  return `${LK.from(LK.since[l.kind],dateText(day,false))} · ${LK.days(n)}`;
+}
+/**
+ * @param {object} l - From lackLines().
+ * @param {string} name - What it is called here: the item, or whose it is under the title of the item.
+ * @param {string[]} subs - More about it.
+ * @returns {string} HTML of a line with the button that changes its state.
+ */
+function lackHtml(l,name,subs){
+  const {kind,x,c}=l, right={missing:()=>DT.short(x.std-x.n),fault:()=>DT.broken,exp:()=>expNear(x.exp)}[kind]();
+  const sub=[...subs,x.gear&&LK.isGear,kind==='exp'&&LK.exp(x.exp),kind==='fault'&&x.text,x.why].filter(Boolean).join(' · ');
+  return `<div class="rec lack"><div class="rtop"><div class="name"><b>${esc(name)}</b><div class="sub">${esc(sub)}</div></div><b class="bad">${right}</b></div>
+    ${x.again?`<div class="bad sub">${esc(LK.again(kind,dateText(dayOf(x.again),false),dateText(dayOf(c.at),false)))}</div>`:''}
+    <div class="rtop low"><span class="sub">${sinceText(l)}</span><button type="button" class="st ${esc(x.state)}" data-lack="${esc(l.id)}" aria-label="${esc(`${LK.what} ${x.item}, ${lackOf(c)}: ${LK.states[x.state]}`)}">${LK.states[x.state]} ▾</button></div></div>`;
+}
+/** @returns {string} HTML of the card in הפלוגה: only how many there are of each, because the list itself is long. */
+function lackCard(){
+  const top=`<h2>${LK.title}</h2>`; if(!lacks.checks) return `<div class="card">${top}<p class="sub">${esc(lacks.error||LK.asking)}</p></div>`;
+  const all=allLacks(), past=all.filter(l=>l.past).length; if(!all.length) return `<div class="card">${top}<p class="${lackChecks().length?'ok':'sub'}">${lackChecks().length?LK.none:LK.noChecks}</p></div>`;
+  return `<div class="card">${top}${past?`<div class="past">${LK.pastN(past)}</div>`:''}<div class="tiles">${Object.entries(LK.states).map(([k,t])=>`<div class="${k}"><b>${all.filter(l=>l.x.state===k).length}</b>${t}</div>`).join('')}</div>
+    <button type="button" class="primary" data-go="list">${LK.all}</button><button type="button" data-go="sheet" style="width:100%;margin-top:8px">${LK.sheet}</button></div>`;
+}
+/** Draws the card, or what the open screen shows of the list. Side effects: changes the screen. */
+function drawLacks(){
+  const card=$('#lk'), box=$('#lkl'); if(view!=='company') return;
+  if(card){ keepPlace(card,()=>{ card.innerHTML=lackCard(); }); card.onclick=e=>{ const b=e.target.closest('[data-go]'); if(b) openLack({name:b.dataset.go}); }; }
+  if(box&&lackPage) keepPlace(box,()=>{ box.innerHTML=!lacks.checks?`<div class="card"><p class="sub">${esc(lacks.error||LK.asking)}</p></div>`:lackPage.name==='crew'?resultsHtml(lackPage.n):listHtml(); });
+}
+/** Opens a screen over the one that is shown. @param {object} page - As lackPage, without `from` and `y`. Side effects: replaces the screen. */
+function openLack(page){ lackPage={...page,from:lackPage,y:scrollY}; vLackPage(); scrollTo(0,0); }
+/** Goes back to the screen before, where it was. Side effects: replaces the screen. */
+function closeLack(){ const {from,y}=lackPage; lackPage=from; if(from) vLackPage(); else vCompany(); scrollTo(0,y); }
+/** Shows the open screen. Side effects: replaces the screen. */
+function vLackPage(){ ({list:vLackList,crew:vResults,state:vLackState,sheet:vLackSheet})[lackPage.name](); }
+/** Wires a list of lines: a tap on a state opens the choice. @param {HTMLElement} box */
+function wireLacks(box){
+  box.onclick=e=>{ const b=e.target.closest('[data-lack],[data-all]'); if(!b) return;
+    openLack({name:'state',ids:b.dataset.lack?[b.dataset.lack]:shownLacks().filter(l=>plainName(l.x.item)===b.dataset.all).map(l=>l.id)}); };
+}
+/** @returns {object[]} The lines that fit the search and the chosen state. */
+const shownLacks=()=>allLacks().filter(l=>plainName(l.x.item).includes(plainName(lacks.find))&&(lacks.show==='all'||(lacks.show==='past'?l.past:l.x.state===lacks.show)));
+/** Everything that has to be completed, with a search and ways to look at it. Side effects: replaces the screen. */
+function vLackList(){
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div><div class="card"><h2>${LK.title}</h2><input id="lf" type="search" autocomplete="off" placeholder="${LK.find}" aria-label="${LK.find}" value="${esc(lacks.find)}">
+    <div class="half" style="margin-top:10px">${Object.entries({...LK.views,crew:byUnits()?LK.views.crew:byPlace()?LK.byCar:LK.byTeam}).map(([v,t])=>`<button type="button" data-lv="${v}" class="${v===lacks.view?'on':''}" aria-pressed="${v===lacks.view}">${t}</button>`).join('')}</div><div class="pick" id="ls"></div></div><div id="lkl"></div>`;
+  $('#bk').onclick=closeLack; $('#lf').oninput=e=>{ lacks.find=e.target.value; drawLacks(); };
+  $$('[data-lv]').forEach(b=>{ b.onclick=()=>{ lacks.view=b.dataset.lv; vLackList(); }; });
+  $('#ls').onclick=e=>{ const b=e.target.closest('button'); if(b){ lacks.show=b.dataset.ls; drawLacks(); } };
+  wireLacks($('#lkl')); drawLacks();
+}
+/** @returns {string} HTML of the list. What expired is on top too, because it must not wait for someone to open its group. Side effects: draws the buttons that filter it. */
+function listHtml(){
+  const all=allLacks(), shown=shownLacks(), n={all:all.length,past:all.filter(l=>l.past).length,...Object.fromEntries(Object.keys(LK.states).map(k=>[k,all.filter(l=>l.x.state===k).length]))};
+  $('#ls').innerHTML=Object.entries({all:LK.everything,past:LK.past,...LK.states}).map(([k,t])=>`<button type="button" data-ls="${k}" class="${k===lacks.show?'on':''}" aria-pressed="${k===lacks.show}">${t} ${n[k]}</button>`).join('');
+  if(!shown.length) return `<div class="card"><p class="sub">${all.length?LK.noMatch:LK.none}</p></div>`;
+  const find=!!plainName(lacks.find), byItem=lacks.view==='item', past=lacks.show==='all'&&!find?shown.filter(l=>l.past):[];
+  const line=l=>byItem?lackHtml(l,lackOf(l.c),[lackKit(l)]):lackHtml(l,l.x.item,[lackKit(l)]);
+  const groups=groupBy(shown,l=>byItem?plainName(l.x.item):lackOf(l.c)); if(byItem) groups.sort((a,b)=>a[0].localeCompare(b[0],'he'));
+  const html=groups.map(([name,list])=>{
+    const gone=list.reduce((a,l)=>a+(l.kind==='missing'?l.x.std-l.x.n:0),0), head=`<h3>${esc(byItem?list[0].x.item:name)} (${list.length})${byItem&&gone?` · <span class="bad">${DT.short(gone)}</span>`:''}</h3>`;
+    const body=list.map(line).join('')+(byItem&&list.length>1?`<button type="button" class="soft" data-all="${esc(name)}" style="width:100%;margin:10px 0">${LK.forAll(list.length)}</button>`:'');
+    return find?`<div class="fold in">${head}${body}</div>`:foldHtml(`lack ${lacks.view} ${name}`,head,body,'in');
+  }).join('');
+  return `${past.length?`<div class="card alarm"><h2 class="bad">⚠ ${LK.past} (${past.length})</h2>${past.map(l=>lackHtml(l,l.x.item,[lackOf(l.c),lackKit(l)])).join('')}</div>`:''}<div class="card">${html}</div>`;
+}
+/** All the results of one ambulance or team, kit by kit. Side effects: replaces the screen. */
+function vResults(){
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div><div id="lkl"></div>`;
+  $('#bk').onclick=closeLack; wireLacks($('#lkl')); drawLacks();
+}
+/** @param {number} n - Of the ambulance or the team. @returns {string} HTML of the newest check of each of its kits. One of an earlier week is shown too, and says so. */
+function resultsHtml(n){
+  const own=lackChecks().filter(c=>!c.person&&c.team===n), car=byPlace()?carOf(n):null, type=car?.type||own.map(c=>c.type).pop(), loc=car&&siteAt(car.loc)?` · 📍 ${esc(car.loc)}`:'';
+  const kits=S.cfg.weekly.kits.filter(k=>own.some(c=>c.kit===k.key)||(!k.personal&&!(k.als&&type==='BLS'))).flatMap(k=>[...new Set([...(k.personal?[]:upTo(k.n)),...own.filter(c=>c.kit===k.key).map(c=>c.copy)])].map(copy=>({k,copy,c:own.find(x=>x.kit===k.key&&x.copy===copy)})));
+  const row=({k,copy,c})=>{
+    const name=esc(kitName({team:n,kit:k.key,copy},'')), here=!!c&&weekOf(c.at)===weekOf(companyNow()), lines=c?lackLines(c):[], says=lines.length?LK.todo(lines.length):LK.fine; // of a kit that was never checked nothing is known
+    if(!c) return `<div class="row rtop"><b>${name}</b><span class="sub">${k.optional?WT.optional:LK.notYet}</span></div>`;
+    const day=`${dateText(dayOf(c.at),false)}`, body=`<p class="sub">${esc(here?LK.checked(`${weekDay(c.at)} ${day} ב-${hourOf(c.at)}`,c.by+fromUnit(c)):`${LK.before(day)} ${says}, ${c.by}`)}</p><div class="okmsg">${DT.found(c.of-c.missing.length)}</div>${lines.map(l=>lackHtml(l,l.x.item,[l.x.box])).join('')}${c.note?`<p class="sub">${FT.noteT}: ${esc(c.note)}</p>`:''}`;
+    return foldHtml(`crew ${n} ${k.key} ${copy}`,`<h3>${name} · <span class="${here&&!lines.length?'ok':'bad'}">${here?says:LK.notYet}</span></h3>`,body,'in');
+  };
+  return `<div class="card"><h2>${esc(lackOf({team:n,...(byPlace()&&{amb:n}),car:''}))}${loc}</h2><p class="sub">${LK.week}</p>${kits.map(row).join('')}</div>`;
+}
+/** @param {string} at - ISO time. @returns {string} The day of the week. */
+const weekDay=at=>`יום ${WEEK[new Date(dayOf(at)+'T12:00:00Z').getUTCDay()]}`;
+/** What is being done about one line, or about several of the same item. Side effects: replaces the screen. A choice is sent to the sheet at once and never waits on the phone, because one that lands later could speak about another shortage. */
+function vLackState(){
+  const list=allLacks().filter(l=>lackPage.ids.includes(l.id)); if(!list.length) return closeLack(); // closed by a check that came meanwhile
+  const states=new Set(list.map(l=>l.x.state)), [l]=list, one=list.length===1, now=states.size===1?l.x.state:'';
+  const about=one?[lackOf(l.c),lackKit(l),l.kind==='missing'?DT.short(l.x.std-l.x.n):l.kind==='exp'?LK.exp(l.x.exp):l.x.text,sinceText(l)].filter(Boolean).join(' · '):`${LK.these(list.length)}: ${[...new Set(list.map(x=>lackOf(x.c)))].join(', ')}`;
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div><div class="card"><h2>${esc(l.x.item)}</h2><p class="sub">${esc(about)}</p><h3>${LK.what}</h3>
+    ${Object.entries(LK.states).map(([k,t])=>`<button type="button" class="way ${k===now?'on':''}" data-st="${k}" aria-pressed="${k===now}"><b>${t}</b><small>${LK.abouts[k]}</small></button>`).join('')}
+    ${one&&l.x.stateAt?`<p class="sub">${esc(LK.by(`${dateText(dayOf(l.x.stateAt),false)} ב-${hourOf(l.x.stateAt)}`,l.x.stateBy))}</p>`:''}</div>`;
+  $('#bk').onclick=closeLack; $$('[data-st]').forEach(b=>{ b.onclick=()=>setLacks(b,list,b.dataset.st); });
+}
+/**
+ * Sends what is being done about the lines.
+ * @param {HTMLButtonElement} btn - The pressed button. @param {object[]} list - From allLacks(). @param {string} state - A key of LK.states.
+ * Side effects: network. Goes back to the list when the sheet has it.
+ */
+async function setLacks(btn,list,state){
+  if(busy) return; busy=true; const page=lackPage, all=$$('[data-st]'); all.forEach(b=>{ b.disabled=true; });
+  const j=await leadSend(btn,{action:'leadLackSet',state,list:list.map(l=>({check:l.c.id,key:l.x.key}))}); busy=false; all.forEach(b=>{ b.disabled=false; }); if(!j) return;
+  lacks.ask++; Object.assign(lacks,{checks:j.checks,error:''}); toast(j.skipped?LK.skipped(j.skipped):LK.saved,j.skipped?6000:undefined);
+  if(view==='company'&&lackPage===page) closeLack();
+}
+
+/* ---- the page that is sent on ---- */
+const LACK_PAPER={w:1654,h:2339,edge:70,cols:[500,390,214,160,250]}; // A4 upright. The columns fill the width between the edges.
+/** @returns {{title: string, fill: string, ink: string, head: string[], rows: string[][]}[]} The parts of the page. What expired comes first. */
+function lackParts(){
+  const all=allLacks(), H=LK.head, at=l=>[lackOf(l.c),lackKit(l)].filter(Boolean).join(' · '), since=l=>l.x.since?dateText(dayOf(l.x.since),false):'';
+  const byItem=(a,b)=>a.x.item.localeCompare(b.x.item,'he'), byDate=(a,b)=>a.x.exp<b.x.exp?-1:a.x.exp>b.x.exp?1:byItem(a,b);
+  const part=(key,list,third,text,fill='#e3e8e4',ink='#111')=>({title:`${LK.parts[key]} (${list.length})`,fill,ink,strong:key==='past',head:[H.item,H.at,third,H.since,H.state],rows:list.map(l=>[l.x.item+(l.x.gear?` (${LK.isGear})`:''),at(l),text(l),since(l),LK.states[l.x.state]])});
+  return [part('past',all.filter(l=>l.past).sort(byDate),H.exp,l=>expText(l.x.exp),'#b91c1c','#fff'),part('near',all.filter(l=>l.kind==='exp'&&!l.past).sort(byDate),H.exp,l=>expText(l.x.exp),'#fef3c7'),
+    part('missing',all.filter(l=>l.kind==='missing').sort(byItem),H.many,l=>String(l.x.std-l.x.n)),part('fault',all.filter(l=>l.kind==='fault').sort(byItem),H.text,l=>l.x.text)].filter(p=>p.rows.length);
+}
+/** @returns {number} How many kits that an ambulance must have were not checked this week. By teams 0, because nobody says which teams there are. */
+function notChecked(){
+  const done=new Set(lackChecks().filter(c=>weekOf(c.at)===weekOf(companyNow())).map(c=>[c.team,c.kit,c.copy].join('|')));
+  return !byPlace()?0:carList().flatMap(a=>S.cfg.weekly.kits.filter(k=>!k.personal&&!k.optional&&!(k.als&&a.type==='BLS')).flatMap(k=>upTo(k.n).map(copy=>[a.n,k.key,copy].join('|')))).filter(x=>!done.has(x)).length;
+}
+/** Draws the pages. A row is never split, and a part that goes on repeats its title. @returns {HTMLCanvasElement[]} */
+function drawLackPages(){
+  const {w,h,edge,cols}=LACK_PAPER, right=w-edge, pages=[]; let g, y;
+  const face=(size,bold='')=>{ g.font=`${bold} ${size}px ${PAPER.font}`; }, left=i=>right-cols.slice(0,i).reduce((a,b)=>a+b,0);
+  const open=()=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; pages.push(c); g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,w,h); g.direction='rtl'; g.textBaseline='middle'; g.textAlign='center'; y=edge; };
+  const say=(text,size,bold,ink='#111')=>{ face(size,bold); g.fillStyle=ink; g.fillText(text,w/2,y+size/2); y+=size+14; };
+  const titles=p=>{ face(30,'bold'); g.fillStyle=p.fill; g.fillRect(edge,y,w-2*edge,54); g.fillStyle=p.ink; g.textAlign='right'; g.fillText(p.title,right-16,y+27); g.textAlign='center'; y+=54; face(24,'bold'); p.head.forEach((t,i)=>cellOn(g,left(i),y,cols[i],46,t,'#eef1ef')); y+=46; };
+  const tall=(p,row)=>{ face(24,p.strong?'bold':''); return Math.max(46,...row.map((t,i)=>wrapped(g,t,cols[i]-14).length*30+14)); };
+  open(); say(`${LK.title} · ${dateText(dayOf(companyNow()))}`,44,'bold'); say(LK.source,26); const wait=notChecked(); if(wait) say(LK.wait(wait),26,'bold','#b91c1c'); y+=10;
+  lackParts().forEach(p=>{
+    if(y+100+tall(p,p.rows[0])>h-edge-40) open(); titles(p);
+    p.rows.forEach(row=>{ const high=tall(p,row); if(y+high>h-edge-40){ open(); titles(p); tall(p,row); } row.forEach((t,i)=>cellOn(g,left(i),y,cols[i],high,t,p.strong?'#fee2e2':'')); y+=high; });
+    y+=34;
+  });
+  pages.forEach((c,i)=>{ g=c.getContext('2d'); face(22); g.fillStyle='#111'; g.fillText(LK.page(i+1,pages.length),w/2,h-edge/2-6); });
+  return pages;
+}
+/** Shows the page of what has to be completed. Side effects: as vPaper(). */
+function vLackSheet(){ if(!lacks.checks) return closeLack(); vPaper({title:LK.title,about:LK.about,draw:drawLackPages,size:[595,842],back:closeLack}); }
 
 /* ============ PLATOONS AND AMBULANCES ============ */
 /* Two platoons take turns in each place, and the equipment stays there. An ambulance has a number that stays with it, in the place of the
@@ -4163,7 +4332,7 @@ function weekHtml(checks){
    Until the lead moves the company to platoons, checks go by a team and a typed car number, or by the list of version 27. */
 const UNITS=6, LETTERS={ALS:'A',BLS:'B'};
 const UT={
-  unit:n=>`לבנה ${n}`, which:'באיזו לבנה את/ה?', yourPlace:loc=>`המיקום שלך: ${loc}`, off:'לא בכוננות', noUnit:'בחר/י לבנה', by:n=>` (לבנה ${n})`, lacks:'חוסרים לפי לבנה',
+  unit:n=>`לבנה ${n}`, which:'באיזו לבנה את/ה?', yourPlace:loc=>`המיקום שלך: ${loc}`, off:'לא בכוננות', noUnit:'בחר/י לבנה', by:n=>` (לבנה ${n})`,
   ask:'<b>מעכשיו הכול לפי לבנות.</b> באיזו לבנה את/ה?', another:'לבנה אחרת',
   left:(was,now)=>`<b>לבנה ${was} ירדה מכוננות.${now?` לבנה ${now} החליפה אותה.`:''}</b>`, stillKit:no=>`ערכה מספר ${no} עדיין רשומה עליך.`, still:list=>`עדיין רשום עליך: ${list}.`,
   gaveKit:'מסרתי את הערכה', gave:'מסרתי את הציוד', staysKit:'הערכה נשארת אצלי', stays:'הציוד נשאר אצלי', moved:'עברתי ללבנה אחרת', given:'הציוד כבר לא רשום עליך',
@@ -4179,7 +4348,7 @@ const MT={
   mine:'באיזה אמבולנס את/ה?', dash:'אין לך אחד מהם? לבחור בו "—".', bagNo:no=>`הווסט ותיק האר״ן שלך: <b>מספר ${no}</b>`, elsewhere:'אמבולנס במקום אחר', noBag:'לאמבולנס הזה לא נרשם מספר תיק. לבחור את המספר כאן למטה.', bag:no=>`תיק ${no}`,
   unlisted:'האמבולנס לא ברשימה, או שהסוג לא נכון? לפנות לאחראי/ת הצר״פ.', noPick:'לבחור אמבולנס', changed:'מעכשיו בוחרים אמבולנס, לא צוות. מה שכבר בדקתם נשמר.',
   moved:(car,loc)=>`<b><bdi>${car}</bdi> עבר ל${loc}.</b> גם את/ה עברת?`, meToo:'כן, לעדכן גם אותי', notMe:'לא', updated:loc=>`המיקום שלך עודכן: ${loc}`,
-  one:'אמבולנס', lacks:'חוסרים לפי אמבולנס', did:(n,all)=>`${n} מתוך ${all} אמבולנסים נבדקו`, none:'לא נבדק', orderAbout:'סך הכול מכל האמבולנסים',
+  one:'אמבולנס', did:(n,all)=>`${n} מתוך ${all} אמבולנסים נבדקו`, none:'לא נבדק',
   waiting:n=>n===1?'בדיקה אחת לא מופיעה, כי לא ברור לאיזה אמבולנס היא שייכת.':`${n} בדיקות לא מופיעות, כי לא ברור לאיזה אמבולנס הן שייכות.`, choose:'לבחירת האמבולנס',
   bagIs:'מספר התיק הוא של תיק אר״ן ושל הווסט של המט״ב באמבולנס.', car:'מספר אמבולנס', type:'סוג', bagNoLabel:'תיק מס׳', add:'+ אמבולנס', other:'מקום אחר', pickLoc:'לבחור מקום', noLoc:'צריך לבחור מקום', remove:'הסרה',
   from:teams=>teams.length===1?`מבדיקות של צוות ${teams[0]}`:`מבדיקות של צוותים ${teams.slice(0,-1).join(', ')} ו-${teams.at(-1)}`,

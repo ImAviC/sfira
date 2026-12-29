@@ -2,6 +2,13 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 39
+
+- In הפלוגה the equipment lead has one list, "חוסרים ותקפים", instead of the separate lists of the weekly check. It says since when each item is missing, also from earlier weeks, and what expired is at the top in red.
+- The lead marks each shortage as "הוזמן", "מוכן לניפוק" or "הושלם". It stays in the list until the next weekly check of that kit finds the item.
+- The list goes by platoon or by item, with a search, and can be sent as a PDF.
+- A tap on a team or an ambulance in the table of the weekly check opens all its results.
+
 ## Version 37
 
 - The app goes by platoons (לבנות) instead of teams. The equipment lead moves the company once, in הפלוגה, and says which platoon is on standby in each place. Everything that was checked and counted stays, and no kit number changes.
