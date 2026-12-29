@@ -4,7 +4,7 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 
 ## Version 36
 
-- A drug that the lists call by a brand name now has its generic name beside it, in brackets, in the drug count, the weekly check, the lead's screens and the PDF of the summary.
+- A drug that the lists call by a brand name now has its generic name beside it, in brackets (or a familiar brand, when the list only says what it is for), in the drug count, the weekly check, the lead's screens and the PDF of the summary.
 
 ## Version 35
 
