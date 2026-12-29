@@ -196,6 +196,7 @@ summary{cursor:pointer;min-height:32px}
 .pairs .w{background:var(--warnbg)}
 .paper{overflow-x:auto;border:1px solid var(--line);margin-top:12px}
 .paper img{display:block;width:800px;max-width:none}
+.paper.tall img{width:100%}
 .stick{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom))}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -2970,32 +2971,38 @@ function drawSheet(){
 /** @param {object[]} done - The counted kits. @returns {string} The day they were counted, or the first and the last. */
 function datesText(done){ const days=done.map(k=>dayOf(k.at)).sort(); return !days.length?'':days[0]===days.at(-1)?dateText(days[0]):ST.to(dateText(days[0]),dateText(days.at(-1))); }
 /**
- * Wraps a picture in a PDF of one A4 page on its side.
- * @param {string} jpeg - Data URL.
- * @param {number} w - Pixels.
- * @param {number} h
- * @returns {Uint8Array}
+ * Wraps pictures in a PDF, one on each page.
+ * @param {HTMLCanvasElement[]} canvases - The pages, all of the same shape.
+ * @param {number[]} size - Width and height of a page in points. A4 is 595 by 842.
+ * @returns {{file: Uint8Array, pictures: string[]}} The file, and the same pictures as data URLs, to show them.
  */
-function pdfOf(jpeg,w,h){
-  const picture=atob(jpeg.split(',')[1]), draw='q 842 0 0 595 0 0 cm /P Do Q', at=[]; let out='%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
-  ['<</Type/Catalog/Pages 2 0 R>>','<</Type/Pages/Kids[3 0 R]/Count 1>>','<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Resources<</XObject<</P 5 0 R>>>>/Contents 4 0 R>>',
-    `<</Length ${draw.length}>>\nstream\n${draw}\nendstream`,`<</Type/XObject/Subtype/Image/Width ${w}/Height ${h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${picture.length}>>\nstream\n${picture}\nendstream`]
-    .forEach((text,i)=>{ at.push(out.length); out+=`${i+1} 0 obj\n${text}\nendobj\n`; });
-  const table=out.length; out+=`xref\n0 6\n0000000000 65535 f \n${at.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`;
-  return Uint8Array.from(out,ch=>ch.charCodeAt(0));
+function pdfOf(canvases,[w,h]){
+  const pictures=canvases.map(c=>c.toDataURL('image/jpeg',.9)), draw=`q ${w} 0 0 ${h} 0 0 cm /P Do Q`, at=[]; let out='%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+  const page=i=>3+i*3, objects=['<</Type/Catalog/Pages 2 0 R>>',`<</Type/Pages/Kids[${canvases.map((_,i)=>`${page(i)} 0 R`).join(' ')}]/Count ${canvases.length}>>`,...canvases.flatMap((c,i)=>{ const picture=atob(pictures[i].split(',')[1]); return [
+    `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${w} ${h}]/Resources<</XObject<</P ${page(i)+2} 0 R>>>>/Contents ${page(i)+1} 0 R>>`, `<</Length ${draw.length}>>\nstream\n${draw}\nendstream`,
+    `<</Type/XObject/Subtype/Image/Width ${c.width}/Height ${c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${picture.length}>>\nstream\n${picture}\nendstream`]; })];
+  objects.forEach((text,i)=>{ at.push(out.length); out+=`${i+1} 0 obj\n${text}\nendobj\n`; });
+  const table=out.length; out+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n${at.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<</Size ${objects.length+1}/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`;
+  return {file:Uint8Array.from(out,ch=>ch.charCodeAt(0)),pictures};
 }
-/** Shows the summary, with buttons that send it to another app or save it. The file is made before a button is pressed, because an iPhone refuses to share after a wait. Side effects: replaces the screen. */
-function vCountSheet(){
-  let jpeg, file;
-  try{ const c=drawSheet(); jpeg=c.toDataURL('image/jpeg',.9); file=new File([pdfOf(jpeg,c.width,c.height)],`${tally.title} ${dateText(dayOf(companyNow()))}.pdf`,{type:'application/pdf'}); }
-  catch(e){ return toast(SHT.failed,5000); }
+/**
+ * Shows a page, with buttons that send it to another app or save it. The file is made before a button is pressed, because an iPhone refuses to share after a wait.
+ * @param {{title: string, about: string, draw: Function, size: number[], back: Function}} o - `draw` returns the canvases, and `size` is as for pdfOf().
+ * Side effects: replaces the screen.
+ */
+function vPaper({title,about,draw,size,back}){
+  let made, file;
+  try{ made=pdfOf(draw(),size); file=new File([made.file],`${title} ${dateText(dayOf(companyNow()))}.pdf`,{type:'application/pdf'}); }
+  catch(e){ toast(SHT.failed,5000); return back(); }
   const share=!!navigator.canShare?.({files:[file]});
-  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${SHT.back}</button></div><div class="card"><h2>${esc(tally.title)}</h2><p class="sub">${SHT.about}</p>
-    ${share?`<button type="button" class="primary" id="sh">${SHT.share}</button>`:''}<button type="button" class="${share?'':'primary'}" id="dl" style="width:100%;margin-top:8px">${SHT.save}</button><div class="paper"><img src="${jpeg}" alt="${esc(tally.title)}"></div></div>`;
-  scrollTo(0,0); $('#bk').onclick=()=>go('company');
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${SHT.back}</button></div><div class="card"><h2>${esc(title)}</h2><p class="sub">${about}</p>
+    ${share?`<button type="button" class="primary" id="sh">${SHT.share}</button>`:''}<button type="button" class="${share?'':'primary'}" id="dl" style="width:100%;margin-top:8px">${SHT.save}</button>${made.pictures.map(src=>`<div class="paper ${size[0]<size[1]?'tall':''}"><img src="${src}" alt="${esc(title)}"></div>`).join('')}</div>`;
+  scrollTo(0,0); $('#bk').onclick=back;
   if(share) $('#sh').onclick=()=>navigator.share({files:[file]}).catch(()=>{}); // closing the list of apps is not a failure
   $('#dl').onclick=()=>{ const a=document.createElement('a'), url=URL.createObjectURL(file); a.href=url; a.download=file.name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),60e3); };
 }
+/** Shows the summary of the drug count as a page. Side effects: as vPaper(). */
+const vCountSheet=()=>vPaper({title:tally.title,about:SHT.about,draw:()=>[drawSheet()],size:[842,595],back:()=>go('company')});
 
 
 /* ============ THE DAILY CHECK ============ */
