@@ -348,7 +348,7 @@ Soldiers tap an ambulance in a list that is grouped by platoon and place. They c
 - Anything else is unclear. It is shown to nobody but the lead, who chooses. The app marks the likeliest one and says what does not fit, and the lead can leave it open. Of the daily checks, only those of today are asked about. A wrong guess would hide the check of another ambulance.
 
 **The lead**, in הפלוגה, with reception:
-1. "מעבר ללבנות" shows each place with its two platoons, and the lead taps the one on standby. The receiver knows which two take turns in a place, and otherwise the lead chooses them. The ambulances are filled in from the checks that were sent, with the team each one was, and their bags from who holds what. "שינוי רכב, סוג או מספר תיק" opens them for changes. The lead can also say on what day the platoon began, so that earlier checks show who made them. The unclear checks come after it, when there are any. Nothing changes before the last step. It can be done in the middle of an activation: checks and expiries stay, under their ambulance. Drug counts and who holds what are not touched.
+1. "מעבר ללבנות" shows each place with its two platoons, and the lead taps the one on standby. The receiver knows which two take turns in a place, and otherwise the lead chooses them. The ambulances are filled in from the checks that were sent, with the team each one was, and their bags from who holds what. "שינוי רכב, סוג או מספר תיק" opens them for changes. The lead can also say on what day the platoon began, so that earlier checks show who made them. This assumes one replacement, so after more the day stays empty. The unclear checks come after it, when there are any. Nothing changes before the last step. It can be done in the middle of an activation: checks and expiries stay, under their ambulance. Drug counts and who holds what are not touched.
 2. Every ambulance needs a vehicle number, a type and a place. A place has at most one ALS and one BLS. A vehicle number, a bag number or a platoon cannot appear twice. A bag number can be empty, and so can the second platoon of a place.
 3. "החלפה ל-" replaces the platoon on standby, after a screen that shows the new names. It also shows who of the platoon that leaves still has equipment, and who in that place has not chosen a platoon. That list needs an answer from the sheet, and the replacement does not wait for it. The equipment stays registered to these people until they pass it on or give it up, or the lead releases it.
 4. "שינוי לבנה, רכב או מספר תיק" changes the list, also the place of an ambulance.
@@ -554,12 +554,12 @@ The app tries to send after each report, when it opens, when reception returns, 
 
 **What the receiver does with a check of an ambulance**
 - It adds one line to `בדיקה יומית` or `בדיקה שבועית`, and creates the tab when it is missing. It changes nothing in `סמים`, `ספירות`, `ציוד קבוע` or `העברות`.
-- Once the company goes by platoons, the last column `לבנה` has the ambulance's name when the check was made, such as 1A. It is empty when that is not known, as on the day of a replacement from before the move. A replacement never changes it. The check is returned with `unit`, that platoon. The tabs `אמבולנסים` and `מי מחזיק מה` have a last column `לבנה` too.
+- Once the company goes by platoons, the last column `לבנה` has the ambulance's name when the check was made, such as 1A. It is empty when that is not known, as on the day of a replacement from before the move. Neither a replacement nor a move of the ambulance changes it. The check is returned with `unit`, that platoon. The tabs `אמבולנסים` and `מי מחזיק מה` have a last column `לבנה` too.
 - Every check stays. A resend adds nothing.
 - A check that cannot be written is not confirmed, waits on the phone, and does not hold up the reports sent with it.
 - The lists are in the script, `DAILY` and `WEEKLY`. Changing them needs a new version of the script, and phones get them as they get new lists.
 - The standards are the exception. A change from the app is written to `תקני בדיקות`, with who and when, and to `יומן שינויים`, with what it was before. A row there that makes no sense, for example after an edit by hand, is ignored and the standard of the script is used. So is a row whose item no longer exists.
-- The receiver goes live before the app. No setup function has to run.
+- The receiver goes live before the app. With one that sends no `pairs`, the app does not start the move to platoons. No setup function has to run.
 
 **What the receiver does when asked who else counted**
 - It reads today's reports from `ספירות`. It writes nothing to the sheet.

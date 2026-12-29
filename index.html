@@ -515,18 +515,20 @@ const roleNow=()=>S._r??S.role;
 const asksUnit=()=>byUnits()&&roleNow()!=='q';
 /** @returns {number} The platoon chosen in settings, also before it is saved. */
 const unitNow=()=>S._u??S.unit;
+/** @returns {string} The place chosen in settings, also before it is saved: the one of the platoon, when it has one. */
+const siteNow=()=>asksUnit()&&siteOf(unitNow())?.loc||(S._s??S.site);
 /** @returns {string} HTML of the choice of a platoon, or of a place. A platoon that is not on standby is there only for whoever belongs to it. */
 function siteChoice(){
-  const site=S._s??S.site;
+  const site=siteNow();
   if(!asksUnit()) return `<label>מיקום עיקרי</label><div class="seg" id="st">${LOCS.filter(l=>!isStore(l)).map(l=>`<button type="button" data-s="${esc(l)}" class="${site===l?'on':''}">${esc(l)}</button>`).join('')}</div>`;
-  const isOff=S.unit&&siteOf(S.unit)&&!onStandby(S.unit), units=[...sitesNow().map(x=>[x.now,x.loc]),...(isOff?[[S.unit,UT.off]]:[])];
+  const isOff=S.unit&&!onStandby(S.unit), units=[...sitesNow().map(x=>[x.now,x.loc]),...(isOff?[[S.unit,UT.off]]:[])];
   return `<label>${UT.which}</label><div class="amb three" id="un">${units.map(([n,sub])=>`<button type="button" data-u="${n}" class="${n===unitNow()?'on':''}" aria-pressed="${n===unitNow()}">${n}<small>${esc(sub)}</small></button>`).join('')}</div>${unitNow()&&site?`<p class="sub">${UT.yourPlace(esc(site))}</p>`:''}`;
 }
 /** Draws siteChoice() in settings and wires it. Side effects: replaces that part. A choice is kept in S only when it is saved. */
 function drawWhere(){
   const box=$('#wh'); box.innerHTML=siteChoice();
   box.onclick=e=>{ const b=e.target.closest('button'); if(!b) return;
-    if(b.dataset.u){ S._u=+b.dataset.u; S._s=siteOf(S._u).loc; } else S._s=b.dataset.s;
+    if(b.dataset.u){ S._u=+b.dataset.u; S._s=siteNow(); } else S._s=b.dataset.s;
     box.innerHTML=siteChoice(); if($('#ownNo')) wireTeam(); };
 }
 /** Draws the part of settings about what this person carries. Side effects: replaces that part. */
@@ -617,7 +619,7 @@ function chosenBags(){
 async function saveSettings(me=false){
   if(busy) return;
   takeStored(); // another open copy may have changed the numbers
-  const b=$('#sv'), r=roleNow(), name=$('#nm').value.trim(), site=S._s??S.site, unit=r==='q'?0:unitNow(); clearErr(); $('#tk').innerHTML='';
+  const b=$('#sv'), r=roleNow(), name=$('#nm').value.trim(), site=siteNow(), unit=r==='q'?0:unitNow(); clearErr(); $('#tk').innerHTML='';
   if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl')); if(asksUnit()&&!unit) return errAt(b,UT.noUnit,$('#un')); if(!site) return errAt(b,'בחר/י מיקום',$('#wh'));
   const {want,auto,err,el}=chosenKits(r), who={r,name,site,unit}, receives=r==='medic'&&ownKit==='recv'; if(err) return errAt(b,err,el);
   if(r==='q'&&!await enterLead(b,$('#lc'))) return;
@@ -4156,12 +4158,12 @@ const UNITS=6, LETTERS={ALS:'A',BLS:'B'};
 const UT={
   unit:n=>`לבנה ${n}`, which:'באיזו לבנה את/ה?', yourPlace:loc=>`המיקום שלך: ${loc}`, off:'לא בכוננות', noUnit:'בחר/י לבנה', by:n=>` (לבנה ${n})`, lacks:'חוסרים לפי לבנה',
   ask:'<b>מעכשיו הכול לפי לבנות.</b> באיזו לבנה את/ה?', another:'לבנה אחרת',
-  left:(was,now)=>`<b>לבנה ${was} ירדה מכוננות. לבנה ${now} החליפה אותה.</b>`, stillKit:no=>`ערכה מספר ${no} עדיין רשומה עליך.`, still:list=>`עדיין רשום עליך: ${list}.`,
+  left:(was,now)=>`<b>לבנה ${was} ירדה מכוננות.${now?` לבנה ${now} החליפה אותה.`:''}</b>`, stillKit:no=>`ערכה מספר ${no} עדיין רשומה עליך.`, still:list=>`עדיין רשום עליך: ${list}.`,
   gaveKit:'מסרתי את הערכה', gave:'מסרתי את הציוד', staysKit:'הערכה נשארת אצלי', stays:'הציוד נשאר אצלי', moved:'עברתי ללבנה אחרת', given:'הציוד כבר לא רשום עליך',
   title:'הלבנות', about:n=>`${n===1?'לבנה אחת':`${n} לבנות`} בכוננות. בכל מקום מתחלפות שתי לבנות.`, swap:n=>`החלפה ל-${n}`, edit:'שינוי לבנה, רכב או מספר תיק', car:'רכב', noBag:'בלי מספר תיק',
   nowTeams:'עכשיו הבדיקות <b>לפי צוותים</b>.', nowPlace:'עכשיו הבדיקות <b>לפי מיקום</b>.', move:'מעבר ללבנות', nowT:'איזו לבנה בכוננות עכשיו?', editT:'הלבנות והאמבולנסים',
-  now:'בכוננות עכשיו', other:'מתחלפת עם', others:'לבנות אחרות', since:'מתי היא נכנסה לכוננות? (לא חובה)', sinceAbout:'כך נדע איזו לבנה עשתה את הבדיקות הקודמות.', open:'שינוי רכב, סוג או מספר תיק', team:l=>l.length===1?`צוות ${l[0]}`:`צוותים ${l.join(', ')}`,
-  kept:'מה שכבר נבדק ונספר נשמר.', noNow:loc=>`לבחור איזו לבנה בכוננות: ${loc}`, twice:n=>`לבנה ${n} מופיעה פעמיים`, sameType:'בכל לבנה יש אמבולנס ALS אחד ואמבולנס BLS אחד', future:'התאריך עוד לא הגיע',
+  now:'בכוננות עכשיו', other:'מתחלפת עם', others:'לבנות אחרות', since:'מתי היא נכנסה לכוננות? (לא חובה)', sinceAbout:'כך נדע איזו לבנה עשתה את הבדיקות הקודמות. אם הן התחלפו יותר מפעם אחת, להשאיר ריק.', open:'שינוי רכב, סוג או מספר תיק', team:l=>l.length===1?`צוות ${l[0]}`:`צוותים ${l.join(', ')}`,
+  kept:'מה שכבר נבדק ונספר נשמר.', noNow:loc=>`לבחור איזו לבנה בכוננות: ${loc}`, twice:n=>`לבנה ${n} מופיעה פעמיים`, oldSheet:'הגיליון עוד לא מכיר לבנות. לפנות למנהל.', sameType:'בכל לבנה יש אמבולנס ALS אחד ואמבולנס BLS אחד', future:'התאריך עוד לא הגיע',
   swapT:(to,was,loc)=>`לבנה ${to} מחליפה את לבנה ${was} ב${loc}?`, what:'מה יקרה', stay:loc=>`האמבולנסים והציוד נשארים ב${loc}. הבדיקות, התקפים וספירות הסמים נשמרים.`,
   on:(n,was)=>n===1?`עדיין רשום ציוד על אדם אחד מלבנה ${was}:`:`עדיין רשום ציוד על ${n} אנשים מלבנה ${was}:`, noUnitYet:'רשומים במקום הזה, ועוד לא בחרו לבנה:', passes:'הציוד עובר רק כשמוסרים אותו, או כשמשחררים אותו ב"מי מחזיק מה".', noHolders:'אין תשובה מהגיליון, ולכן לא רואים כאן על מי עדיין רשום ציוד.', swapGo:to=>`לבנה ${to} נכנסת לכוננות`,
   places:'המקומות, הלבנות והאמבולנסים', checks:'הבדיקות', byUnits:'לפי לבנות', byTeams:'לפי צוותים, עד שמוסיפים את האמבולנסים במסך הפלוגה',
@@ -4302,7 +4304,7 @@ function wireMoved(){
   if($('#mvd')) $('#mvd').onclick=e=>{
     const b=e.target.closest('button'), a=crewNow(); if(!b||!a) return;
     S.crew.loc=a.loc; $('#mvd').remove();
-    if(b.dataset.v){ if(S.unit) S.unit=siteAt(a.loc)?.now||0; S.site=a.loc; S.siteAt=Date.now(); S.setAt=nextTime(S.setAt); delete S._s; toast(MT.updated(a.loc)); }
+    if(b.dataset.v){ if(siteOf(S.unit)?.loc!==a.loc) S.unit=0; S.site=a.loc; S.siteAt=Date.now(); S.setAt=nextTime(S.setAt); delete S._s; toast(MT.updated(a.loc)); }
     saveLocal(); if(b.dataset.v) refreshHolds();
   };
 }
@@ -4316,7 +4318,7 @@ function redrawCrew(){
 }
 /** Draws the ambulances in settings: those of the chosen place, or all of them. @param {Function} mark - Shows which one is chosen. @param {boolean} [all] Side effects: replaces that part. */
 function drawOwnCars(mark,all=false){
-  const near=carList().filter(a=>a.loc===(S._s??S.site)), about=a=>[a.type,a.bag?MT.bag(a.bag):''].filter(Boolean).join(' · ');
+  const near=carList().filter(a=>a.loc===siteNow()), about=a=>[a.type,a.bag?MT.bag(a.bag):''].filter(Boolean).join(' · ');
   $('#tm').innerHTML=near.length&&!all?carButtons(near,a=>a.bag,about)+(near.length<carList().length?`<button type="button" class="link" id="allc">${MT.elsewhere}</button>`:''):carsHtml(carList(),a=>a.bag,about);
   mark();
 }
@@ -4327,8 +4329,8 @@ function showOwnNo(nos){ const [no]=nos, box=$('#ownNo'); box.classList.toggle('
 function showNoBag(){ const box=$('#ownNo'); box.classList.remove('hidden'); box.textContent=MT.noBag; }
 
 /* ---- a person and their platoon ---- */
-/** @param {object} site - As sitesNow() gives it. @returns {number} When its last replacement was, which tells one from the next. */
-const swapAt=site=>Math.max(0,...(carsNow().turns||[]).filter(t=>t.loc===site.loc).map(t=>t.at));
+/** @param {object} [site] - As sitesNow() gives it. None when the platoon serves nowhere now. @returns {number} When its last replacement was, which tells one from the next. */
+const swapAt=site=>Math.max(1,...(carsNow().turns||[]).filter(t=>t.loc===site?.loc).map(t=>t.at));
 /** @returns {string} HTML above the count: what left this phone today, and what to settle about the platoon. */
 const countNotes=()=>goneNote()+unitNote();
 /**
@@ -4339,9 +4341,9 @@ function unitNote(){
   if(!byUnits()||!ownKits()||!S.role||S.again||hasDraft()||receiving()) return '';
   const box=(text,buttons)=>`<div class="note" id="unq">${text}<div class="stack">${buttons.map(([v,t],i)=>`<button type="button" data-u="${v}"${i?'':' class="soft"'}>${t}</button>`).join('')}</div></div>`;
   if(!S.unit) return box(UT.ask,[...(siteAt(S.site)?.pair||[]).map(n=>[n,UT.unit(n)]),['other',UT.another]]);
-  const site=siteOf(S.unit), held=holding(); if(!site||onStandby(S.unit)||!held.length||S.stay===swapAt(site)) return '';
+  const site=siteOf(S.unit), held=holding(); if(onStandby(S.unit)||!held.length||S.stay===swapAt(site)) return '';
   const kit=S.role==='medic';
-  return box(`${UT.left(S.unit,site.now)}<br>${kit?UT.stillKit(esc(held[0].no)):UT.still(esc(thingsIn(held.map(holdOut))))}`,[['gave',kit?UT.gaveKit:UT.gave],['stay',kit?UT.staysKit:UT.stays],['other',UT.moved]]);
+  return box(`${UT.left(S.unit,site?.now)}<br>${kit?UT.stillKit(esc(held[0].no)):UT.still(esc(thingsIn(held.map(holdOut))))}`,[['gave',kit?UT.gaveKit:UT.gave],['stay',kit?UT.staysKit:UT.stays],['other',UT.moved]]);
 }
 /** Wires unitNote(). Side effects: writes phone storage, tells the sheet, and replaces the screen. */
 function wireUnitNote(){
@@ -4477,6 +4479,7 @@ const firstPicks=list=>Object.fromEntries(list.filter(c=>c.guess).map(c=>[c.id,c
 /** Starts moving the company to platoons, with the list that the sheet makes from the checks. @param {HTMLButtonElement} btn Side effects: network, and replaces the screen. */
 async function openFleet(btn){
   const j=await leadSend(btn,{action:'leadCars'}); if(!j||view!=='company') return;
+  if(!j.pairs) return errAt(btn,UT.oldSheet); // it would turn the list on without the platoons, and there is no way back here
   const list=j.list.map(a=>({...a})), sites=editSites([],carLocs(),j.pairs);
   fleet={step:'list',first:true,shut:!fleetError(list,sites.map(x=>({...x,now:x.units[0]})),carLocs()),rev:carsNow().rev,last:{},list,sites,unclear:[],picks:{}}; vFleet();
 }
