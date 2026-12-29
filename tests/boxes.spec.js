@@ -1,0 +1,228 @@
+const { test, expect, month, secondCopy } = require('./support/app');
+const { LEAD_CODE } = require('./support/kits');
+
+const NOTE = 'לבקש ארגז חדש במקום הדמה', LEAD = { role: 'q', kits: {} }, DAY = 864e5;
+const LIST = [[1, '11-001', 'ALS', 'אתר א', 1], [2, '11-002', 'BLS', 'אתר א', 2], [3, '11-003', 'ALS', 'אתר ב', 0]].map(([n, car, type, loc, box]) => ({ n, car, type, bag: n, loc, ...(box && { box }) }));
+const SITES = [{ loc: 'אתר א', pair: [1, 2], now: 2 }, { loc: 'אתר ב', pair: [3, 5], now: 3 }];
+/** Moves the company to platoons with a box in 2A and in 2B, none in 3A, and one that is left for the storage room. @param {object} receiver */
+function platoons(receiver) {
+  receiver.company = { ...receiver.company, cars: { on: true, rev: 1, id: 'other', last: 3, list: structuredClone(LIST), sites: structuredClone(SITES), turns: [] } };
+}
+/** A daily check as the sheet has it. @param {string} id @param {number} n - The ambulance. @param {object} box @param {number} [ago] - How long ago, in ms. */
+const report = (id, n, box, ago = 1000) => ({ id, part: 'daily', kit: 'x', no: n, by: 'אחר/ת', ts: new Date(Date.now() - ago).toISOString(), rows: [],
+  daily: { team: n, amb: n, type: LIST[n - 1].type, car: LIST[n - 1].car, of: 6, missing: [], faults: [], also: [], note: '', box } });
+/** Starts the daily check of an ambulance and answers everything before the box. @param {object} phone @param {number} n */
+async function toBox(phone, n) {
+  await phone.tab('daily');
+  await phone.page.click(`#cp [data-n="${n}"]`);
+  await phone.page.click('#go');
+  while (await phone.page.locator('#dl').count()) {
+    const title = await phone.page.locator('#dl .sub').first().textContent();
+    await phone.page.click('#da');
+    for (const b of await phone.page.locator('.asks:not(.hidden) .ask [data-v="1"]').all()) await b.click();
+    for (const f of await phone.page.locator('#dl .left').all()) await f.fill('9');
+    await phone.page.click('#go');
+    await expect(phone.page.locator('#dl .sub', { hasText: title })).toHaveCount(0);
+  }
+}
+/** @param {object} phone @returns {Promise<object>} What the phone knows about the company. */
+const company = phone => phone.page.evaluate(() => JSON.parse(localStorage.getItem('sfira.company')).company);
+/** Finishes a check whose box was answered. @param {object} phone */
+async function finish(phone) { await phone.page.click('#go'); await expect(phone.page.locator('#ds')).toBeVisible(); await phone.page.click('#go'); await expect(phone.saved()).toBeVisible(); }
+
+test.beforeEach(({ receiver }) => { receiver.config.kits.tisp.groups[0].closed = NOTE; });
+
+test('a medic checks the box of a BLS ambulance in its daily check', async ({ phone, receiver }) => {
+  await phone.start(); platoons(receiver); await phone.reopen();
+  await toBox(phone, 2);
+  await expect(phone.page.locator('#bx .bst')).toHaveText(['נמצא וסגור', 'נמסר לצוות אחר', 'נפתח או ניזוק', 'לא נמצא באמבולנס']);
+  await phone.page.click('#go');
+  await expect(phone.error()).toContainText('מה מצב הארגז?');
+  await phone.page.click('#bx [data-s="yes"]');
+  await phone.page.click('#go');
+  await expect(phone.error()).toContainText('חסר תוקף לארגז');
+  await phone.page.fill('#bxe', month(24));
+  await finish(phone);
+  await expect.poll(() => receiver.log.length).toBe(1);
+  expect(receiver.log[0].daily).toMatchObject({ amb: 2, type: 'BLS', box: { state: 'yes', exp: month(24) } });
+});
+
+test('a box that is not there is something to complete, and says what to do', async ({ phone, receiver }) => {
+  await phone.start(); platoons(receiver); await phone.reopen();
+  await toBox(phone, 1);
+  await phone.page.click('#bx [data-s="given"]');
+  await expect(phone.page.locator('#bx .note:visible')).toHaveText(`${NOTE}. עד אז הארגז רשום כחסר.`);
+  await expect(phone.page.locator('#bxe')).toBeHidden();
+  await phone.page.click('#go');
+  await expect(phone.page.locator('#ds')).toContainText('ארגז תספוקתנמסר לצוות אחר');
+  await phone.page.click('#go');
+  await expect(phone.page.locator('main')).toContainText('דבר אחד להשלמה');
+  await expect.poll(() => receiver.log[0]?.daily.box).toEqual({ state: 'given', exp: '' });
+});
+
+test('the expiry starts from the last check, also from an earlier day and with no reception', async ({ phone, receiver }) => {
+  receiver.log.push(report('old', 1, { state: 'yes', exp: month(10) }, 2 * DAY));
+  await phone.start(); platoons(receiver); await phone.reopen();
+  await phone.tab('daily');
+  await expect.poll(async () => (await phone.stored()).boxes[1]?.exp).toBe(month(10));
+  await phone.readyForOffline(); await phone.airplane(true);
+  await toBox(phone, 1);
+  await phone.page.click('#bx [data-s="yes"]');
+  await expect(phone.page.locator('#bxe')).toHaveValue(month(10));
+  await expect(phone.page.locator('#bxf')).toBeVisible();
+  await phone.page.fill('#bxe', month(12));
+  await expect(phone.page.locator('#bxf')).toBeHidden();
+  await finish(phone);
+  await phone.airplane(false);
+  await expect.poll(() => receiver.log.at(-1).daily.box).toEqual({ state: 'yes', exp: month(12) });
+});
+
+test('an answer about the box survives closing the app', async ({ phone, receiver }) => {
+  await phone.start(); platoons(receiver); await phone.reopen();
+  await toBox(phone, 1);
+  await phone.page.click('#bx [data-s="yes"]'); await phone.page.fill('#bxe', month(8));
+  await phone.reopen(); await phone.tab('daily');
+  await expect(phone.page.locator('#bx [data-s="yes"]')).toHaveClass(/on/);
+  await expect(phone.page.locator('#bxe')).toHaveValue(month(8));
+});
+
+test('an ambulance without a box is not asked about one', async ({ phone, receiver }) => {
+  await phone.start(); platoons(receiver); await phone.reopen();
+  await toBox(phone, 3);
+  await expect(phone.page.locator('#ds')).toBeVisible();
+  await phone.page.click('#go');
+  await expect.poll(() => receiver.log.length).toBe(1);
+  expect(receiver.log[0].daily.box).toBeUndefined();
+});
+
+test('a senior medic no longer carries a box, but finishes a count that began with one', async ({ phone, receiver }) => {
+  await phone.start({ role: 'mtb', kits: { mv: '1', ma: '1', mt: '3' } });
+  await phone.page.click('.kit[data-kit="tisp"] .bst[data-s="yes"]');
+  await expect.poll(async () => Object.keys((await phone.stored()).draft)).toContain('tisp-3');
+  platoons(receiver); await phone.reopen();
+  await expect(phone.page.locator('.kit[data-kit="tisp"]')).toBeVisible();
+  await phone.page.fill('.kit[data-kit="tisp"] .sexp', month(9));
+  for (const all of await phone.page.locator('.kit .all').all()) await all.click();
+  await phone.page.click('.sy');
+  for (const exp of await phone.page.locator('.kit input[type="month"]:visible').all()) await exp.fill(month(24));
+  await phone.send();
+  await expect(phone.saved()).toBeVisible();
+  await phone.tab('count');
+  await expect(phone.page.locator('.kit')).toHaveCount(2);
+  await expect(phone.page.locator('main')).toContainText('ארגזי התספוקת נבדקים בבדיקה היומית של האמבולנס.');
+  expect((await phone.stored()).mine).toMatchObject({ vest: '1', aran: '1', tisp: '' });
+  await phone.tab('setup');
+  await expect(phone.page.locator('#mt')).toHaveCount(0);
+  await phone.page.click('#un [data-u="2"]');
+  await phone.page.click('#sv');
+  await expect(phone.page.locator('.kit')).toHaveCount(2);
+});
+
+test('the lead sees each box, and one that is not in order above everything', async ({ phone, receiver }) => {
+  platoons(receiver);
+  receiver.log.push(report('a', 1, { state: 'yes', exp: month(20) }), report('b', 2, { state: 'no', exp: '' }));
+  await phone.start(LEAD); await phone.tab('company');
+  await expect(phone.page.locator('main > *').first().locator('.alarm')).toContainText('ארגז תספוקת נפתח או ניזוק: 2B');
+  await expect(phone.page.locator('#bxs')).toContainText('1 מתוך 2 נמצאו סגורים');
+  await expect(phone.page.locator('#bxs .row')).toHaveCount(2);
+  await expect(phone.page.locator('#bxs')).toContainText('ארגז אחד. נספר בספירת המחסן.');
+  await expect(phone.page.locator('#tl')).toContainText('2 מהבדיקה היומית של האמבולנסים');
+  await expect(phone.page.locator('#tl .bad', { hasText: '2B' })).toContainText('התוכן לא נכנס לסך הכול');
+  await expect(phone.page.locator('#dy')).toContainText('ארגז תספוקת');
+  await phone.page.click('[data-hv="no"]');
+  await expect(phone.page.locator('#hr h3')).toHaveCount(3);
+});
+
+test('a box that was not checked is counted under its ambulance, and its contents never enter the total when it is open', async ({ phone, receiver }) => {
+  platoons(receiver);
+  receiver.log.push(report('b', 2, { state: 'no', exp: '' }));
+  await phone.start(LEAD); await phone.tab('company');
+  await expect(phone.page.locator('#tl-v .rec', { hasText: 'אמבולנס 2A' })).toContainText('דמה 3');
+  const data = await phone.page.evaluate(() => sheetData().kits.find(k => k.mkt === 'TEST-3').groups[0].rows[0]);
+  expect(data).toMatchObject({ std: 69, count: 0 });
+  expect(data.note).toContain('2B: ');
+  expect(data.note).toContain('1 מהבדיקה היומית של האמבולנסים');
+});
+
+test('in the storage room only boxes that are in no ambulance are counted', async ({ phone, receiver }) => {
+  receiver.config.kits.tisp.n = 4; platoons(receiver);
+  await phone.start(LEAD);
+  await phone.page.click('.tbtn[data-k="tisp"]');
+  await expect(phone.page.locator('#ch button')).toHaveText(['3', '4']);
+  await phone.page.click('#sa'); await phone.page.fill('#be', month(12)); await phone.page.click('#bulk');
+  await expect.poll(() => receiver.log.map(x => x.no)).toEqual([3, 4]);
+});
+
+test('the lead gives each ambulance its box, once', async ({ phone, receiver }) => {
+  platoons(receiver);
+  await phone.start(LEAD); await phone.tab('company');
+  await phone.page.click('#ce');
+  const box = i => phone.page.locator(`.fcar[data-i="${i}"] [data-f="box"]`);
+  await expect(box(0)).toHaveValue('1');
+  await box(2).selectOption('1');
+  await phone.page.click('#nx');
+  await expect(phone.error()).toContainText('אותו ארגז תספוקת מופיע בשני אמבולנסים');
+  await box(2).selectOption('3');
+  await phone.page.click('#nx');
+  await expect.poll(() => receiver.company.cars.list.map(a => a.box)).toEqual([1, 2, 3]);
+});
+
+test('by teams, or with a list that counts what is in the box, nothing changes', async ({ phone, receiver }) => {
+  delete receiver.config.kits.tisp.groups[0].closed; platoons(receiver);
+  receiver.company.cars.on = false;
+  await phone.start({ role: 'mtb', kits: { mv: '1', mt: '3' } });
+  await expect(phone.page.locator('.kit[data-kit="tisp"]')).toBeVisible();
+  platoons(receiver); await phone.reopen();
+  await expect(phone.page.locator('.kit[data-kit="tisp"]')).toBeVisible();
+});
+
+test('a count from before the move is not said to be from a daily check', async ({ phone, receiver }) => {
+  platoons(receiver);
+  receiver.log.push({ id: 'mine', kit: 'ערכת דמה 3', no: 1, by: 'אחר/ת', loc: 'אתר א', ts: new Date(Date.now() - 1000).toISOString(), rows: [{ sub: '', drug: 'פריט ג', tak: 23, count: 23, status: 'תקין' }] });
+  await phone.start(LEAD); await phone.tab('company');
+  await expect(phone.page.locator('#tl .tally')).toContainText('1 מתוך');
+  await expect(phone.page.locator('#tl')).not.toContainText('מהבדיקה היומית');
+});
+
+test('a box that the lead adds while the summary is open is asked about before sending', async ({ phone, receiver }) => {
+  await phone.start(); platoons(receiver); await phone.reopen();
+  await toBox(phone, 3);
+  await expect(phone.page.locator('#ds')).toBeVisible();
+  const { cars } = receiver.company; receiver.company = { ...receiver.company, cars: { ...cars, rev: 2, list: cars.list.map(a => (a.n === 3 ? { ...a, box: 3 } : a)) } };
+  const asks = receiver.companyAsks;
+  await phone.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => receiver.companyAsks).toBeGreaterThan(asks);
+  await expect.poll(async () => (await company(phone)).cars.list.some(a => a.box === 3)).toBe(true);
+  await phone.page.click('#go');
+  await expect(phone.page.locator('#bx')).toBeVisible();
+  expect(receiver.log).toHaveLength(0);
+});
+
+test('a count with a box in one open copy keeps the box in the other', async ({ phone, receiver }) => {
+  await phone.start({ role: 'mtb', kits: { mv: '1', ma: '1', mt: '3' } });
+  const other = await secondCopy(phone);
+  await expect(other.page.locator('.kit')).toHaveCount(3);
+  await phone.page.click('.kit[data-kit="tisp"] .bst[data-s="yes"]');
+  await expect.poll(async () => Object.keys((await phone.stored()).draft)).toContain('tisp-3');
+  platoons(receiver);
+  await other.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(async () => (await company(other)).cars.on).toBe(true);
+  expect((await phone.stored()).mine.tisp).toBe('3');
+});
+
+test('a new activation keeps the numbers of the boxes while their quantity is corrected, and sends only those it has', async ({ phone, receiver }) => {
+  platoons(receiver);
+  await phone.start(LEAD); await phone.tab('company');
+  await phone.page.click('#ns');
+  const quantity = phone.page.locator('.line', { hasText: 'דמה 3' }).locator('input'), box = phone.page.locator('.fcar[data-i="1"] [data-f="box"]');
+  await quantity.fill('1'); await phone.page.click('#nx');
+  await expect(box).toHaveValue('');
+  await phone.page.click('#nx');
+  await expect(phone.page.locator('#sb')).not.toContainText('ארגז 2');
+  await phone.page.click('#bk'); await phone.page.click('#bk');
+  await quantity.fill('2'); await phone.page.click('#nx');
+  await expect(box).toHaveValue('2');
+  await phone.page.click('#nx'); await phone.page.fill('#ac', LEAD_CODE); await phone.page.click('#nx');
+  await expect.poll(() => receiver.company.activation.id).not.toBe('');
+  expect(receiver.company.cars.list.map(a => a.box)).toEqual([1, 2, undefined]);
+});

@@ -151,6 +151,7 @@ const sameHold = (a, b) => a.kit === b.kit && +a.no === +b.no && (a.part || 'dru
 function holdReply(r, body) {
   if (body.action === 'holders') return { ok: true, holders: r.holds.filter(h => h.kit === body.kit && h.by && h.part === 'drugs').map(h => ({ no: h.no, by: h.by })) };
   if (body.act < (r.company?.activation?.at || 0)) return { ok: true, again: true };
+  if (boxed(r)) body.kits = body.kits.filter(k => k.kit !== r.config.kits.tisp.name); // the box belongs to an ambulance
   const { by, phone, loc, unit } = body, who = { by, phone, loc, ...(unit && { unit }) }, own = h => h.phone === phone, at = k => r.holds.find(h => sameHold(h, k));
   const put = (k, holder) => { const h = at(k); if (h) Object.assign(h, holder, { at: Date.now() }); else r.holds.push({ kit: k.kit, no: k.no, part: k.part, ...holder, at: Date.now() }); };
   const release = h => Object.assign(h, { by: '', phone: '', at: Date.now() });
@@ -189,12 +190,29 @@ function passHolds(r, records) {
  */
 function leadCount(r) {
   const kits = Object.entries(r.config.kits).flatMap(([kit, K]) => Array.from({ length: K.n }, (_, i) => {
-    const no = i + 1, h = r.holds.find(x => x.by && sameHold(x, { kit: K.name, no }));
-    const c = r.log.filter(x => x.kit === K.name && +x.no === no && x.rows?.length).sort((a, b) => (a.ts < b.ts ? 1 : -1))[0];
+    const no = i + 1, h = r.holds.find(x => x.by && sameHold(x, { kit: K.name, no })), car = kit === 'tisp' && boxed(r) ? r.company.cars.list.find(a => a.box === no) : null;
+    const c = [...r.log, ...boxCounts(r)].filter(x => x.kit === K.name && +x.no === no && x.rows?.length).sort((a, b) => (a.ts < b.ts ? 1 : -1))[0];
     const lines = (c?.rows || []).map(l => ({ sub: l.sub, drug: l.drug, count: l.count, std: l.tak, status: l.status }));
-    return { kit, no, holder: h?.by || '', place: h?.loc || '', by: c?.by || '', at: c ? new Date(c.ts).toISOString() : '', loc: c?.loc || '', lines };
+    return { kit, no, holder: h?.by || '', place: h?.loc || '', by: c?.by || '', at: c ? new Date(c.ts).toISOString() : '', loc: c?.loc || '', lines, ...(car && { amb: car.n, place: car.loc }), ...(c?.box && { box: c.box }) };
   }));
   return { ok: true, title: 'סיכום דמה', lists: r.config.kits, kits };
+}
+
+/** @param {object} r - The stand-in receiver. @returns {boolean} True when each exchange box belongs to an ambulance. */
+const boxed = r => !!(r.company?.cars?.on && r.company.cars.sites && r.config.kits.tisp?.groups[0].closed);
+/** @param {object} r - The stand-in receiver. @returns {object[]} The drug counts that Code.js makes of what the daily checks say about the boxes. */
+const boxCounts = r => !boxed(r) ? [] : r.log.filter(x => x.daily?.box).flatMap(x => {
+  const { state, exp } = x.daily.box, a = r.company.cars.list.find(y => y.n === carOf(r.company.cars.list, x.daily)), K = r.config.kits.tisp;
+  const status = { given: 'חסר', no: 'בבדיקה', gone: 'חסר' }[state] || 'תקין';
+  return a?.box ? [{ kit: K.name, no: a.box, ts: x.ts, by: x.by, loc: a.loc, box: state, rows: K.groups[0].rows.map(d => ({ sub: '', drug: d.drug, tak: d.pk, count: state === 'yes' ? d.pk : 0, exp, status })) }] : [];
+});
+/** @param {object} r - The stand-in receiver. @returns {object[]} The last thing known about each ambulance's box, as Code.js returns it, with the checks of today. */
+function boxesReply(r) {
+  const newest = new Map();
+  for (const x of r.log.filter(y => y.daily?.box && Date.parse(y.ts) >= r.company.activation.at).sort((a, b) => (a.ts < b.ts ? -1 : 1))) {
+    const n = carOf(r.company.cars.list, x.daily); if (n) newest.set(n, { n, ...x.daily.box, by: x.by, at: new Date(x.ts).toISOString() });
+  }
+  return [...newest.values()];
 }
 
 /** @param {object} r - The stand-in receiver. @returns {object} What the lead sees: who holds what, with `counted` and `problems` as a test set them in `r.holds`. */
@@ -350,7 +368,7 @@ async function startReceiver() {
       }
       if (body.action === 'vests') { const all = people(r); return reply({ ...all, held: all.held.map(({ loc, ...h }) => h) }); }
       if (body.action === 'today') return reply(todayReply(r, body));
-      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action, body.team), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team), company: r.config.weekly.company ? teamless(r, x => companyKeys(r).includes(x.weekly.kit)) : [],
+      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action, body.team), ...(body.action === 'daily' && r.company?.cars && { boxes: boxesReply(r) }), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team), company: r.config.weekly.company ? teamless(r, x => companyKeys(r).includes(x.weekly.kit)) : [],
         mine: teamless(r, x => x.weekly.person && (body.mine || []).some(m => m.kit === x.weekly.kit && m.no === x.weekly.copy)) }) });
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
       if (body.action) return reply(handoverReply(r, body));
