@@ -368,7 +368,7 @@ Soldiers tap an ambulance in a list that is grouped by platoon and place. They c
 - One with `amb` belongs to that ambulance.
 - One made by teams belongs to an ambulance when team, type and vehicle number all fit it. Only the digits of the vehicle number are compared.
 - Another vehicle number means that the vehicle was replaced, because a place has one ambulance of each type. So a check with a number that no ambulance has belongs to the only ambulance of its type in that place. The first list that the lead sees has the number of the newest checks.
-- A number that belongs to another ambulance, or a team of another ambulance in that place together with a listed number, is left for the lead.
+- A number that belongs to another ambulance, or a team of another ambulance in that place together with a listed number, is left for the lead So is a new number with a team that has an ambulance of that type in another place, because the place in a check is the person's own.
 - Anything else is unclear. It is shown to nobody but the lead, who chooses. The app marks the likeliest one and says what does not fit, and the lead can leave it open. Of the daily checks, only those of today are asked about. A wrong guess would hide the check of another ambulance.
 
 **The lead**, in הפלוגה, with reception:
