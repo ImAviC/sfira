@@ -350,3 +350,106 @@ test('a high standard can be written', async ({ phone, receiver }) => {
   await phone.page.click('#go');
   await expect(phone.page.locator('#ds')).toContainText('יש 26');
 });
+
+/** Puts a daily check in the stand-in sheet. @param {object} receiver @param {number} team @param {object} [daily] - What differs from a perfect check. @param {number} [days] - How many days ago. */
+const checked = (receiver, team, daily, days = 0) => receiver.log.push({ id: `c${team}-${days}`, part: 'daily', kit: 'בדיקה יומית', no: team, by: 'בודק/ת', ts: new Date(Date.now() - days * 24 * 3600e3).toISOString(), rows: [],
+  daily: { team, type: 'BLS', car: '1', of: 3, missing: [], faults: [], also: [], note: '', ...daily } });
+/** @param {object} phone @param {number} team @returns {object} Locator of a team in the card of the daily checks. */
+const crew = (phone, team) => phone.page.locator(`#dy [data-crew="${team}"]`);
+
+test('the lead taps a team and sees only what its check found', async ({ phone, receiver }) => {
+  checked(receiver, 1);
+  checked(receiver, 2, { missing: [{ item: 'דבר ב', n: 0, std: 1 }] });
+  checked(receiver, 3, { missing: [{ item: 'דבר א', n: 1, std: 3, why: 'בתיקון' }], faults: [{ item: 'דבר ה', text: 'לא מלא' }], note: '<b>שלום</b>' });
+  await phone.start(LEAD);
+  await phone.tab('company');
+  const box = phone.page.locator('#dy .daybox');
+  await expect(crew(phone, 3)).toContainText('2 לטיפול · הערה');
+  await expect(box).toHaveCount(0);
+  await crew(phone, 3).click();
+  await expect(box).toContainText('צוות 3 · BLS · 1');
+  await expect(box).toContainText('על ידי בודק/ת');
+  await expect(box.locator('.rec')).toHaveText([/דבר א.*בתיקון.*חסרים 2/s, /דבר ה.*לא מלא.*לא תקין/s, /<b>שלום<\/b>.*הערה/s]);
+  await crew(phone, 1).click();
+  await expect(box).toHaveCount(1);
+  await expect(box).toContainText('הכול נמצא.');
+  await crew(phone, 4).click();
+  await expect(box).toContainText('עוד אין בדיקה יומית היום.');
+  await crew(phone, 4).click();
+  await expect(box).toHaveCount(0);
+});
+
+test('the lead goes to the checks of yesterday and back', async ({ phone, receiver }) => {
+  checked(receiver, 1);
+  checked(receiver, 2, { missing: [{ item: 'דבר ב', n: 0, std: 1 }] }, 1);
+  checked(receiver, 3, { missing: [{ item: 'דבר א', n: 0, std: 3 }] }, 2);
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await expect(crew(phone, 2)).toContainText('לא בדק');
+  await phone.page.click('#dy [data-back="1"]');
+  await expect(phone.page.locator('#dy h2').first()).toHaveText(/^בדיקה יומית אתמול \(\d+\.\d+\)$/);
+  await expect(crew(phone, 2)).toContainText('1 לטיפול');
+  await expect(crew(phone, 1)).toContainText('לא בדק');
+  await expect(crew(phone, 3)).toContainText('לא בדק');
+  await crew(phone, 2).click();
+  await expect(phone.page.locator('#dy .daybox')).toContainText('דבר ב');
+  await expect(phone.page.getByText('מה היה צריך להשלים אתמול (1)')).toBeVisible();
+  await expect(phone.page.locator('[data-fold="teams"]')).toHaveCount(0); // what to prepare now comes only from today
+  await crew(phone, 1).click();
+  await expect(phone.page.locator('#dy .daybox')).toContainText('לא נמצאה בדיקה יומית של אתמול.');
+  await phone.page.click('#dy [data-back=""]');
+  await expect(crew(phone, 1)).toContainText('תקין');
+  await expect(crew(phone, 2)).toContainText('לא בדק');
+  await expect(phone.page.locator('#dy .daybox')).toHaveCount(0);
+});
+
+test('a sheet that knows only today never shows its checks as yesterday\'s', async ({ phone, receiver }) => {
+  receiver.beforeDays = true;
+  checked(receiver, 1);
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await expect(crew(phone, 1)).toContainText('תקין');
+  await phone.page.click('#dy [data-back="1"]');
+  await expect(phone.page.locator('#dy')).toContainText('הגיליון עוד לא מראה את הבדיקות של אתמול.');
+  await expect(crew(phone, 1)).toHaveCount(0);
+});
+
+test('with no reception yesterday says so, and today stays as it came', async ({ phone, receiver }) => {
+  checked(receiver, 1);
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await expect(crew(phone, 1)).toContainText('תקין');
+  await phone.page.context().setOffline(true);
+  await phone.page.click('#dy [data-back="1"]');
+  await expect(phone.page.locator('#dy')).toContainText('אין חיבור לגיליון');
+  await phone.page.click('#dy [data-back=""]');
+  await expect(crew(phone, 1)).toContainText('תקין');
+});
+
+for (const how of ['a tap', 'coming back']) test(`a screen left open past midnight asks again on ${how}, so that no check is shown under the wrong day`, async ({ phone, receiver }) => {
+  checked(receiver, 1);
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await expect(crew(phone, 1)).toContainText('תקין');
+  await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 24 * 3600e3; });
+  receiver.log[0].ts = new Date(Date.parse(receiver.log[0].ts) - 24 * 3600e3).toISOString(); // for the sheet, a day passed too
+  if (how === 'a tap') await crew(phone, 1).click();
+  else await phone.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(crew(phone, 1)).toContainText('לא בדק');
+  await phone.page.click('#dy [data-back="1"]');
+  await expect(crew(phone, 1)).toContainText('תקין');
+});
+
+test('only the last answer about yesterday is shown', async ({ phone, receiver }) => {
+  checked(receiver, 1, {}, 1);
+  await phone.start(LEAD);
+  await phone.tab('company');
+  await expect(crew(phone, 1)).toContainText('לא בדק');
+  const held = []; let asks = 0;
+  await phone.page.route('**/*', async route => (/"before":true/.test(route.request().postData() || '') && ++asks === 1 ? held.push(route) : route.continue()));
+  for (const day of ['1', '', '1']) await phone.page.click(`#dy [data-back="${day}"]`);
+  await expect(crew(phone, 1)).toContainText('תקין');
+  await held[0].abort();
+  await expect(phone.page.locator('#dy')).not.toContainText('אין חיבור');
+  await expect(crew(phone, 1)).toContainText('תקין');
+});

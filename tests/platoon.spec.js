@@ -323,3 +323,8 @@ test('a commander is told when the company has no platoons any more', async ({ p
   await phone.tab('setup'); await phone.page.click('#st button'); await phone.page.click('#sv');
   await expect(phone.error()).toContainText('עדיין לא הוגדרו לבנות');
 });
+
+test('the ambulances of the daily check are framed, although nobody can press them here', async ({ phone, receiver }) => {
+  platoons(receiver); await commander(phone);
+  await expect(phone.page.locator('#lv .crews > div').first()).toHaveCSS('border-top-width', '1px');
+});
