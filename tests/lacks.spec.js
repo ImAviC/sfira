@@ -181,3 +181,27 @@ test('a group that was opened stays open while the screen is drawn again, and cl
   await expect(notes).toBeVisible();
   await expect(note).toBeHidden();
 });
+
+test('the page and the list say where each shortage is, also in a kit of a person', async ({ phone, receiver }) => {
+  const amb = (n, car, type, loc) => ({ n, car, type, bag: n, loc });
+  receiver.company.cars = { on: true, rev: 1, id: 'x', last: 2, list: [amb(1, '1', 'ALS', 'אתר א'), amb(2, '2', 'BLS', 'אתר א')], sites: [{ loc: 'אתר א', pair: [1, 2], now: 2 }], turns: [] };
+  receiver.config.weekly.kits.push(...structuredClone(personal));
+  const has = (no, by, more) => ({ kit: 'ערכת דמה 4', no, part: 'drugs', by, phone: by, loc: 'אתר ב', at: 1, ...more });
+  receiver.holds = [has(1, 'נועם', { unit: 3 }), has(2, 'גיל')];
+  const own = (id, copy) => report(id, { team: 0, type: '', car: '', kit: 'medic', copy, person: true, whose: 'דנה', missing: [low('מלאי ו', 1, 2)] });
+  receiver.log.push(report('a', { missing: [low('מלאי א', 1, 4)] }), own('b', 1), own('c', 2), own('d', 3));
+  // The answer about people comes last, after the page is already open.
+  let free; const gate = new Promise(done => { free = done; });
+  await phone.start(LEAD);
+  await phone.page.route(url => url.port === new URL(receiver.url).port, async route => { if (/"lead(Holders|People)"/.test(route.request().postData() || '')) await gate; return route.continue(); });
+  await phone.tab('company');
+  await phone.page.click('#lk [data-go="sheet"]');
+  const rows = () => phone.page.evaluate(() => lackParts()[0].rows.map(r => r.slice(1, 3)));
+  await expect(phone.page.locator('.paper')).toBeVisible();
+  free();
+  await expect.poll(rows).toEqual([['לבנה 2 · אתר א', '2A · תיק דמה'], ['לבנה 3 · אתר ב', 'ווסט דמה ב, מספר 1 · נועם'], ['אתר ב', 'ווסט דמה ב, מספר 2 · גיל'], ['—', 'ווסט דמה ב, מספר 3 · לא רשום לאף אחד']]);
+  await phone.page.click('#bk');
+  await phone.page.click('#lk [data-go="list"]');
+  await unfold(phone, 'נועם');
+  await expect(rec(phone, 'לבנה 3 · אתר ב')).toBeVisible();
+});

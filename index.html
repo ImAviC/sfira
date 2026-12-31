@@ -243,7 +243,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='45';
+const VER='46';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -2781,7 +2781,7 @@ async function showHolders(){
   hold.ask=null; if(hold.list) drawHolders(); else fill(DT.asking);
   const j=await post({action:'leadHolders',by:S.name,...leadCode()}).catch(()=>null);
   if(!j?.ok||!Array.isArray(j.holders)){ hold.list=null; return fill(esc(j?.error||DT.noNet)); }
-  hold.list=j.holders; const box=$('#hl'); if(box&&!hold.ask) keepPlace(box,drawHolders);
+  hold.list=j.holders; lateHolders(); const box=$('#hl'); if(box&&!hold.ask) keepPlace(box,drawHolders);
 }
 /** Draws the list and what it is chosen by. Side effects: fills its place on the lead's screen. */
 function drawHolders(){
@@ -4295,7 +4295,7 @@ function vRoomKits(){
 function drawWeek(){ const box=$('#wk'); if(box?.querySelector('.weeks')) keepPlace(box,()=>{ box.innerHTML=weekHtml(sheetChecks.weekly.filter(isPlaced)); }); }
 /** Shows the lead which kits were checked this week and what has to be completed. Side effects: network, and fills its place on the הפלוגה screen. */
 async function showWeek(){
-  const asked=askPeople('leadPeople'); drawPeople(VT.asking); await showChecks('weekly','#wk',WT.week,weekHtml); await asked; drawPeople(DT.noNet);
+  const asked=askPeople('leadPeople'); drawPeople(VT.asking); await showChecks('weekly','#wk',WT.week,weekHtml); await asked; drawPeople(DT.noNet); lateHolders();
   if(people) drawWeek();
   if(S.cfg.weekly.company){ drawDepot(); lateExps(); }
 }
@@ -4350,7 +4350,7 @@ const LK={
   what:'מה המצב?', forAll:n=>`שינוי המצב של כל ה-${n}`, these:n=>`${n} שורות`, by:(at,by)=>`עודכן ב-${at}, על ידי ${by}`, saved:'המצב עודכן ✓', skipped:n=>n===1?'שורה אחת לא עודכנה, כי הגיעה בינתיים בדיקה חדשה.':`${n} שורות לא עודכנו, כי הגיעה בינתיים בדיקה חדשה.`,
   week:'בדיקה שבועית', todo:n=>n===1?'דבר אחד להשלמה':`${n} להשלמה`, fine:'תקין ✓', notYet:'עוד לא נבדק השבוע', before:day=>`בבדיקה הקודמת, ${day}:`, checked:(at,by)=>`נבדק: ${at}, על ידי ${by}`,
   about:'כך ייראה הדף. הוא נשלח כקובץ PDF.', source:'לפי הבדיקה השבועית האחרונה של כל ערכה.', wait:n=>n===1?'ערכה אחת באמבולנסים עוד לא נבדקה השבוע.':`${n} ערכות באמבולנסים עוד לא נבדקו השבוע.`, page:(n,all)=>`עמוד ${n} מתוך ${all}`,
-  parts:{past:'פג תוקף, להחליף עכשיו',near:'התוקף עומד לפוג',missing:'חוסרים',fault:'לא תקין'}, head:{item:'פריט',at:'איפה',many:'כמה חסר',exp:'תוקף',text:'מה לא תקין',since:'ממתי',state:'מצב'},
+  parts:{past:'פג תוקף, להחליף עכשיו',near:'התוקף עומד לפוג',missing:'חוסרים',fault:'לא תקין'}, head:{item:'פריט',where:'לבנה ומיקום',at:'ערכה',many:'כמה חסר',exp:'תוקף',text:'מה לא תקין',since:'ממתי',state:'מצב'},
 };
 /* The newest answer of the sheet (null before it came), what it said when it refused, and how the lead looks at the list. `ask` numbers the requests. */
 const lacks={checks:null,error:'',view:'crew',show:'all',find:'',ask:0};
@@ -4383,8 +4383,22 @@ function lackOf(c){
   if(c.person) return `${VT.name(weekKit(c.kit)?.label||c.kit,c.copy)} · ${c.holder||LK.nobody}`;
   const a=c.amb&&carOf(c.amb), unit=a&&siteAt(a.loc)?.now; return unit?`${carName(a)} · ${UT.unit(unit)}`:whereIs(c);
 }
-/** @param {object} l - From lackLines(). @returns {string} The kit it is in. Empty for a kit of a person, which lackOf() names. */
-const lackKit=l=>[l.c.person?'':kitName(l.c,''),l.x.box].filter(Boolean).join(' · ');
+/**
+ * Where to bring what is missing: a person's number alone does not say it.
+ * @param {object} c - A check from the sheet.
+ * @returns {string} The platoon and the place, of the ambulance or of who has the kit now. Only what is known: a platoon is never guessed from the place, and by teams there is no place.
+ */
+function lackPlace(c){
+  const a=c.amb&&carOf(c.amb), has=h=>+h.no===c.copy&&sameName(h.by,c.holder);
+  if(!c.person) return a?[siteAt(a.loc)?.now&&UT.unit(siteAt(a.loc).now),a.loc].filter(Boolean).join(' · '):'';
+  if(!c.holder) return '';
+  const h=hold.list?.find(x=>kitKeyOf(x.kit)===c.kit&&has(x)), loc=h?.loc||people?.held.find(x=>x.kit===c.kit&&has(x))?.loc;
+  return [h?.unit&&UT.unit(h.unit),loc].filter(Boolean).join(' · ');
+}
+/** @param {object} l - From lackLines(). @returns {string} The kit it is in, or for a kit of a person, which lackOf() names, where that person is. */
+const lackKit=l=>[l.c.person?lackPlace(l.c):kitName(l.c,''),l.x.box].filter(Boolean).join(' · ');
+/** Shows where people are when the sheet's answer about them comes after the list. Side effects: draws the list again, or the page that is sent on. */
+function lateHolders(){ if(lackPage?.name==='sheet') vLackPage(); else drawLacks(); }
 /** @param {object} l - From lackLines(). @returns {string} Since when it is known, and for how many days. A date that came near after the check has none. */
 function sinceText(l){
   if(!l.x.since) return ''; const day=dayOf(l.x.since), n=Math.round((Date.parse(dayOf(companyNow()))-Date.parse(day))/864e5);
@@ -4495,12 +4509,12 @@ async function setLacks(btn,list,state){
 }
 
 /* ---- the page that is sent on ---- */
-const LACK_PAPER={w:1654,h:2339,edge:70,cols:[500,390,214,160,250]}; // A4 upright. The columns fill the width between the edges.
+const LACK_PAPER={w:1654,h:2339,edge:70,cols:[390,280,360,184,110,190]}; // A4 upright. The columns fill the width between the edges.
 /** @returns {{title: string, fill: string, ink: string, head: string[], rows: string[][]}[]} The parts of the page. What expired comes first. */
 function lackParts(){
-  const all=allLacks(), H=LK.head, at=l=>[lackOf(l.c),lackKit(l)].filter(Boolean).join(' · '), since=l=>l.x.since?dateText(dayOf(l.x.since),false):'';
+  const all=allLacks(), H=LK.head, at=l=>[l.c.amb&&carOf(l.c.amb)?carName(carOf(l.c.amb)):lackOf(l.c),!l.c.person&&kitName(l.c,''),l.x.box].filter(Boolean).join(' · '), since=l=>l.x.since?dateText(dayOf(l.x.since),false):'';
   const byItem=(a,b)=>a.x.item.localeCompare(b.x.item,'he'), byDate=(a,b)=>a.x.exp<b.x.exp?-1:a.x.exp>b.x.exp?1:byItem(a,b);
-  const part=(key,list,third,text,fill='#e3e8e4',ink='#111')=>({title:`${LK.parts[key]} (${list.length})`,fill,ink,strong:key==='past',head:[H.item,H.at,third,H.since,H.state],rows:list.map(l=>[l.x.item+(l.x.gear?` (${LK.isGear})`:''),at(l),text(l),since(l),LK.states[l.x.state]])});
+  const part=(key,list,third,text,fill='#e3e8e4',ink='#111')=>({title:`${LK.parts[key]} (${list.length})`,fill,ink,strong:key==='past',head:[H.item,H.where,H.at,third,H.since,H.state],rows:list.map(l=>[l.x.item+(l.x.gear?` (${LK.isGear})`:''),lackPlace(l.c)||'—',at(l),text(l),since(l),LK.states[l.x.state]])});
   return [part('past',all.filter(l=>l.past).sort(byDate),H.exp,l=>expText(l.x.exp),'#b91c1c','#fff'),part('near',all.filter(l=>l.kind==='exp'&&!l.past).sort(byDate),H.exp,l=>expText(l.x.exp),'#fef3c7'),
     part('missing',all.filter(l=>l.kind==='missing').sort(byItem),H.many,l=>String(l.x.std-l.x.n)),part('fault',all.filter(l=>l.kind==='fault').sort(byItem),H.text,l=>l.x.text)].filter(p=>p.rows.length);
 }
