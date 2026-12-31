@@ -226,3 +226,17 @@ test('a new activation keeps the numbers of the boxes while their quantity is co
   await expect.poll(() => receiver.company.activation.id).not.toBe('');
   expect(receiver.company.cars.list.map(a => a.box)).toEqual([1, 2, undefined]);
 });
+
+test('a tap on an ambulance shows what became of its box, also in the checks of yesterday', async ({ phone, receiver }) => {
+  platoons(receiver);
+  receiver.log.push(report('before', 1, { state: 'given', exp: '' }, DAY), report('now', 1, { state: 'yes', exp: month(12) }));
+  await phone.start(LEAD); await phone.tab('company');
+  const tile = phone.page.locator('#dy [data-crew="1"]'), box = phone.page.locator('#dy .daybox');
+  await tile.click();
+  await expect(box).toContainText('הכול נמצא.');
+  await phone.page.click('#dy [data-back="1"]');
+  await expect(tile).toContainText('1 לטיפול');
+  await tile.click();
+  await expect(box.locator('.rec')).toHaveCount(1);
+  await expect(box.locator('.rec')).toContainText('ארגז תספוקת');
+});

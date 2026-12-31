@@ -501,3 +501,15 @@ test('a weekly check under way asks for what the ambulance needs after the lead 
     await phone.page.click('#bk');
   }
 });
+
+test('the lead taps an ambulance and sees its check under its own place', async ({ phone, receiver }) => {
+  byPlace(receiver);
+  receiver.log.push(report('a', 'daily', 2, 'BLS', '99-999'));
+  receiver.places.a = 2;
+  await lead(phone);
+  await phone.page.click('#dy [data-crew="2"]');
+  await expect(phone.page.locator('#dy .daybox')).toHaveCount(1);
+  await expect(phone.page.locator('#dy .daybox')).toContainText('הכול נמצא.');
+  await phone.page.click('#dy [data-crew="1"]');
+  await expect(phone.page.locator('#dy .daybox')).toContainText('עוד אין בדיקה יומית היום.');
+});
