@@ -72,7 +72,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Whoever a commander lets in (`S.sees`) only looks. Only the receiver's answer starts or ends it, through `noteSees()`, and the person is told once that it ended. The state of a platoon is never kept on the phone, and is removed when a request fails.
 - Never guess a person's platoon from their place. What they hold after a replacement stays registered to them until they answer (`unitNote()`), which never appears during a count.
 - Which platoon made a check is decided by the receiver, by when it was made. The app only shows it (`fromUnit()`).
-- A check made by teams belongs to a listed ambulance only when team, type and vehicle number all fit (`isCarOf()`, and the same in the receiver). Anything else is for the lead to choose, never for a guess.
+- A check made by teams belongs to a listed ambulance when team, type and vehicle number all fit (`isCarOf()`). The receiver also takes a vehicle number that no ambulance has as a replaced vehicle, when that place has one ambulance of its type (`carOf_`). Anything else is for the lead to choose, never for a guess.
 - A check under way may have begun before the lead changed the way, and then its number means something else. Compare it with others through `teamNow()`. A correction always goes with the check it corrects.
 - A person's own place never changes because an ambulance moved, only by their answer.
 - The summary of the drug count (`tally`) adds up only kits counted since the chosen day (`isIn()`), and says when it is partial. Never show 0 for a kit that nobody counted, and never fill in who was present or a signature.
