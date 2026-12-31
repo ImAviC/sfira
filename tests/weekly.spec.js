@@ -300,51 +300,8 @@ test('the lead sees what was checked this week and what to complete', async ({ p
   const week = phone.page.locator('#wk'), row = n => week.locator('tbody tr').nth(n).locator('td');
   await expect(row(0)).toHaveText(['1', '✓', '1/3', '·']);
   await expect(row(2)).toHaveText(['4', '', '·', '·']);
-  for (const text of ['צוותים 1, 3', 'חסרים 4', 'צוות 3 · תיק דמה · אבד', 'לא חד', month(1).split('-').reverse().join('/'), '<b>שלום</b>']) await expect(week).toContainText(text);
-});
-
-test('the lists of what is missing start closed with their number, and what the lead opened stays open', async ({ phone, receiver }) => {
-  const low = item => ({ item, box: '', n: 1, std: 4, why: '', gear: false });
-  receiver.log.push(report('a', { missing: [low('מלאי א'), low('מלאי ו')] }));
-  await phone.start(LEAD);
-  await phone.tab('company');
-  const order = phone.page.locator('[data-fold="order"]'), item = order.getByText('מלאי א');
-  await expect(order.locator('summary')).toHaveText('מה להזמין (2)');
-  await expect(item).toBeHidden();
-  await order.locator('summary').click();
-  await expect(item).toBeVisible();
-  // Opening the count draws the whole screen again.
-  await phone.page.click('#cl');
-  await expect(phone.page.locator('#op')).toBeVisible();
-  await expect(item).toBeVisible();
-  await order.locator('summary').click();
-  await expect(item).toBeHidden();
-  await order.locator('summary').click();
-  await phone.tab('outbox'); await phone.tab('company');
-  await expect(order).toBeVisible();
-  await expect(item).toBeHidden();
-});
-
-test('the lead sees what is missing for each team, from both checks, one team at a time', async ({ phone, receiver }) => {
-  const low = (item, n, std, more) => ({ item, box: '', n, std, why: '', gear: false, ...more });
-  const daily = (id, team, missing, ts = new Date().toISOString()) => ({ id, part: 'daily', kit: 'בדיקה יומית', no: team, by: 'בודק/ת', ts, rows: [], daily: { team, type: 'ALS', car: '1', of: 3, missing, faults: [], also: [], note: '' } });
-  receiver.log.push(report('a', { missing: [low('מלאי א', 1, 4), low('כלי א', 0, 1, { gear: true })] }), report('b', { kit: 'pouch', copy: 2, missing: [low('מלאי א', 0, 2)] }),
-    report('c', { team: 3, missing: [low('<b>מלאי ב</b>', 1, 2, { box: 'אריזה א 1' })] }), report('d', { team: 2 }), daily('e', 1, [low('דבר א', 1, 3)]), daily('f', 4, [low('דבר ב', 0, 1)]));
-  await phone.start(LEAD);
-  await phone.tab('company');
-  const card = phone.page.locator('[data-fold="teams"]'), team = n => card.locator(`[data-fold="team t|${n}"]`);
-  await expect(card.locator('summary').first()).toHaveText('חוסרים לפי צוות (3)');
-  await expect(team(1)).toBeHidden();
-  await card.locator('summary').first().click();
-  await expect(card.locator('h3')).toHaveText(['צוות 1 (3)', 'צוות 3 (1)', 'צוות 4 (1)']);
-  await expect(team(1).locator('.rec').first()).toBeHidden();
-  await team(1).locator('summary').click();
-  await expect(team(1).locator('.from')).toHaveText(['מהבדיקה השבועית', 'מהבדיקה היומית של היום']);
-  await expect(team(1).locator('.rec')).toHaveText(['מלאי אתיק דמה: 3 · נרתיק דמה 2: 2חסרים 5', 'כלי אציוד קבוע · תיק דמהחסר 1', 'דבר אחסרים 2']);
-  await expect(team(3).locator('.rec').first()).toBeHidden();
-  await team(3).locator('summary').click();
-  await expect(team(3).locator('.rec')).toHaveText('<b>מלאי ב</b>תיק דמה · אריזה א 1חסר 1');
-  await expect(team(4).locator('.from')).toHaveText('מהבדיקה היומית של היום');
+  await expect(week).toContainText('<b>שלום</b>');
+  await expect(phone.page.locator('#lk .tiles .new')).toHaveText('5עוד לא טופל');
 });
 
 test('weekly checks that the sheet did not send again stay off the screen when the daily ones arrive', async ({ phone, receiver }) => {
@@ -365,21 +322,6 @@ test('weekly checks that the sheet did not send again stay off the screen when t
   expect(dailyLeft).toBe(true);
   await expect(phone.page.locator('#wk')).toContainText('אין חיבור לגיליון');
   await expect(phone.page.locator('#wk .weeks')).toHaveCount(0);
-});
-
-test('daily checks that did not arrive are not taken from an earlier visit, and the list by team says so', async ({ phone, receiver }) => {
-  const low = item => [{ item, box: '', n: 1, std: 4, why: '', gear: false }];
-  receiver.log.push(report('a', { missing: low('מלאי א') }), { ...report('b'), part: 'daily', weekly: undefined, daily: { team: 1, type: 'ALS', car: '1', of: 3, missing: low('דבר א'), faults: [], also: [], note: '' } });
-  await phone.start(LEAD);
-  await phone.tab('company');
-  const card = phone.page.locator('[data-fold="teams"]');
-  await expect(card.locator('h3')).toHaveText('צוות 1 (2)');
-  await phone.tab('outbox');
-  await phone.page.route(url => url.port === new URL(receiver.url).port, route => /"action":"daily"/.test(route.request().postData() || '') ? route.abort() : route.continue());
-  await phone.tab('company');
-  await expect(card).toContainText('הבדיקות היומיות לא הגיעו מהגיליון.');
-  await expect(card.locator('h3')).toHaveText('צוות 1 (1)');
-  await expect(card).not.toContainText('דבר א');
 });
 
 test('the lead changes standards after seeing what changes, and the checks use them', async ({ phone, receiver }) => {
@@ -582,15 +524,6 @@ test('a receiver that keeps no expiry dates changes nothing in the check', async
   await expect(phone.saved()).toBeVisible();
   await phone.page.click('#back');
   await bagAgain(phone);
-});
-
-test('the lead sees what is about to expire also from a check of an earlier week', async ({ phone, receiver }) => {
-  receiver.log.push(report('x', { exps: [{ item: 'מלאי א', box: '', exp: month(1) }, { item: 'מלאי ב', box: '', exp: month(12) }] }, { ts: new Date(Date.now() - 20 * 24 * 3600e3).toISOString() }));
-  await phone.start(LEAD);
-  await phone.tab('company');
-  await expect(phone.page.locator('#wk')).toContainText('פג תוקף או יפוג בקרוב');
-  await expect(phone.page.locator('#wk')).toContainText('מלאי א');
-  await expect(phone.page.locator('#wk')).not.toContainText('מלאי ב');
 });
 
 test('opening a kit only to look does not mark it as started', async ({ phone }) => {

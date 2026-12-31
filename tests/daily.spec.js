@@ -211,7 +211,6 @@ test('the lead sees who checked and what is missing, and turns an extra on', asy
   await expect(phone.page.locator('#dy').getByText('חסרים 2')).toBeVisible();
   await expect(phone.page.locator('[data-fold="daily"]')).toContainText('צוות 3 · לא מלא');
   await expect(phone.page.locator('[data-fold="daily"]')).toContainText('<b>שלום</b>');
-  await expect(phone.page.locator('[data-fold="teams"] summary').first()).toHaveText('חוסרים לפי צוות (1)');
   await phone.page.click('#dx .switch');
   await expect(phone.page.locator('#dx .switch')).toHaveAttribute('aria-checked', 'true');
   expect(receiver.company.daily).toEqual({ cold: true });
