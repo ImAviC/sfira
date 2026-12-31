@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 44
+
+- The unit's logo is shown above הגדרות and, small, at the top of every other screen. It appears only after the access code, also with no reception.
+
 ## Version 43
 
 - In הפלוגה the equipment lead has one list, "חוסרים ותקפים", instead of the separate lists of the weekly check. It says since when each item is missing, also from earlier weeks, and what expired is at the top in red.

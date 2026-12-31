@@ -17,7 +17,9 @@
 html{overflow-anchor:none} /* keepPlace() does this, also where the browser cannot */
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 header{background:var(--pri);color:#fff;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px}
-header h1{font-size:17px;margin:0}
+header h1{font-size:17px;margin:0;flex:1}
+#lg{width:44px;height:44px;margin:-4px 0;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,255,255,.55);flex:none}
+.biglogo{display:block;width:120px;height:120px;margin:6px auto 14px}
 .pill{font-size:12px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.18);white-space:nowrap}
 .pill.off{background:#fbbf24;color:#111}
 main{padding:12px;max-width:640px;margin:0 auto}
@@ -224,7 +226,7 @@ summary{cursor:pointer;min-height:32px}
 </style>
 </head>
 <body>
-<header><h1 id="hdr">ספירת ציוד</h1><span id="net" class="pill">מחובר</span></header>
+<header><img id="lg" class="hidden" alt=""><h1 id="hdr">ספירת ציוד</h1><span id="net" class="pill">מחובר</span></header>
 <div id="codebar" class="alerts"></div>
 <div id="alerts" class="alerts"></div>
 <main id="main"></main>
@@ -241,7 +243,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='43';
+const VER='44';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -441,11 +443,26 @@ function go(v){
   if(!S.cfg) v='join'; else if(!isSetUp()&&v!=='admin'&&v!=='code') v='setup';
   if(v==='count'&&isCommander()) v='platoon'; // a commander counts nothing
   if(v==='platoon'&&(!seesPlatoon()||(isCommander()&&!(S.platoonCode&&S.unit)))) v='setup';
-  view=v; if(v!=='company'&&v!=='platoon') unfolded.clear(); if(v!=='company'){ lackPage=null; lacks.find=''; lacks.show='all'; dayLook.back=false; dayLook.crew=0; } showTabs();
+  view=v; if(v!=='company'&&v!=='platoon') unfolded.clear(); if(v!=='company'){ lackPage=null; lacks.find=''; lacks.show='all'; dayLook.back=false; dayLook.crew=0; } showTabs(); showLogo();
   $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===({receive:'count',code:'outbox'}[v]||v)));
   $('#hdr').textContent = S.cfg&&(admin||S.role)? 'ספירה '+S.cfg.unit+' · '+(admin?'מנהל':shortRole(S.role)) : 'ספירת ציוד';
   ({join:vJoin, count:vCount, platoon:vPlatoon, receive:vReceive, daily:vDaily, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
   scrollTo(0,0);
+}
+
+/* ============ LOGO ============ */
+/**
+ * The unit's logo. It names the unit, so it comes with the lists after the access code and is never a file of this public app.
+ * @returns {string} A data address, or '' before the first entry and when the receiver sent none. Any other address is refused, because the picture must also show with no reception.
+ */
+const logo=()=>{ const src=S.cfg?.logo; return typeof src==='string'&&src.startsWith('data:image/')?src:''; };
+/** @returns {string} The large logo for the top of settings, or ''. */
+const logoHtml=()=>logo()?`<img class="biglogo" src="${esc(logo())}" alt="סמל היחידה">`:'';
+/** Shows the small logo in the top bar, except in settings, which have the large one. Side effects: changes the top bar. */
+function showLogo(){
+  const img=$('#lg'), src=view==='setup'?'':logo();
+  img.classList.toggle('hidden',!src);
+  if(src&&img.getAttribute('src')!==src) img.src=src;
 }
 
 /* ============ ACCESS CODE ============ */
@@ -528,7 +545,7 @@ let ownKit='';
 function vSetup(){
   if(admin) return vAdminSetup();
   ownKit='';
-  main.innerHTML=`${goneNote()}${S.again?`<div class="note">${isCommander()?AT.againUnit:AT.again}</div>`:''}<div class="card"><h2>הגדרות</h2>${S.role&&S.site&&!S.name?'<div class="note">חסר שם. צריך למלא אותו לפני הספירה הבאה.</div>':''}
+  main.innerHTML=`${goneNote()}${S.again?`<div class="note">${isCommander()?AT.againUnit:AT.again}</div>`:''}${logoHtml()}<div class="card"><h2>הגדרות</h2>${S.role&&S.site&&!S.name?'<div class="note">חסר שם. צריך למלא אותו לפני הספירה הבאה.</div>':''}
     <label>${NAME_LABEL}</label><input id="nm" value="${esc(S.name)}" autocomplete="name">
     <label>תפקיד</label><div class="seg" id="rl"></div>
     <div id="pcBox"></div><div id="wh"></div>
@@ -2310,7 +2327,7 @@ function tryId(last,o){ const text=JSON.stringify(o); if(last.text!==text){ last
 
 /** Settings of the admin: only the name. A role, a place and kits chosen here before stay as they are, for after the admin signs out. Side effects: replaces the screen. Saving writes phone storage. */
 function vAdminSetup(){
-  main.innerHTML=`<div class="card"><h2>הגדרות</h2><label for="nm">${NAME_LABEL}</label><input id="nm" value="${esc(S.name)}" autocomplete="name">
+  main.innerHTML=`${logoHtml()}<div class="card"><h2>הגדרות</h2><label for="nm">${NAME_LABEL}</label><input id="nm" value="${esc(S.name)}" autocomplete="name">
     <p class="sub">במצב מנהל לא צריך תפקיד, מיקום או ערכה.</p>
     <div style="margin-top:14px"><button type="button" class="primary" id="sv">שמירה</button></div></div><p class="sub">גרסה ${VER}</p>`;
   $('#sv').onclick=()=>{
@@ -2487,7 +2504,7 @@ function useCfg(cfg,version){
   S.cfg=cfg; S.cfgV=version; S.cfgOld=false; KITS=cfg.kits; LOCS=cfg.locs;
   [S.mine,S.bag].forEach(held=>Object.keys(held).forEach(k=>{ if(+held[k]>KITS[k].n) held[k]=''; }));
   if(!LOCS.includes(S.site)) S.site='';
-  showTabs(); delete S._s; delete S._u; qType=null; qSel=new Set(); if(!receiving()) recv=null; // numbers chosen before a cancelled handover may be gone
+  showTabs(); showLogo(); delete S._s; delete S._u; qType=null; qSel=new Set(); if(!receiving()) recv=null; // numbers chosen before a cancelled handover may be gone
   save();
 }
 
