@@ -4,6 +4,8 @@ const config = {
   unit: 'בדיקה',
   // Tells the app that the receiver keeps who holds each number, since version 25.
   holds: true,
+  // An invented logo, one green dot, sent with the lists since version 44.
+  logo: 'data:image/gif;base64,R0lGODlhAQABAIAAAACAAAAAACwAAAAAAQABAAACAkQBADs=',
   // The roles that the receiver knows besides the first three, since version 42.
   roles: ['event', 'platoon'],
   // Permanent equipment, sent with the lists since version 17.
