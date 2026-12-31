@@ -127,7 +127,9 @@ summary{cursor:pointer;min-height:32px}
 .yn .n{background:var(--badbg);border-color:var(--bad);color:var(--bad);font-weight:700}
 .ask{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--bg);border-radius:8px;padding:6px 10px;margin-top:8px;font-size:15px}
 .crews{grid-template-columns:repeat(4,1fr)}
-.crews div{border:1px solid var(--line);border-radius:10px;padding:6px 2px;text-align:center;font-weight:600}
+.crews button{padding:6px 2px;font-weight:600}
+.crews button.open{outline:3px solid var(--pri);outline-offset:-1px}
+.daybox{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
 .crews small{display:block;font-size:12px;font-weight:400}
 .crews .y{background:var(--okbg);border-color:var(--ok)}
 .crews .n{background:var(--badbg);border-color:var(--bad)}
@@ -214,7 +216,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='35';
+const VER='40';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -406,7 +408,7 @@ const isSetUp=()=>!!S.name&&(!!admin||(!!S.role&&!!S.site));
  */
 function go(v){
   if(!S.cfg) v='join'; else if(!isSetUp()&&v!=='admin'&&v!=='code') v='setup';
-  view=v; if(v!=='company') unfolded.clear(); showTabs();
+  view=v; if(v!=='company'){ unfolded.clear(); dayLook.back=false; dayLook.crew=0; } showTabs();
   $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===({receive:'count',code:'outbox'}[v]||v)));
   $('#hdr').textContent = S.cfg&&(admin||S.role)? 'ספירה '+S.cfg.unit+' · '+(admin?'מנהל':ROLES[S.role].split(' ')[0]) : 'ספירת ציוד';
   ({join:vJoin, count:vCount, receive:vReceive, daily:vDaily, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
@@ -2987,6 +2989,8 @@ const DT={
   old:'עבר זמן מאז שהבדיקה התחילה. צריך להתחיל מחדש.', already:(c,own)=>`${whose(c)} כבר נבדק היום ב-${hourOf(c.at)}${own?' מהטלפון הזה':`, על ידי ${c.by}`}. בדיקה נוספת תחליף אותה.`,
   today:'בדיקה יומית היום', did:(n,all)=>`${n} מתוך ${all} צוותים בדקו`, ok:'תקין', none:'לא בדק', todo:n=>`${n} לטיפול`, fix:'מה צריך להשלים', nothing:'אין חוסרים בבדיקות של היום.',
   short:n=>n===1?'חסר 1':`חסרים ${n}`, broken:'לא תקין', noteOf:'הערה', asking:'בודק…', noNet:'אין חיבור לגיליון. צריך קליטה כדי לראות את הבדיקות.',
+  dayNow:'היום', dayBefore:'אתמול', before:day=>`בדיקה יומית אתמול${day?` (${+day.slice(8)}.${+day.slice(5,7)})`:''}`, tapTeam:'לחיצה על צוות מראה מה נמצא בבדיקה שלו.', tapCar:'לחיצה על אמבולנס מראה מה נמצא בבדיקה שלו.',
+  madeBy:c=>`נבדק ב-${hourOf(c.at)}, על ידי ${c.by}`, noneToday:'עוד אין בדיקה יומית היום.', noneBefore:'לא נמצאה בדיקה יומית של אתמול.', fixBefore:'מה היה צריך להשלים אתמול', nothingBefore:'לא היו חוסרים בבדיקות של אתמול.', noBefore:'הגיליון עוד לא מראה את הבדיקות של אתמול.',
   extras:'ציוד שאין תמיד', extrasAbout:'הבדיקה שואלת עליו רק כשהוא פועל כאן.', inAll:'מופיע בכל אמבולנס ALS', inNone:'כבוי: לא מופיע לאף אחד', hasnt:'אין', optional:'לא חובה. אם אין, זה לא חוסר.', also:'ציוד נוסף שנמצא',
 };
 const DEPOT_MS=3*24*3600e3;
@@ -3265,10 +3269,38 @@ main.addEventListener('click',e=>{ const box=e.target.closest('summary')?.parent
 
 /* Whether today's checks came for the lead's screen as it is now: null while asking. Without it, older ones would look like today's. */
 let dailyCame=null;
-/** Shows the lead who checked today and what has to be completed. Side effects: network, and fills its place on the הפלוגה screen. */
+/* What the lead looks at in the card of the daily checks: the day before instead of today, the team or ambulance whose check is open (0 for none),
+   and the checks of the day before: null while asking, then {day, checks} from the sheet, or {error}. They are kept apart from sheetChecks, because everything else on the screen is about today.
+   asked is the day it was when the sheet was asked, and ask counts the requests for the day before, so that only the last one is shown. */
+const dayLook={back:false,crew:0,before:null,asked:'',ask:0};
+/** Shows the lead who checked today, or the day before, and what has to be completed. Side effects: network, and fills its place on the הפלוגה screen. */
 async function showDailyToday(){
-  dailyCame=null; dailyCame=await showChecks('daily','#dy',DT.today,todayHtml);
+  dailyCame=null; dayLook.asked=dayOf(Date.now()); if(dayLook.back) askDayBefore(); drawDay();
+  dailyCame=await askChecks('daily'); drawDay();
   drawWeek(); // the list of each team also has what today's check found
+}
+/** Asks again when the day changed while the screen stayed open, because today's checks are now yesterday's. @returns {boolean} True when it asked. Side effects: as showDailyToday(). */
+function dayTurned(){
+  if(!$('#dy')||dayLook.asked===dayOf(Date.now())) return false;
+  dayLook.crew=0; showDailyToday(); return true;
+}
+/** Asks the sheet for the checks of the day before. Side effects: network, and draws them. */
+async function askDayBefore(){
+  const ask=++dayLook.ask; dayLook.before=null;
+  const j=SYNC()&&navigator.onLine?await post({action:'daily',before:true},ASK_MS).catch(()=>null):null;
+  if(ask!==dayLook.ask) return;
+  if(j?.day&&j.checks?.some(x=>!isPlaced(x))) refreshCompany(); // as in askChecks()
+  // A receiver from before version 40 sends today's checks and no day. They must not look like yesterday's.
+  dayLook.before=!j?.ok||!j.checks?{error:DT.noNet}:j.day?{day:j.day,checks:j.checks}:{error:DT.noBefore};
+  drawDay();
+}
+/** Draws the daily checks of the chosen day in their place, if it is on the screen, and wires it. */
+function drawDay(){
+  const box=$('#dy'); if(!box) return;
+  const {back,before}=dayLook, wait=back?before?.error||(before?'':DT.asking):dailyCame?'':dailyCame===null?DT.asking:DT.noNet;
+  keepPlace(box,()=>{ box.innerHTML=dayHtml(wait,wait?[]:(back?before.checks:sheetChecks.daily).filter(isPlaced)); });
+  $$('[data-back]',box).forEach(b=>b.onclick=()=>{ const on=!!b.dataset.back; if(on===dayLook.back) return; dayLook.back=on; dayLook.crew=0; if(dayTurned()) return; if(on) askDayBefore(); drawDay(); });
+  $$('[data-crew]',box).forEach(b=>b.onclick=()=>{ if(dayTurned()) return; const n=+b.dataset.crew; dayLook.crew=dayLook.crew===n?0:n; drawDay(); $(`#dy [data-crew="${n}"]`)?.focus({preventScroll:true}); });
 }
 /**
  * Fills a place on the lead's screen with checks from the sheet.
@@ -3284,18 +3316,34 @@ async function showChecks(part,at,title,html){
   fill(`<div class="card"><h2>${title}</h2><p class="sub">${DT.asking}</p></div>`);
   const came=await askChecks(part); fill(came?html(sheetChecks[part].filter(isPlaced)):`<div class="card"><h2>${title}</h2><p class="sub">${DT.noNet}</p></div>`); return came;
 }
-/** @param {object[]} checks - Today's newest check of each team or ambulance. @returns {string} HTML. */
-function todayHtml(checks){
-  const all=S.cfg.daily.teams, of=new Map(checks.map(c=>[c.team,c]));
-  const crew=(team,name=team,none=DT.none)=>{ const c=of.get(team), n=c&&openItems(c); return `<div class="${!c?'':n?'n':'y'}">${name}<small>${!c?none:n?DT.todo(n):DT.ok}</small></div>`; };
-  const crews=byPlace()?byLoc(carList()).map(({loc,cars})=>`<h3>${placeName(loc)}</h3><div class="crews two">${cars.map(a=>crew(a.n,`<bdi>${esc(a.car)}</bdi> · ${esc(a.type)}`,MT.none)).join('')}</div>`).join('')
-    :`<div class="chips crews">${Array.from({length:all},(_,i)=>crew(i+1)).join('')}</div>`;
-  const rec=(item,sub,right)=>`<div class="rec rtop"><div class="name"><b>${esc(item)}</b><div class="sub">${esc(sub)}</div></div><b class="bad">${right}</b></div>`;
-  const list=checks.flatMap(c=>{ const who=whereIs(c); return [
-    ...c.missing.map(m=>rec(m.item,[who,m.why].filter(Boolean).join(' · '),DT.short(m.std-m.n))), ...c.faults.map(f=>rec(f.item,`${who} · ${f.text}`,DT.broken)),
-    ...(c.note?[rec(c.note,`${who} · ${c.by}`,DT.noteOf)]:[])]; });
-  return `<div class="card"><h2>${DT.today}</h2><p class="sub">${byPlace()?MT.did(carList().filter(a=>of.has(a.n)).length,carList().length):DT.did(checks.length,all)}</p>${crews}</div>
-    ${foldCard('daily',DT.fix,list)||(checks.length?`<div class="card"><h2>${DT.fix}</h2><p class="ok">${DT.nothing}</p></div>`:'')}`;
+/**
+ * What a daily check found that needs care, a line for each.
+ * @param {object} c - A check from the sheet.
+ * @param {string} [who] - Whose check it is, where the lines of several are together.
+ * @returns {string[]} HTML of what is missing, of what is not in order, and of the note.
+ */
+function dayLines(c,who=''){
+  const rec=(item,sub,right)=>`<div class="rec rtop"><div class="name"><b>${esc(item)}</b><div class="sub">${esc(sub.filter(Boolean).join(' · '))}</div></div><b class="bad">${right}</b></div>`;
+  return [...c.missing.map(m=>rec(m.item,[who,m.why],DT.short(m.std-m.n))), ...c.faults.map(f=>rec(f.item,[who,f.text],DT.broken)), ...(c.note?[rec(c.note,[who,c.by],DT.noteOf)]:[])];
+}
+/** @param {object|undefined} c - The check of the chosen team or ambulance. @param {string} name @returns {string} HTML of who made it, when, and all it found, or that there is none. */
+function dayDetail(c,name){
+  if(!c) return `<div class="daybox" role="status"><b>${esc(name)}</b><p class="sub">${dayLook.back?DT.noneBefore:DT.noneToday}</p></div>`;
+  return `<div class="daybox" role="status"><b>${esc(name)}</b><p class="sub">${esc(DT.madeBy(c))}</p>${openItems(c)?'':`<p class="ok">${DT.fine}</p>`}${dayLines(c).join('')}</div>`;
+}
+/** @param {string} wait - Why there are no checks to show yet, or ''. @param {object[]} checks - The newest check of each team or ambulance on the chosen day. @returns {string} HTML. */
+function dayHtml(wait,checks){
+  const {back,before,crew:chosen}=dayLook, all=S.cfg.daily.teams, of=new Map(checks.map(c=>[c.team,c]));
+  const head=`<h2>${back?DT.before(before?.day):DT.today}</h2><div class="half" role="group" aria-label="${DT.title}">${[['',DT.dayNow],['1',DT.dayBefore]].map(([v,t])=>`<button type="button" data-back="${v}" class="${!!v===back?'on':''}" aria-pressed="${!!v===back}">${t}</button>`).join('')}</div>`;
+  if(wait) return `<div class="card">${head}<p class="sub">${wait}</p></div>`;
+  const crew=(team,name=team,none=DT.none)=>{ const c=of.get(team), n=c&&openItems(c); return `<button type="button" data-crew="${team}" aria-expanded="${team===chosen}" class="${!c?'':n?'n':'y'} ${team===chosen?'open':''}">${name}<small>${!c?none:n?DT.todo(n):DT.ok}${c?.note?` · ${DT.noteOf}`:''}</small></button>`; };
+  const detail=(teams,name)=>teams.includes(chosen)?dayDetail(of.get(chosen),name(chosen)):'';
+  const teams=Array.from({length:all},(_,i)=>i+1), typed=n=>{ const c=of.get(n); return [`${DT.team} ${n}`,c?.type,c?.car].filter(Boolean).join(' · '); }, listed=n=>{ const a=carOf(n); return `${a.car} · ${a.type}`; };
+  const crews=byPlace()?byLoc(carList()).map(({loc,cars})=>`<h3>${placeName(loc)}</h3><div class="crews two">${cars.map(a=>crew(a.n,`<bdi>${esc(a.car)}</bdi> · ${esc(a.type)}`,MT.none)).join('')}</div>${detail(cars.map(a=>a.n),listed)}`).join('')
+    :`<div class="chips crews">${teams.map(n=>crew(n)).join('')}</div>${detail(teams,typed)}`;
+  const list=checks.flatMap(c=>dayLines(c,whereIs(c)));
+  return `<div class="card">${head}<p class="sub">${byPlace()?MT.did(carList().filter(a=>of.has(a.n)).length,carList().length):DT.did(checks.length,all)}. ${byPlace()?DT.tapCar:DT.tapTeam}</p>${crews}</div>
+    ${foldCard('daily',back?DT.fixBefore:DT.fix,list)||(checks.length?`<div class="card"><h2>${back?DT.fixBefore:DT.fix}</h2><p class="ok">${back?DT.nothingBefore:DT.nothing}</p></div>`:'')}`;
 }
 /** @returns {string} HTML of the equipment the company does not always have. The daily check asks about it only while it is on. */
 function extrasCard(){
@@ -4896,7 +4944,7 @@ async function sendBatch(list){
 setInterval(()=>{ trySync().then(askOthers); if($('#shut')) refreshCompany(); },60000);
 /* Another open copy of the app may have changed the check on this screen. */
 addEventListener('storage',e=>{ if(e.key===KEY&&!busy) mergeChecks(e.newValue); });
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ takeStored(); trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); } });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ takeStored(); trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); dayTurned(); } });
 
 net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); refreshExps();
 }

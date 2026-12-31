@@ -280,9 +280,11 @@ function setCars(r, body) {
   return reply();
 }
 
-/** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @param {number} [team] - Whose checks keep their dates and marks. @returns {object[]} The newest check of each team or ambulance, or of each kit of one, as Code.js returns them. */
-function checksReply(r, part, team) {
-  const newest = new Map(), checks = r.log.filter(x => x.part === part).sort((a, b) => (a.ts < b.ts ? -1 : 1));
+/** @param {string|number} t @returns {string} Its day in Israel, as yyyy-MM-dd. */
+const dayIn = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+/** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @param {number} [team] - Whose checks keep their dates and marks. @param {string} [day] - Only the checks of this day in Israel. @returns {object[]} The newest check of each team or ambulance, or of each kit of one, as Code.js returns them. */
+function checksReply(r, part, team, day) {
+  const newest = new Map(), checks = r.log.filter(x => x.part === part && (!day || dayIn(x.ts) === day)).sort((a, b) => (a.ts < b.ts ? -1 : 1));
   for (const { x, d } of checks.map(c => ({ x: c, d: placed(r, c, part) }))) {
     if (d) newest.set([d.team, d.kit, d.copy].join('|'), { ...d, ...(!(team && d.team === team) && { exps: undefined, marks: undefined }), id: x.id, by: x.by, at: x.ts });
   }
@@ -347,7 +349,12 @@ async function startReceiver() {
       }
       if (body.action === 'vests') { const all = people(r); return reply({ ...all, held: all.held.map(({ loc, ...h }) => h) }); }
       if (body.action === 'today') return reply(todayReply(r, body));
-      if (body.action === 'daily' || body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action, body.team), ...(body.action === 'weekly' && !r.beforeExps && { exps: expsReply(r, body.team), company: r.config.weekly.company ? teamless(r, x => companyKeys(r).includes(x.weekly.kit)) : [],
+      if (body.action === 'daily') {
+        // r.beforeDays: a receiver from before version 40, which knows only today and does not name the day.
+        const day = dayIn(Date.now() - (body.before && !r.beforeDays ? 24 * 3600e3 : 0));
+        return reply({ ok: true, checks: checksReply(r, 'daily', 0, day), ...(!r.beforeDays && { day }) });
+      }
+      if (body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action, body.team), ...(!r.beforeExps && { exps: expsReply(r, body.team), company: r.config.weekly.company ? teamless(r, x => companyKeys(r).includes(x.weekly.kit)) : [],
         mine: teamless(r, x => x.weekly.person && (body.mine || []).some(m => m.kit === x.weekly.kit && m.no === x.weekly.copy)) }) });
       if (body.action?.startsWith('admin')) return reply(adminReply(r, body));
       if (body.action) return reply(handoverReply(r, body));

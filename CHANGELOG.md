@@ -2,6 +2,11 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 40
+
+- In הפלוגה, a tap on a team in the daily check shows its check: who made it and when, what is missing, what is not in order and the note. By place, the same with an ambulance. "הערה" on a team says that a note was written.
+- The daily check in הפלוגה has "היום" and "אתמול", to see also the checks of the day before.
+
 ## Version 35
 
 - In הגדרות, choosing the ambulance (or the team) now also fills in the number of the exchange box, as it does for the vest and the אר״ן bag. It can still be changed, or left out with "—" when there is none in the ambulance.
