@@ -2,6 +2,13 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 42
+
+- A new role in הגדרות, "מפקד/ת לבנה". With the commanders' code it opens "הלבנה שלי": who counted and who did not, the daily and weekly checks, and what is missing in that platoon. A commander does the checks of the platoon's ambulances and does not count drugs.
+- A new role, "מנהל/ת אירוע", which is exactly like a medic for the kit, its number and the drug count.
+- A commander can let the senior medics and event managers of the platoon see "הלבנה שלי" too. They only look, and the commander can take it back.
+- In הגדרות every platoon can be chosen, also one that is not on standby. It says "לא בכוננות".
+
 ## Version 41
 
 - The app goes by platoons (לבנות) instead of teams. The equipment lead moves the company once, in הפלוגה, and says which platoon is on standby in each place. Everything that was checked and counted stays, and no kit number changes.

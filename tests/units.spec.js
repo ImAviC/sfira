@@ -36,7 +36,7 @@ const spot = (phone, loc) => phone.page.locator('.spot').filter({ has: phone.pag
 test('a senior medic chooses a platoon, and gets its place, ambulances and numbers', async ({ phone, receiver }) => {
   platoons(receiver);
   await settings(phone, 'mtb');
-  await expect(phone.page.locator('#un button')).toHaveText(['2אתר א', '3אתר ב']);
+  await expect(phone.page.locator('#un button')).toHaveText(['2אתר א', '3אתר ב', '1לא בכוננות', '5לא בכוננות']);
   await expect(phone.page.locator('#st')).toHaveCount(0);
   await phone.page.click('#sv');
   await expect(phone.error()).toContainText('בחר/י לבנה');
@@ -130,13 +130,13 @@ test('a kit that stays is not asked about again before the next replacement', as
   await expect(phone.page.locator('#unq')).toHaveCount(0);
   expect(receiver.holds.filter(h => h.by)).toHaveLength(1);
   await phone.tab('setup');
-  await expect(phone.page.locator('#un button')).toHaveText(['2אתר א', '5אתר ב', '3לא בכוננות']);
+  await expect(phone.page.locator('#un button')).toHaveText(['2אתר א', '5אתר ב', '1לא בכוננות', '3לא בכוננות']);
   platoons(receiver);
   await comeBack(phone);
-  await expect(phone.page.locator('#un button')).toHaveText(['2אתר א', '3אתר ב']);
+  await expect(phone.page.locator('#un button')).toHaveText(['2אתר א', '3אתר ב', '1לא בכוננות', '5לא בכוננות']);
   replaced(receiver);
   await comeBack(phone);
-  await expect(phone.page.locator('#un button')).toHaveCount(3);
+  await expect(phone.page.locator('#un button').nth(1)).toHaveText('5אתר ב');
   await phone.tab('count');
   await expect(phone.page.locator('#unq')).toBeVisible();
 });
@@ -377,4 +377,37 @@ test('whoever follows an ambulance to another place is asked for a platoon, neve
   expect(await phone.stored()).toMatchObject({ site: 'אתר א', unit: 0 });
   await phone.tab('count');
   await expect(phone.page.locator('#unq')).toContainText('באיזו לבנה את/ה?');
+});
+
+test('someone can sign up to a platoon that is not on standby, and is not asked at once about its replacement', async ({ phone, receiver }) => {
+  platoons(receiver);
+  await settings(phone, 'medic');
+  await phone.page.click('#un [data-u="5"]');
+  await expect(phone.page.locator('#wh')).toContainText('לבנה 5 לא בכוננות כרגע.');
+  await expect(phone.page.locator('#wh')).toContainText('המיקום שלך: אתר ב');
+  await phone.page.click('[data-own="known"]'); await phone.page.selectOption('#mm', '2'); await phone.page.click('#sv');
+  await expect.poll(() => receiver.holds.map(h => [h.unit, h.loc])).toEqual([[5, 'אתר ב']]);
+  await expect(phone.page.locator('#go')).toBeVisible();
+  await expect(phone.page.locator('#unq')).toHaveCount(0);
+  platoons(receiver, [SITES[0], { ...SITES[1], now: 5 }]); await comeBack(phone);
+  await expect.poll(() => phone.page.evaluate(() => JSON.parse(localStorage.getItem('sfira.company')).company.cars.sites[1].now)).toBe(5);
+  platoons(receiver); await comeBack(phone);
+  await expect(phone.page.locator('#unq')).toContainText('לבנה 5 ירדה מכוננות.'); // replaced again since
+});
+
+test('a kit taken after the replacement is not asked about', async ({ phone, receiver }) => {
+  platoons(receiver);
+  await medic(phone);
+  replaced(receiver); await comeBack(phone);
+  await phone.page.click('#unq [data-u="gave"]');
+  await expect(phone.page.locator('#unq')).toHaveCount(0);
+  await phone.tab('setup');
+  await phone.page.uncheck('#off'); await phone.page.click('[data-own="known"]'); await phone.page.selectOption('#mm', '4'); await phone.page.click('#sv');
+  await expect.poll(async () => (await phone.stored()).mine.medic).toBe('4');
+  await expect(phone.page.locator('#go')).toBeVisible();
+  await expect(phone.page.locator('#unq')).toHaveCount(0);
+  platoons(receiver); await comeBack(phone);
+  await expect.poll(() => phone.page.evaluate(() => JSON.parse(localStorage.getItem('sfira.company')).company.cars.sites[1].now)).toBe(3);
+  replaced(receiver); await comeBack(phone);
+  await expect(phone.page.locator('#unq')).toContainText('מספר 4');
 });
