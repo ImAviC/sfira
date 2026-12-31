@@ -18,7 +18,8 @@ test('admin is not a role, and its tab is hidden until the right code', async ({
   await phone.start();
   await expect(adminTab(phone)).toBeHidden();
   await phone.tab('setup');
-  await expect(phone.page.locator('#rl button')).toHaveCount(3);
+  await expect(phone.page.locator('#rl [data-r="admin"]')).toHaveCount(0);
+  await expect(phone.page.locator('#rl button')).toHaveCount(4); // three, and the event manager
   await signIn(phone, 'WRONG');
   await expect(phone.error()).toContainText('קוד מנהל שגוי');
   await expect(adminTab(phone)).toBeHidden();

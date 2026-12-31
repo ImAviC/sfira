@@ -68,6 +68,9 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - An item of the daily check with `more` has only a least number. How many there are is typed each time (`isTyped()`), and no button fills it in.
 - Soldiers belong to a platoon (`S.unit`), and two platoons take turns in each place (`sitesNow()`). The equipment stays in the place, so a replacement changes names and never numbers. An ambulance's number (`amb`) stays with it and sits in `team` too. Get the chosen one through `crewNow()`, never from `S.crew`, and name it only through `carName()`, `whose()` or `whereIs()`.
 - Teams are only for a company whose lead has not moved it to platoons (`byUnits()`), and a list with no platoons is from versions 27 to 35. Both have to go on working, and neither is offered.
+- An event manager (`event`) is a medic in everything about kits. Ask `isMedic()`, never the role itself. In code this is not the admin, who is called "מנהל" on the screen.
+- A platoon commander (`platoon`, `isCommander()`) carries no kit, never counts drugs, and checks only the ambulances in `ownCars()`. The code is checked by the receiver on every request.
+- Whoever a commander lets in (`S.sees`) only looks. Only the receiver's answer starts or ends it, through `noteSees()`, and the person is told once that it ended. The state of a platoon is never kept on the phone, and is removed when a request fails.
 - Never guess a person's platoon from their place. What they hold after a replacement stays registered to them until they answer (`unitNote()`), which never appears during a count.
 - Which platoon made a check is decided by the receiver, by when it was made. The app only shows it (`fromUnit()`).
 - A check made by teams belongs to a listed ambulance only when team, type and vehicle number all fit (`isCarOf()`, and the same in the receiver). Anything else is for the lead to choose, never for a guess.
