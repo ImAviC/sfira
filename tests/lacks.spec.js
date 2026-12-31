@@ -64,7 +64,7 @@ test('completed stays until the next check, which closes it or brings it back', 
   await openList(phone);
   await unfold(phone, 'צוות 1');
   for (const item of ['מלאי א', 'מלאי ב']) { await rec(phone, item).locator('.st').click(); await phone.page.click('[data-st="done"]'); await expect(rec(phone, item).locator('.st')).toHaveText('הושלם ▾'); }
-  receiver.log.push(report('b', { missing: [low('מלאי ב', 0, 2)] }));
+  receiver.log.push(report('b', { missing: [low('מלאי ב', 0, 2)] }, -1 / 1440)); // a check from before the choice would not count
   await phone.page.click('#bk'); await expect(card(phone).locator('.tiles .new')).toHaveText('1עוד לא טופל');
   await phone.page.click('#lk [data-go="list"]');
   await expect(rec(phone, 'מלאי א')).toHaveCount(0);
@@ -162,7 +162,22 @@ test('with no answer, or from an older receiver, nothing old is shown', async ({
 test('a personal kit is under its number and who has it now', async ({ phone, receiver }) => {
   receiver.config.weekly.kits.push(...structuredClone(personal));
   receiver.holds = [{ kit: 'ערכת דמה 4', no: 2, part: 'drugs', by: 'נועם', phone: 'x', loc: 'אתר א', at: 1 }];
-  receiver.log.push(report('a', { team: 0, type: '', car: '', kit: 'medic', copy: 2, person: true, whose: 'דנה', missing: [low('מלאי ו', 1, 2)] }, 8));
+  receiver.log.push(report('a', { team: 0, type: '', car: '', kit: 'medic', copy: 2, person: true, whose: 'דנה', missing: [low('מלאי ו', 1, 2)] }, 8),
+    report('b', { team: 0, type: '', car: '', kit: 'medic', copy: 3, person: true, whose: 'גיל', missing: [low('מלאי ו', 1, 2)] }, 8));
   await openList(phone);
-  await expect(list(phone).locator('h3')).toHaveText('ווסט דמה ב, מספר 2 · נועם (1)');
+  await expect(list(phone).locator('h3')).toHaveText(['ווסט דמה ב, מספר 2 · נועם (1)', 'ווסט דמה ב, מספר 3 · לא רשום לאף אחד (1)']);
+});
+
+test('a group that was opened stays open while the screen is drawn again, and closes on leaving it', async ({ phone, receiver }) => {
+  receiver.log.push(report('a', { note: 'הערה לדוגמה' }));
+  await phone.start(LEAD); await phone.tab('company');
+  const notes = phone.page.locator('[data-fold="notes"]'), note = notes.getByText('הערה לדוגמה');
+  await expect(note).toBeHidden();
+  await notes.locator('summary').click();
+  await phone.page.click('#cl'); // draws the whole screen again
+  await expect(phone.page.locator('#op')).toBeVisible();
+  await expect(note).toBeVisible();
+  await phone.tab('outbox'); await phone.tab('company');
+  await expect(notes).toBeVisible();
+  await expect(note).toBeHidden();
 });

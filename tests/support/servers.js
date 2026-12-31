@@ -243,7 +243,7 @@ function leadLacks(r) {
     const d = placed(r, x, 'weekly'); if (!d) continue;
     const at = [d.team, d.kit, d.copy].join('|'), was = kits.get(at)?.found || new Map(), found = new Map();
     const tell = (kind, more) => item => {
-      const key = [kind, item.box || '', item.item, more(item)].join('|'), start = was.get(key) || x.ts, said = r.lackStates[`${at}|${key}`], s = said && said.seen >= start ? said : null, again = s?.state === 'done' && s.seen < x.ts;
+      const key = [kind, item.box || '', item.item, more(item)].join('|'), start = was.get(key) || x.ts, said = r.lackStates[`${at}|${key}`], s = said && said.seen >= start ? said : null, again = s?.state === 'done' && s.seen < x.ts && s.at < x.ts;
       found.set(key, start); return { ...item, key, since: start, state: s && !again ? s.state : 'new', ...(s && !again && { stateBy: s.by, stateAt: s.at }), ...(again && { again: s.at }) };
     };
     const check = { ...d, marks: undefined, expiring: undefined, id: x.id, by: x.by, at: x.ts, missing: d.missing.map(tell('missing', m => (m.gear ? 'gear' : ''))), faults: d.faults.map(tell('fault', f => f.text.split(': ')[0])), exps: (d.exps || d.expiring).filter(e => e.exp).map(tell('exp', e => e.exp)) };

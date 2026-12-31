@@ -4234,7 +4234,7 @@ const LK={
   pastN:n=>n===1?'פריט אחד שפג תוקפו':`${n} פריטים שפג תוקפם`, find:'חיפוש פריט', noMatch:'אין פריט כזה ברשימה.', views:{crew:'לפי לבנה',item:'לפי פריט'}, byCar:'לפי אמבולנס', byTeam:'לפי צוות', everything:'הכול', past:'פג תוקף',
   states:{new:'עוד לא טופל',ordered:'הוזמן',ready:'מוכן לניפוק',done:'הושלם'},
   abouts:{new:'עוד לא התחיל טיפול',ordered:'מחכים שיגיע',ready:'הציוד כאן, ואפשר לבוא לקחת',done:'הציוד נמסר. נשאר ברשימה עד הבדיקה השבועית הבאה של הערכה'},
-  isGear:'ציוד קבוע', exp:exp=>`תוקף ${expText(exp)}`, since:{missing:'חסר',fault:'לא תקין',exp:'ברשימה'}, from:(word,day)=>`${word} מ-${day}`, days:n=>n<1?'היום':n===1?'יום אחד':n===2?'יומיים':`${n} ימים`,
+  nobody:'לא רשום לאף אחד', isGear:'ציוד קבוע', exp:exp=>`תוקף ${expText(exp)}`, since:{missing:'חסר',fault:'לא תקין',exp:'ברשימה'}, from:(word,day)=>`${word} מ-${day}`, days:n=>n<1?'היום':n===1?'יום אחד':n===2?'יומיים':`${n} ימים`,
   again:(kind,done,at)=>`סומן "הושלם" ב-${done}, ו${{missing:'עדיין חסר',fault:'עדיין לא תקין',exp:'עדיין עם אותו תוקף'}[kind]} בבדיקה של ${at}.`,
   what:'מה המצב?', forAll:n=>`שינוי המצב של כל ה-${n}`, these:n=>`${n} שורות`, by:(at,by)=>`עודכן ב-${at}, על ידי ${by}`, saved:'המצב עודכן ✓', skipped:n=>n===1?'שורה אחת לא עודכנה, כי הגיעה בינתיים בדיקה חדשה.':`${n} שורות לא עודכנו, כי הגיעה בינתיים בדיקה חדשה.`,
   week:'בדיקה שבועית', todo:n=>n===1?'דבר אחד להשלמה':`${n} להשלמה`, fine:'תקין ✓', notYet:'עוד לא נבדק השבוע', before:day=>`בבדיקה הקודמת, ${day}:`, checked:(at,by)=>`נבדק: ${at}, על ידי ${by}`,
@@ -4269,7 +4269,7 @@ function allLacks(){
 }
 /** @param {object} c - A check from the sheet. @returns {string} Whose it is: an ambulance with its platoon, a team, or a kit with who has it now. */
 function lackOf(c){
-  if(c.person) return `${VT.name(weekKit(c.kit)?.label||c.kit,c.copy)} · ${c.holder||ownerOf(c)}`;
+  if(c.person) return `${VT.name(weekKit(c.kit)?.label||c.kit,c.copy)} · ${c.holder||LK.nobody}`;
   const a=c.amb&&carOf(c.amb), unit=a&&siteAt(a.loc)?.now; return unit?`${carName(a)} · ${UT.unit(unit)}`:whereIs(c);
 }
 /** @param {object} l - From lackLines(). @returns {string} The kit it is in. Empty for a kit of a person, which lackOf() names. */
