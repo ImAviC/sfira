@@ -241,7 +241,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='44';
+const VER='45';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -4966,13 +4966,17 @@ function fleetError(list,sites,locs){
 let fleet=null;
 /* The checks that fit no ambulance, as the sheet last told the lead. */
 let unclear=[];
+/* The ambulances as the sheet last offered them to the lead: with a box for each one that has none. */
+let offered=[];
+/** @returns {object[]} A copy of the listed ambulances to change. One with no box gets the offered one, because every ambulance has a box. The lead sees it before it is saved. */
+const carsToEdit=()=>carList().map(a=>{ const box=a.box||offered.find(x=>x.n===a.n)?.box; return {...a,...(box?{box}:{})}; });
 /** @returns {string[]} The places an ambulance can be in. */
 const carLocs=()=>LOCS.filter(l=>!isStore(l));
 /** Shows the lead the ambulances and where they are. Side effects: fills its place on the הפלוגה screen, and asks the sheet for checks that fit none. */
 async function showCars(){
   drawCars(); if(!byPlace()) return;
   const j=await post({action:'leadCars',by:S.name,...leadCode()},ASK_MS).catch(()=>null);
-  if(j?.ok){ unclear=j.unclear; if($('#cr')) keepPlace($('#cr'),drawCars); }
+  if(j?.ok){ unclear=j.unclear; offered=j.list||[]; if($('#cr')) keepPlace($('#cr'),drawCars); }
 }
 /** Draws what showCars() shows. Side effects: fills its place on the screen. */
 function drawCars(){
@@ -4983,7 +4987,7 @@ function drawCars(){
   const begin=o=>{ fleet={rev:carsNow().rev,last:{},list:structuredClone(carList()),sites:structuredClone(sitesNow()),unclear,picks:firstPicks(unclear),...o}; vFleet(); };
   $$('[data-sw]',box).forEach(b=>b.onclick=()=>begin({step:'swap',loc:b.dataset.sw}));
   if($('#cu')) $('#cu').onclick=()=>begin({step:'whose'});
-  if($('#ce')) $('#ce').onclick=()=>begin({step:'list',sites:editSites(sitesNow(),carLocs())});
+  if($('#ce')) $('#ce').onclick=()=>begin({step:'list',list:carsToEdit(),sites:editSites(sitesNow(),carLocs())});
   if($('#cs')) $('#cs').onclick=e=>openFleet(e.currentTarget);
 }
 /**

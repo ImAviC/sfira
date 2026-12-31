@@ -124,7 +124,7 @@ function leadReply(r, body) {
   if (body.action === 'leadHolders') return leadHolders(r); // only a question, so tests that look for changes do not see it
   if (body.action === 'leadCount') return leadCount(r);
   if (body.action === 'leadRoom') return leadRoom(r);
-  if (body.action === 'leadCars') { const list = body.list || (r.company.cars.list.length ? r.company.cars.list : r.suggested); return { ok: true, list, pairs: r.pairs, unclear: unclearIn(r, list) }; }
+  if (body.action === 'leadCars') { const list = body.list || (r.company.cars.list.length ? r.company.cars.list.map(a => (a.box || !r.freeBoxes[a.n] ? a : { ...a, box: r.freeBoxes[a.n] })) : r.suggested); return { ok: true, list, pairs: r.pairs, unclear: unclearIn(r, list) }; }
   if (body.action === 'leadPeople') return people(r);
   if (body.action === 'leadLacks') return leadLacks(r);
   r.lead.push(body);
@@ -415,7 +415,7 @@ function teamless(r, wanted) {
  * `now` is left out unless a test sets it, because most tests with a clock of their own change only the phone's.
  * `code` is the access code it accepts, `missing` the items that have no line in סמים, and `hangs` picks reports whose request gets no answer.
  * `holds` is who holds each number: kit, no, part, by, phone and loc. Delete `config.holds` to answer like a script from before version 25.
- * `company.cars` are the ambulances by place. Delete it to answer like a script from before version 27. `suggested` is the first list the lead gets, `pairs` the platoons that take turns in each place, and `places` the ambulance chosen for an unclear check, by its id.
+ * `company.cars` are the ambulances by place. Delete it to answer like a script from before version 27. `suggested` is the first list the lead gets, `freeBoxes` the box offered to an ambulance that has none, by its number, `pairs` the platoons that take turns in each place, and `places` the ambulance chosen for an unclear check, by its id.
  * `lackStates` is what the lead said about shortages, by kit and item.
  * `roles` is the role of each phone, `views` the platoon that a commander let it see, `platoonCode` the commanders' code and `platoonAsks` the questions about a platoon's state.
  * `rows` is what the sheet holds for a kit, and `admin` keeps the admin requests that had the right admin code.
@@ -462,7 +462,7 @@ async function startReceiver() {
     });
   });
   return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], holds: [], photos: [], asks: [], counting: [], roles: {}, views: {}, platoonCode: PLATOON_CODE, platoonAsks: [], old: false, lead: [], companyAsks: 0,
-    company: { opened: Date.now(), closed: 0, auto: [], handover: true, activation: { id: '', at: 0 }, cars: { on: false, rev: 0, id: '', last: 0, list: [] } }, places: {}, lackStates: {}, suggested: [], pairs: {},
+    company: { opened: Date.now(), closed: 0, auto: [], handover: true, activation: { id: '', at: 0 }, cars: { on: false, rev: 0, id: '', last: 0, list: [] } }, places: {}, lackStates: {}, suggested: [], freeBoxes: {}, pairs: {},
     rows: [{ sub: '', drug: 'פריט א', tak: 9, count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א', status: 'חסר' }], release: () => {} });
 }
 

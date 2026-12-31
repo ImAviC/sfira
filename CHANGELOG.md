@@ -2,9 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
-## Version 44
+## Version 45
 
 - The daily check in הפלוגה is one short grid again, as it was with the teams, now with the ambulances of the platoons on standby: 1A, 1B, 2A and so on. A tap still opens the check, and "אתמול" still shows the day before.
+- When the lead opens "שינוי לבנה, רכב או מספר תיק", an ambulance with no exchange box is offered a number.
 
 ## Version 43
 
