@@ -46,11 +46,21 @@ test('no names, places or numbers from the private kit data are in the public re
     kit.parts.forEach(p => { (p.items || []).forEach(g => { secret.add(g.item); (g.asks || []).forEach(asked); }); (p.asks || []).forEach(asked); });
   }
   for (const word of ['תקין?', 'לא תקין']) secret.delete(word); // ordinary words, also in the app's own text
-  secret.add(fs.readFileSync(BACKEND, 'utf8').match(/^const LOGO = '([^']+)';$/m)?.[1]);
   secret.delete(''); secret.delete(undefined);
   secret.delete('מחסן פלוגתי'); // the storage location is named in the app itself
   secret.delete('תיק אר״ן'); // so is this bag, as a choice in settings
   // Report only the file, so that a failure never prints the private value.
   const found = files().filter(f => [...secret].some(s => plain(read(f)).includes(plain(s))));
+  expect(found).toEqual([]);
+});
+
+test('the private logo is not in the public repo, as text or as a picture', () => {
+  const script = fs.existsSync(BACKEND) ? fs.readFileSync(BACKEND, 'utf8') : '';
+  test.skip(!script.includes('LOGO'), 'needs sfira-backend with the logo checked out beside this repo');
+  const logo = script.match(/^const LOGO = 'data:image\/png;base64,([^']+)';$/m)?.[1];
+  expect(!!logo, 'LOGO is written in a form this test can read').toBe(true);
+  const bytes = Buffer.from(logo, 'base64');
+  const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).trim().split('\n').filter(f => fs.existsSync(path.join(ROOT, f)));
+  const found = tracked.filter(f => { const file = fs.readFileSync(path.join(ROOT, f)); return file.includes(logo) || file.includes(bytes); });
   expect(found).toEqual([]);
 });

@@ -45,7 +45,8 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Only a senior medic is ever written as responsible for an אר״ן bag. A count by the lead or the admin keeps the name, so every report takes its role from `roleFor()`.
 - `S.mine` is whose drugs are on this medic, and `S.bag` whose bag and permanent equipment. Reach them through `owned(part)`, and never let one part move the other. A report with no `part` is about the drugs.
 - A kit number has one holder, kept by the receiver (`מי מחזיק מה`). A new number is saved only after `askHold()` succeeded, never with no reception. A count is never refused because of its number.
-- The number of the team or the ambulance is only filled in for the bags and the exchange box (`fillOwnNo()`), never forced: there may be more boxes than ambulances, or none in one.
+- The number of the team or the ambulance is only filled in for the bags (`fillOwnNo()`), never forced. By teams this includes the exchange box.
+- By platoons an exchange box belongs to an ambulance (`box` in the list of ambulances) and never to a person: ask `carBox()`. Its daily check says what became of it, and the receiver alone makes that a drug count, so never send a second report. Never show soldiers its number, and count in storage only what `looseNos()` gives.
 - A number leaves a phone only through `letGo()`, never during a count (`mayLoseHolds()`), and never while its handover waits to be sent. What a person gives up goes to `S.free` through `setFree()` until the sheet has heard of it, and so does a number that was asked for, because its reply may be lost.
 - What this person carries and the settings are combined between two open copies by `mergeHeld()`: the last change of each part wins, so change a part only through `takePart()`.
 - Without `S.cfg.holds` the receiver is from before version 25, and everything about holders stays off.
@@ -65,7 +66,10 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Checks with team 0 are of the company's own equipment, of the storage room, or of a kit in it. Tell them apart with `inRoom()`. They never reach the teams.
 - An item can stand in for another one (`or`). Decide what is missing through `isLow()`, never by comparing a quantity with `n`.
 - An item of the daily check with `more` has only a least number. How many there are is typed each time (`isTyped()`), and no button fills it in.
-- The lead chooses whether checks go by teams or by the ambulances of a list (`byPlace()`). An ambulance's number (`amb`) stays with it and sits in `team` too. Get the chosen one through `crewNow()`, never from `S.crew`, and name whose check it is through `whose()` or `whereIs()`.
+- Soldiers belong to a platoon (`S.unit`), and two platoons take turns in each place (`sitesNow()`). The equipment stays in the place, so a replacement changes names and never numbers. An ambulance's number (`amb`) stays with it and sits in `team` too. Get the chosen one through `crewNow()`, never from `S.crew`, and name it only through `carName()`, `whose()` or `whereIs()`.
+- Teams are only for a company whose lead has not moved it to platoons (`byUnits()`), and a list with no platoons is from versions 27 to 35. Both have to go on working, and neither is offered.
+- Never guess a person's platoon from their place. What they hold after a replacement stays registered to them until they answer (`unitNote()`), which never appears during a count.
+- Which platoon made a check is decided by the receiver, by when it was made. The app only shows it (`fromUnit()`).
 - A check made by teams belongs to a listed ambulance only when team, type and vehicle number all fit (`isCarOf()`, and the same in the receiver). Anything else is for the lead to choose, never for a guess.
 - A check under way may have begun before the lead changed the way, and then its number means something else. Compare it with others through `teamNow()`. A correction always goes with the check it corrects.
 - A person's own place never changes because an ambulance moved, only by their answer.

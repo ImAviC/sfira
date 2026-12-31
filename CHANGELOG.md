@@ -6,6 +6,15 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 
 - The unit's logo is shown above הגדרות and, small, at the top of every other screen. It appears only after the access code, also with no reception.
 
+## Version 41
+
+- The app goes by platoons (לבנות) instead of teams. The equipment lead moves the company once, in הפלוגה, and says which platoon is on standby in each place. Everything that was checked and counted stays, and no kit number changes.
+- The ambulances are named after their platoon: 1A is the ALS one of platoon 1, and 1B the BLS one.
+- In הגדרות soldiers choose their platoon, and the place is filled in from it. Whoever already uses the app is asked once, above the count.
+- When one platoon replaces another, the lead presses one button. The ambulances and the equipment stay in their place. Whoever leaves with equipment still registered to them is asked what happened to it.
+- The exchange box (תספוקת) is checked in the daily check of every ambulance, ALS and BLS: is it there and closed, and what expiry is written on it. Senior medics no longer choose or count one.
+- In הפלוגה the equipment lead sees the box of each ambulance, and a red note above everything when one was opened, given away or not found. The lead says once which box is in which ambulance. Boxes in the storage room are still counted there.
+
 ## Version 40
 
 - In הפלוגה, a tap on a team in the daily check shows its check: who made it and when, what is missing, what is not in order and the note. By place, the same with an ambulance. "הערה" on a team says that a note was written.
