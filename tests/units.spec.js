@@ -200,7 +200,7 @@ test('the lead replaces a platoon, and sees who of it still has equipment', asyn
   await phone.page.click('#nx');
   await expect(spot(phone, 'אתר ב')).toContainText('5A');
   expect(receiver.company.cars.list).toEqual(LIST);
-  await expect(phone.page.locator('#dy .crews .y')).toHaveText('5A · ALSתקין');
+  await expect(phone.page.locator('#dy .crews .y')).toHaveText('5Aתקין');
   const soldier = await otherPhone(browser, phone);
   await settings(soldier, 'medic');
   await soldier.page.click('#un [data-u="5"]');
@@ -410,4 +410,15 @@ test('a kit taken after the replacement is not asked about', async ({ phone, rec
   await expect.poll(() => phone.page.evaluate(() => JSON.parse(localStorage.getItem('sfira.company')).company.cars.sites[1].now)).toBe(3);
   replaced(receiver); await comeBack(phone);
   await expect(phone.page.locator('#unq')).toContainText('מספר 4');
+});
+
+test('the daily check in הפלוגה is one grid of the ambulances on standby, by the number of the platoon', async ({ phone, receiver }) => {
+  platoons(receiver, [{ ...SITES[0], pair: [1, 4], now: 4 }, SITES[1]]);
+  receiver.log.push(report('a', 'daily', 3, 'ALS', '11-003', { amb: 3 }));
+  await lead(phone);
+  await expect(phone.page.locator('#dy .crews')).toHaveCount(1);
+  await expect(phone.page.locator('#dy .crews button')).toHaveText(['3Aתקין', '4Aלא נבדק', '4Bלא נבדק']);
+  await expect(phone.page.locator('#dy h3')).toHaveCount(0);
+  await phone.page.click('#dy [data-crew="3"]');
+  await expect(phone.page.locator('#dy .daybox > b')).toHaveText('3A · ALS · 11-003 · אתר ב');
 });

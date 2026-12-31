@@ -240,3 +240,18 @@ test('a tap on an ambulance shows what became of its box, also in the checks of 
   await expect(box.locator('.rec')).toHaveCount(1);
   await expect(box.locator('.rec')).toContainText('ארגז תספוקת');
 });
+
+test('an ambulance with no box is offered one, and the lead sees it before it is saved', async ({ phone, receiver }) => {
+  platoons(receiver);
+  receiver.freeBoxes = { 1: 3, 3: 3 };
+  await phone.start(LEAD); await phone.tab('company');
+  const box = i => phone.page.locator(`.fcar[data-i="${i}"] [data-f="box"]`);
+  await expect(async () => {
+    await phone.page.click('#ce');
+    if (await box(2).inputValue() !== '3') { await phone.page.click('#bk'); throw new Error('not offered yet'); }
+  }).toPass();
+  await expect(box(0)).toHaveValue('1');
+  expect(receiver.company.cars.list.map(a => a.box)).toEqual([1, 2, undefined]);
+  await phone.page.click('#nx');
+  await expect.poll(() => receiver.company.cars.list.map(a => a.box)).toEqual([1, 2, 3]);
+});
