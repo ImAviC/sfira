@@ -227,6 +227,7 @@ summary{cursor:pointer;min-height:32px}
 <main id="main"></main>
 <nav class="tabs" id="tabs">
   <button type="button" data-v="count"><b>℞</b>ספירה</button>
+  <button type="button" data-v="platoon" class="hidden"><b>⚑</b>הלבנה שלי</button>
   <button type="button" data-v="daily" class="hidden"><b>☑</b>בדיקות</button>
   <button type="button" data-v="outbox"><b>⇪</b>שליחה<span id="obc"></span></button>
   <button type="button" data-v="company" class="hidden"><b>⚑</b>הפלוגה</button>
@@ -237,7 +238,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='39';
+const VER='43';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -247,7 +248,13 @@ const isStore=l=>l===STORE||l===OLD_STORE;
 const storeRoom=()=>LOCS.find(isStore);
 /** @param {string} [l] - A place remembered from an earlier count. @returns {string|undefined} Its name in the current lists. */
 const placeNow=l=>isStore(l)?storeRoom():l;
-const ROLES = {mtb:'מט״ב (רופא/ה או פרמדיק/ית)', medic:'חובש/ת', q:'אחראי/ת צר״פ פלוגתי'};
+const ROLES = {mtb:'מט״ב (רופא/ה או פרמדיק/ית)', medic:'חובש/ת', event:'מנהל/ת אירוע', platoon:'מפקד/ת לבנה', q:'אחראי/ת צר״פ פלוגתי'};
+/** @param {string} role - A key of ROLES. @returns {string} Its name beside the title. The whole of the new ones, because "מנהל" alone is the admin. */
+const shortRole=role=>['event','platoon'].includes(role)?ROLES[role]:ROLES[role].split(' ')[0];
+/** @returns {string[]} The roles to choose from. The receiver says which of the newer ones it knows, and commanders need platoons and a code. */
+const rolesNow=()=>Object.keys(ROLES).filter(k=>!['event','platoon'].includes(k)||k===S.role||(!!S.cfg.roles?.includes(k)&&(k!=='platoon'||byUnits())));
+/** @param {string} role - A key of ROLES. @returns {boolean} True for a role that carries and counts a medic's kit. */
+const isMedic=role=>role==='medic'||role==='event'; // an event manager is a commanding medic
 const NAME_LABEL = 'שם (יופיע בעמודת האחראי בגיליון)';
 const REASONS = ['נצרך בטיפול','נשבר / נפגם','פג תוקף','לא הונפק / חסר בקבלה','הועבר לערכה אחרת','עודף','הפלומבה או השקית נפתחה','אחר'];
 
@@ -269,8 +276,8 @@ function upgraded(s){
   Object.values(out.weekly.open).filter(c=>!c.last).forEach(c=>{ c.last={}; Object.values(c.marks).flatMap(Object.values).forEach(m=>{ if(m.exp==='') m.exp=null; }); });
   return out;
 }
-/* free: numbers this person gave up that the sheet has not heard about yet, and freeAt when that changed. An entry with no number means one that the sheet may have given and this phone never heard. setAt: when settings were last saved. room: what the sheet last told about the storage room, see askRoom(). depot: the newest checks of the company's own equipment as the sheet last told them, by kit. weekExps: the expiry dates the next weekly check of a kit starts from, by team, kit and number. cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
-function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,unit:0,stay:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,free:[],freeAt:0,setAt:0,leadCode:'',gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{},done:{}},weekExps:{},depot:{},boxes:{},room:null}; }
+/* platoonCode: the commanders' code. sees: the platoon whose state its commander let this person see, 0, or -1 until the sheet knows that this person left, and seesOver: that this has ended and was not read yet. free: numbers this person gave up that the sheet has not heard about yet, and freeAt when that changed. An entry with no number means one that the sheet may have given and this phone never heard. setAt: when settings were last saved. room: what the sheet last told about the storage room, see askRoom(). depot: the newest checks of the company's own equipment as the sheet last told them, by kit. weekExps: the expiry dates the next weekly check of a kit starts from, by team, kit and number. cfgOld: the lists here are no longer those of cfgV, so the next ones are taken even with the same version. mine: the kits whose drugs this person has and counts. bag: the bags whose permanent equipment this person has. */
+function blank(){ return {code:'',codeAt:0,cfg:null,cfgV:'',cfgOld:false,name:'',role:'',site:'',siteAt:0,unit:0,stay:0,mine:{vest:'',aran:'',tisp:'',medic:''},bag:{vest:'',aran:''},bagAt:{},records:[],last:{},kitSeen:{},draft:{},mineAt:{},recv:null,free:[],freeAt:0,setAt:0,leadCode:'',platoonCode:'',sees:0,seesOver:false,gone:null,act:0,again:false,crew:null,check:null,weekly:{on:false,at:'',open:{},done:{}},weekExps:{},depot:{},boxes:{},room:null}; }
 /**
  * Reads the reports in one stored copy.
  * @param {string|null|undefined} text - The stored JSON.
@@ -316,7 +323,7 @@ const nextTime=last=>Math.max(Date.now(),(last||0)+1);
 function mergeHeld(text){
   let o; try{ o=JSON.parse(text); }catch(e){} if(!o?.bag||o.act!==S.act) return; // those of another activation stay out
   let changed=false; const had={...S.mine}, hadBag={...S.bag};
-  if(o.setAt>S.setAt){ ['role','name','site','siteAt','unit','stay','again','leadCode','setAt'].forEach(f=>{ if(f in o) S[f]=o[f]; }); changed=true; }
+  if(o.setAt>S.setAt){ ['role','name','site','siteAt','unit','stay','again','leadCode','platoonCode','sees','seesOver','setAt'].forEach(f=>{ if(f in o) S[f]=o[f]; }); changed=true; }
   if(o.freeAt>S.freeAt){ S.free=o.free; S.freeAt=o.freeAt; }
   [['mine','mineAt'],['bag','bagAt']].forEach(([no,at])=>Object.entries(o[at]||{}).forEach(([k,t])=>{
     if(!(t>(S[at][k]||0))) return; if(S[no][k]!==o[no][k]) changed=true; S[no][k]=o[no][k]; S[at][k]=t; }));
@@ -425,14 +432,16 @@ $$('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 const isSetUp=()=>!!S.name&&(!!admin||(!!S.role&&!!S.site));
 /**
  * Opens a screen, or the first step still missing: the access code, then settings.
- * @param {'count'|'receive'|'daily'|'outbox'|'setup'|'company'|'admin'|'code'} v
+ * @param {'count'|'platoon'|'receive'|'daily'|'outbox'|'setup'|'company'|'admin'|'code'} v
  */
 function go(v){
   if(!S.cfg) v='join'; else if(!isSetUp()&&v!=='admin'&&v!=='code') v='setup';
-  view=v; if(v!=='company'){ unfolded.clear(); lackPage=null; lacks.find=''; lacks.show='all'; } showTabs();
+  if(v==='count'&&isCommander()) v='platoon'; // a commander counts nothing
+  if(v==='platoon'&&(!seesPlatoon()||(isCommander()&&!(S.platoonCode&&S.unit)))) v='setup';
+  view=v; if(v!=='company'&&v!=='platoon') unfolded.clear(); if(v!=='company'){ lackPage=null; lacks.find=''; lacks.show='all'; } showTabs();
   $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===({receive:'count',code:'outbox'}[v]||v)));
-  $('#hdr').textContent = S.cfg&&(admin||S.role)? 'ספירה '+S.cfg.unit+' · '+(admin?'מנהל':ROLES[S.role].split(' ')[0]) : 'ספירת ציוד';
-  ({join:vJoin, count:vCount, receive:vReceive, daily:vDaily, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
+  $('#hdr').textContent = S.cfg&&(admin||S.role)? 'ספירה '+S.cfg.unit+' · '+(admin?'מנהל':shortRole(S.role)) : 'ספירת ציוד';
+  ({join:vJoin, count:vCount, platoon:vPlatoon, receive:vReceive, daily:vDaily, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
   scrollTo(0,0);
 }
 
@@ -516,18 +525,18 @@ let ownKit='';
 function vSetup(){
   if(admin) return vAdminSetup();
   ownKit='';
-  main.innerHTML=`${goneNote()}${S.again?`<div class="note">${AT.again}</div>`:''}<div class="card"><h2>הגדרות</h2>${S.role&&S.site&&!S.name?'<div class="note">חסר שם. צריך למלא אותו לפני הספירה הבאה.</div>':''}
+  main.innerHTML=`${goneNote()}${S.again?`<div class="note">${isCommander()?AT.againUnit:AT.again}</div>`:''}<div class="card"><h2>הגדרות</h2>${S.role&&S.site&&!S.name?'<div class="note">חסר שם. צריך למלא אותו לפני הספירה הבאה.</div>':''}
     <label>${NAME_LABEL}</label><input id="nm" value="${esc(S.name)}" autocomplete="name">
-    <label>תפקיד</label><div class="seg" id="rl">${Object.entries(ROLES).map(([k,l])=>`<button type="button" data-r="${k}" class="${S.role===k?'on':''}">${l}</button>`).join('')}</div>
-    <div id="wh"></div>
+    <label>תפקיד</label><div class="seg" id="rl"></div>
+    <div id="pcBox"></div><div id="wh"></div>
     <div id="mineBox"></div><div id="tk"></div>
     <div style="margin-top:14px"><button type="button" class="primary" id="sv">שמירה</button></div></div>
     <div class="card"><h3 style="margin-top:0">התקנה על הטלפון</h3>
     <p class="sub">אייפון: לפתוח ב-Safari ← כפתור השיתוף ← "הוספה למסך הבית".<br>אנדרואיד: לפתוח ב-Chrome ← תפריט ⋮ ← "הוספה למסך הבית" / "התקנת אפליקציה".<br>אחרי ההתקנה לפתוח רק מהאייקון ולמלא כאן שוב את ההגדרות.</p>
     <p class="sub">${SYNC()?'כתובת שליחה מוגדרת ✓':'<span class="bad">כתובת השליחה עוד לא הוגדרה (config.js). הדיווחים נשמרים במכשיר.</span>'}<br>גרסה ${VER}</p></div><button type="button" class="quiet" id="adm">כניסת מנהל</button>`;
   $('#adm').onclick=()=>go('admin');
-  $('#rl').onclick=e=>{const k=e.target.closest('button')?.dataset.r; if(!k)return; S._r=k; ownKit=''; $$('#rl button').forEach(b=>b.classList.toggle('on',b.dataset.r===k)); $('#tk').innerHTML=''; drawWhere(); drawMine();};
-  drawWhere(); drawMine(); $('#sv').onclick=()=>saveSettings();
+  $('#rl').onclick=e=>{const k=e.target.closest('button')?.dataset.r; if(!k)return; S._r=k; ownKit=''; $$('#rl button').forEach(b=>b.classList.toggle('on',b.dataset.r===k)); $('#tk').innerHTML=''; drawCode(); drawWhere(); drawMine();};
+  drawRoles(); drawCode(); drawWhere(); drawMine(); $('#sv').onclick=()=>saveSettings();
 }
 /** @returns {string} The role chosen in settings, also before it is saved. */
 const roleNow=()=>S._r??S.role;
@@ -537,13 +546,18 @@ const asksUnit=()=>byUnits()&&roleNow()!=='q';
 const unitNow=()=>S._u??S.unit;
 /** @returns {string} The place chosen in settings, also before it is saved: the one of the platoon, when it has one. */
 const siteNow=()=>asksUnit()&&siteOf(unitNow())?.loc||(S._s??S.site);
-/** @returns {string} HTML of the choice of a platoon, or of a place. A platoon that is not on standby is there only for whoever belongs to it. */
+/** @returns {string} HTML of the choice of a platoon, or of a place. All the platoons, those on standby first, because whoever rests can sign up too. */
 function siteChoice(){
   const site=siteNow();
   if(!asksUnit()) return `<label>מיקום עיקרי</label><div class="seg" id="st">${LOCS.filter(l=>!isStore(l)).map(l=>`<button type="button" data-s="${esc(l)}" class="${site===l?'on':''}">${esc(l)}</button>`).join('')}</div>`;
-  const isOff=S.unit&&!onStandby(S.unit), units=[...sitesNow().map(x=>[x.now,x.loc]),...(isOff?[[S.unit,UT.off]]:[])];
-  return `<label>${UT.which}</label><div class="amb three" id="un">${units.map(([n,sub])=>`<button type="button" data-u="${n}" class="${n===unitNow()?'on':''}" aria-pressed="${n===unitNow()}">${n}<small>${esc(sub)}</small></button>`).join('')}</div>${unitNow()&&site?`<p class="sub">${UT.yourPlace(esc(site))}</p>`:''}`;
+  const chosen=unitNow(), rest=new Set([...sitesNow().flatMap(x=>x.pair.filter(n=>n!==x.now)),...(S.unit&&!onStandby(S.unit)?[S.unit]:[])]); // their own also when it serves nowhere now
+  const units=[...sitesNow().map(x=>[x.now,x.loc]),...[...rest].sort((a,b)=>a-b).map(n=>[n,UT.off])];
+  return `<label>${UT.which}</label><div class="amb three" id="un">${units.map(([n,sub])=>`<button type="button" data-u="${n}" class="${n===chosen?'on':''}" aria-pressed="${n===chosen}">${n}<small>${esc(sub)}</small></button>`).join('')}</div>${chosen&&!onStandby(chosen)?`<div class="note">${UT.offNow(chosen)}</div>`:''}${chosen&&site?`<p class="sub">${UT.yourPlace(esc(site))}</p>`:''}`;
 }
+/** Draws the roles in settings, also after the platoons arrived, because a commander needs one. Side effects: replaces that part. */
+function drawRoles(){ $('#rl').innerHTML=rolesNow().map(k=>`<button type="button" data-r="${k}" class="${roleNow()===k?'on':''}">${ROLES[k]}</button>`).join(''); }
+/** Asks in settings for the commanders' code, once. Apart from the platoon, so that choosing one does not erase it. Side effects: replaces that part. */
+function drawCode(){ $('#pcBox').innerHTML=roleNow()==='platoon'&&!S.platoonCode?`<label for="pc">${LV.code}</label><input id="pc" dir="ltr" autocapitalize="characters" autocomplete="off">`:''; }
 /** Draws siteChoice() in settings and wires it. Side effects: replaces that part. A choice is kept in S only when it is saved. */
 function drawWhere(){
   const box=$('#wh'); box.innerHTML=siteChoice();
@@ -555,8 +569,8 @@ function drawWhere(){
 function drawMine(){
   const r=roleNow(), box=$('#mineBox');
   if(r==='mtb'){ box.innerHTML=bagsHtml(); wireTeam(); }
-  else if(r==='medic'&&keepsNumbers()){ box.innerHTML=ownKitHtml(); wireOwnKit(); }
-  else if(r==='medic') box.innerHTML=`<h3>${RT.mine}</h3><label for="mm">${esc(KITS.medic.label)} מס׳</label>${numberSelect('mm','medic',S.mine.medic)}`;
+  else if(isMedic(r)&&keepsNumbers()){ box.innerHTML=ownKitHtml(); wireOwnKit(); }
+  else if(isMedic(r)) box.innerHTML=`<h3>${RT.mine}</h3><label for="mm">${esc(KITS.medic.label)} מס׳</label>${numberSelect('mm','medic',S.mine.medic)}`;
   else box.innerHTML=r==='q'?`<p class="sub">במסך הספירה תראה/י את כל הערכות, כולל מצב מחסן פלוגתי לסימון מהיר.</p>${S.leadCode||C.company===false?'':`<label for="lc">קוד אחראי/ת צר״פ (פעם אחת, צריך קליטה)</label><input id="lc" dir="ltr" autocapitalize="characters" autocomplete="off">`}`:'';
 }
 /** @returns {string} HTML of what a senior medic carries. The number of the team, or the one beside the ambulance, fills in both bags and the exchange box, because they have the same one. By platoons the box belongs to the ambulance, so it is not here. */
@@ -592,7 +606,7 @@ function wireTeam(){
 }
 /** @returns {string} HTML of what a medic carries: the number, or the ways to get one. Medics do not know the numbers of their kits, so they are not asked to pick. */
 function ownKitHtml(){
-  const no=S.role==='medic'?S.mine.medic:'', off=S.role==='medic'&&!S.again&&!no&&!goneToday().medic;
+  const no=isMedic(S.role)?S.mine.medic:'', off=isMedic(S.role)&&!S.again&&!no&&!goneToday().medic;
   const way=([k,[title,text]])=>`<button type="button" data-own="${k}"><b>${title}</b><div class="sub">${text}</div></button>`;
   return `<h3>${RT.mine}</h3>${no?`<div id="hasno"><p><b>${esc(partName('drugs','medic',no))}</b></p><button type="button" id="chg">${RT.change}</button></div>`:''}
     <div id="ways" class="${no||off?'hidden':''}"><label>${RT.which}</label><div class="menu">${Object.entries(RT.ways).map(way).join('')}</div>
@@ -613,10 +627,10 @@ function wireOwnKit(){
  */
 function chosenKits(r){
   if(r==='mtb') return chosenBags();
-  if(r!=='medic') return {want:[]};
+  if(!isMedic(r)) return {want:[]};
   if(!keepsNumbers()) return $('#mm').value?{want:[{k:'medic',no:$('#mm').value,part:'drugs'}]}:F($('#mineBox'),'בחר/י מספר ערכה');
   if($('#off').checked) return {want:[]};
-  if($('#hasno')||ownKit==='recv') return {want:S.role==='medic'?holding():[]};
+  if($('#hasno')||ownKit==='recv') return {want:isMedic(S.role)?holding():[]};
   if(ownKit==='auto') return {want:[],auto:true};
   if(!ownKit) return F($('#ways'),RT.noWay);
   return $('#mm').value?{want:[{k:'medic',no:$('#mm').value,part:'drugs'}]}:F($('#mm'),'בחר/י מספר ערכה');
@@ -635,15 +649,16 @@ function chosenBags(){
  * Checks and saves settings. A number that this phone does not have yet is taken in the sheet first, so that two people never get the same one.
  * @param {boolean} [me] - True after the person said that the same name on another phone is theirs.
  * @returns {Promise<void>}
- * Side effects: network when a number is taken or the lead's code is checked. Writes phone storage and opens the next screen. Without an answer nothing is saved.
+ * Side effects: network when a number is taken or a code is checked. Writes phone storage and opens the next screen. Without an answer nothing is saved.
  */
 async function saveSettings(me=false){
   if(busy) return;
   takeStored(); // another open copy may have changed the numbers
   const b=$('#sv'), r=roleNow(), name=$('#nm').value.trim(), site=siteNow(), unit=r==='q'?0:unitNow(); clearErr(); $('#tk').innerHTML='';
-  if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl')); if(asksUnit()&&!unit) return errAt(b,UT.noUnit,$('#un')); if(!site) return errAt(b,'בחר/י מיקום',$('#wh'));
-  const {want,auto,err,el}=chosenKits(r), who={r,name,site,unit}, receives=r==='medic'&&ownKit==='recv'; if(err) return errAt(b,err,el);
+  if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl')); if(r==='platoon'&&!byUnits()) return errAt(b,LV.noPlatoons); if(asksUnit()&&!unit) return errAt(b,UT.noUnit,$('#un')); if(!site) return errAt(b,'בחר/י מיקום',$('#wh'));
+  const {want,auto,err,el}=chosenKits(r), who={r,name,site,unit}, receives=isMedic(r)&&ownKit==='recv'; if(err) return errAt(b,err,el);
   if(r==='q'&&!await enterLead(b,$('#lc'))) return;
+  if(r==='platoon'&&!await enterPlatoon(b,$('#pc'))) return;
   const open=keepsNumbers()&&holding().find(h=>h.part==='drugs'&&!want.some(w=>sameHold(h,w))&&Date.now()-S.draft[`${h.k}-${h.no}`]?.ts<12*3600e3);
   if(open) return errAt(b,RT.openCount(partName('drugs',open.k,open.no)));
   let no='', told=false;
@@ -668,8 +683,10 @@ function keepSettings({r,name,site,unit},want,told){
   if(!S.role) joinActivation(); S.again=false; // a phone set up now needs no choosing again
   setFree(waiting); // after joining, which forgets those of an earlier activation
   if(r!==S.role) dropRecv();
-  if(r!=='q') S.leadCode='';
-  S.role=r; S.setAt=nextTime(S.setAt); if(site!==S.site) S.siteAt=Date.now(); S.site=site; S.unit=unit; S.name=name; delete S._r; delete S._s; delete S._u;
+  if(r!=='q') S.leadCode=''; if(r!=='platoon') S.platoonCode=''; if(S.sees&&!isGuest(r)) endSees();
+  S.role=r; S.setAt=nextTime(S.setAt); if(site!==S.site) S.siteAt=Date.now(); S.site=site;
+  if(unit!==S.unit) S.stay=unit&&!onStandby(unit)?swapAt(siteOf(unit)):0; // chosen while it rests, so there is nothing to ask about its replacement
+  S.unit=unit; S.name=name; delete S._r; delete S._s; delete S._u;
   const noOf=(k,part)=>String(want.find(w=>w.k===k&&w.part===part)?.no||'');
   Object.keys(S.mine).forEach(k=>takePart('drugs',k,noOf(k,'drugs'))); BAGS.forEach(k=>takePart('bag',k,noOf(k,'bag')));
   cameBack(want.map(w=>goneKey(w.part,w.k)));
@@ -685,7 +702,7 @@ function vNumber(no){
 
 /* ============ COUNT ============ */
 /** @returns {Array<[string, string]>} Kit key and number of each kit this medic carries. The equipment lead carries none. */
-const carried=()=>(({mtb:['vest','aran','tisp'],medic:['medic']})[S.role]||[]).filter(k=>S.mine[k]).map(k=>[k,S.mine[k]]);
+const carried=()=>(S.role==='mtb'?['vest','aran','tisp']:isMedic(S.role)?['medic']:[]).filter(k=>S.mine[k]).map(k=>[k,S.mine[k]]);
 /** The count tab. Side effects: replaces the screen. */
 function vCount(){ drawCount(); wireUnitNote(); }
 /**
@@ -695,7 +712,7 @@ function drawCount(){
   if(!mayCount()) return vShut();
   dropBox();
   if(S.role==='q'||admin) return vStore();
-  const kits=carried(), pass=passes(), holds=pass&&holdsAny(), medic=S.role==='medic';
+  const kits=carried(), pass=passes(), holds=pass&&holdsAny(), medic=isMedic(S.role);
   if(!kits.length&&!pass) return go('setup');
   const take=pass?takeButton()+(medic&&holds?`<p class="sub">${RT.gave}</p>`:''):'';
   if(!kits.length&&!holds){
@@ -1418,9 +1435,9 @@ function fillCard(k,no,was){
 /* ============ RECEIVING A BAG FROM ANOTHER SENIOR MEDIC ============ */
 const BAGS=['vest','aran'], MAX_PHOTOS=6;
 /** @returns {string[]} The kit keys that this medic can receive from another one. */
-const passKinds=()=>S.role==='medic'?['medic']:BAGS;
+const passKinds=()=>isMedic(S.role)?['medic']:BAGS;
 /** @returns {boolean} True when kits pass between people like this one. A medic's kit does only when the receiver knows who holds each number. */
-const passes=()=>S.role==='mtb'||(S.role==='medic'&&keepsNumbers());
+const passes=()=>S.role==='mtb'||(isMedic(S.role)&&keepsNumbers());
 /* The drugs of a bag, and the bag with its permanent equipment, change hands and are signed for apart. */
 const PARTS={drugs:'סמים',bag:'תיק וציוד קבוע'};
 const PT={
@@ -1547,7 +1564,7 @@ function letGo(part,k,text){ takePart(part,k,''); S.gone={day:dayOf(Date.now()),
  */
 function showGone(texts){
   if(S.role==='mtb'&&!holdsAny()&&S.mine.tisp){ setFree([...S.free,{k:'tisp',no:String(S.mine.tisp),part:'drugs'}]); takePart('drugs','tisp',''); if(view==='setup'&&$('#mt')) $('#mt').value=''; }
-  save(); if((view==='count'&&!$('#sst'))||(view==='setup'&&S.role==='medic')) go(view); toast(texts.join('\n'),6000);
+  save(); if((view==='count'&&!$('#sst'))||(view==='setup'&&isMedic(S.role))) go(view); toast(texts.join('\n'),6000);
 }
 /** Shows in settings, if they are open, what is still on this medic after a part left. The number too, because each part can have its own. @param {string} k - Kit key. */
 function dropPick(k){
@@ -1589,7 +1606,7 @@ const RT={
 /** @returns {boolean} True when the receiver keeps who holds each number. One from before version 25 does not. */
 const keepsNumbers=()=>!!S.cfg?.holds;
 /** @returns {{k: string, no: string, part: string}[]} What this person carries, by the role saved here. `part` is a key of PARTS. */
-const holding=()=>(({mtb:[...BAGS.flatMap(k=>[[k,'drugs'],[k,'bag']]),['tisp','drugs']],medic:[['medic','drugs']]})[S.role]||[])
+const holding=()=>(S.role==='mtb'?[...BAGS.flatMap(k=>[[k,'drugs'],[k,'bag']]),['tisp','drugs']]:isMedic(S.role)?[['medic','drugs']]:[])
   .map(([k,part])=>({k,part,no:String(owned(part).no[k]||'')})).filter(h=>h.no&&KITS[h.k]);
 /** @param {object} a - As holding() gives. @param {object} b @returns {boolean} */
 const sameHold=(a,b)=>a.k===b.k&&a.part===b.part&&String(a.no)===String(b.no);
@@ -1626,7 +1643,7 @@ async function askHold(btn,who,want,auto,me){
   // `asked` tells another open copy not to give it back while the request is on its way.
   setFree([...before,...[...want.filter(w=>!mine.some(h=>sameHold(h,w))),...(auto?[{k:'medic',no:'',part:'drugs'}]:[])].map(x=>({...x,asked:Date.now()}))]); saveLocal();
   let answered=true; busy=true; // new lists must not replace the ones these numbers were chosen from
-  const j=await adminSave(btn,()=>post({action:'hold',by:who.name,phone:phoneId(),loc:who.site,...(who.unit&&{unit:who.unit}),act:holdAct(),kits:want.filter(w=>!waitsToSend(w)).map(holdOut),free:given.filter(f=>f.no||!auto).map(holdOut),...(auto&&{auto:KITS.medic.name}),...(me&&{me})})
+  const j=await adminSave(btn,()=>post({action:'hold',by:who.name,phone:phoneId(),loc:who.site,...(who.unit&&{unit:who.unit}),role:who.r,act:holdAct(),kits:want.filter(w=>!waitsToSend(w)).map(holdOut),free:given.filter(f=>f.no||!auto).map(holdOut),...(auto&&{auto:KITS.medic.name}),...(me&&{me})})
     .then(o=>{ answered=o.ok; return o; },()=>{ answered=false; return {ok:false,error:RT.noNet}; }));
   busy=false;
   if(answered&&(j.again||j.taken))setFree(before); // nothing was written
@@ -1659,9 +1676,9 @@ function showTaken(who,taken){
     $('#me').onclick=()=>saveSettings(true);
     $('#notme').onclick=()=>{ box.innerHTML=''; errAt($('#sv'),RT.surname,$('#nm')); };
   }else{
-    const names=[...new Set(others.map(t=>t.by))], can=who.r==='medic'?['medic']:BAGS, pass=others.filter(t=>t.by===names[0]&&can.includes(kitKeyOf(t.kit)));
+    const names=[...new Set(others.map(t=>t.by))], can=isMedic(who.r)?['medic']:BAGS, pass=others.filter(t=>t.by===names[0]&&can.includes(kitKeyOf(t.kit)));
     box.innerHTML=names.map(by=>red(RT.taken(by,thingsIn(others.filter(t=>t.by===by))))).join('')+`<p class="sub">${RT.wrong}</p>`
-      +(pass.length?`<p class="sub">${RT.got(esc(names[0]))}</p><button type="button" class="soft" id="got" style="width:100%">${who.r==='medic'?RT.start:PT.start}</button>`:'')+`<p class="sub">${RT.reallyMine}</p>`;
+      +(pass.length?`<p class="sub">${RT.got(esc(names[0]))}</p><button type="button" class="soft" id="got" style="width:100%">${isMedic(who.r)?RT.start:PT.start}</button>`:'')+`<p class="sub">${RT.reallyMine}</p>`;
     if(pass.length) $('#got').onclick=()=>receiveFrom(who,pass);
   }
   box.scrollIntoView({block:'center'});
@@ -1687,7 +1704,7 @@ const mayLoseHolds=()=>!busy&&!S.again&&view!=='receive'&&!hasDraft();
 /** Asks what left this phone: first what someone received, then what is written on someone else. Without the first answer the second waits too, or a giver could be registered again. @returns {Promise<void>} Side effects: as refreshBags() and refreshHolds(). */
 async function refreshKits(){ if(await refreshBags()) await refreshHolds(); }
 /**
- * Compares the numbers here with the sheet. It registers those of a phone from before version 25, tells the sheet what was given up,
+ * Compares the numbers here with the sheet, and asks whether this person may see a platoon. It registers those of a phone from before version 25, tells the sheet what was given up,
  * and takes off this phone what is written on someone else. What was received and not sent yet is left out, because the sheet still has its giver.
  * @returns {Promise<void>}
  * Side effects: network, may change what is on this person, save to the phone and redraw the screen. A failure is silent, because counting does not depend on it.
@@ -1695,11 +1712,12 @@ async function refreshKits(){ if(await refreshBags()) await refreshHolds(); }
 async function refreshHolds(){
   if(!keepsNumbers()||!SYNC()||!navigator.onLine||checkingHolds||!S.name||!mayLoseHolds()) return;
   takeStored(); // another open copy may have changed the numbers
-  const mine=holding().filter(h=>!waitsToSend(h)).map(h=>({...h,out:holdOut(h)})), free=givenUp(holding()); if(!mine.length&&!free.length) return;
+  const mine=holding().filter(h=>!waitsToSend(h)).map(h=>({...h,out:holdOut(h)})), free=givenUp(holding()); if(!mine.length&&!free.length&&!S.sees) return;
   checkingHolds=true;
-  const j=await post({action:'holdCheck',by:S.name,phone:phoneId(),loc:S.site,...(S.unit&&{unit:S.unit}),act:S.act,kits:mine.map(h=>h.out),free:free.map(holdOut)}).catch(()=>null);
+  const {unit,role}=S, j=await post({action:'holdCheck',by:S.name,phone:phoneId(),loc:S.site,...(S.unit&&{unit:S.unit}),role:S.role,act:S.act,kits:mine.map(h=>h.out),free:free.map(holdOut)}).catch(()=>null);
   checkingHolds=false;
   if(j?.again) return refreshCompany();
+  if(j?.ok){ takeStored(); if(unit===S.unit&&role===S.role) noteSees(j.view||0,true); }
   if(!j?.ok||!Array.isArray(j.lost)||!mayLoseHolds()) return;
   if(free.length){ setFree(S.free.filter(f=>!free.some(x=>sameHold(x,f)))); saveLocal(); }
   const texts=j.lost.flatMap(l=>{
@@ -1752,7 +1770,7 @@ const inFull=()=>fullHandover()||receiving();
 /** @returns {boolean} True when receiving was started and not finished. */
 const receiving=()=>!!(recv?.what||freshRecv());
 /** @returns {string} HTML of the button that starts receiving a bag, in the way the lead chose. */
-const takeButton=()=>`<div class="toolbar"><button type="button" class="soft" id="rc" data-full="${inFull()}">${receiving()?PT.resume:S.role==='medic'?RT.start:PT.start}</button></div>`;
+const takeButton=()=>`<div class="toolbar"><button type="button" class="soft" id="rc" data-full="${inFull()}">${receiving()?PT.resume:isMedic(S.role)?RT.start:PT.start}</button></div>`;
 const TT={
   note:'בלי ספירה, צילום או חתימה כאן. חותמים על הדף.', done:'קיבלתי', lost:'הספירה שהתחלת שלהם לא תישמר.',
   none:'בחר/י ווסט או תיק אר״ן', saved:list=>`רשום עליך: ${list}.`,
@@ -1794,7 +1812,7 @@ function vTook(){
   preset=null; $('#tb').addEventListener('change',warn); warn();
 }
 /** @returns {Array<[string, string, string]>} Part, kit key and number of each thing ticked on the screen of vTook(), or of the kit chosen in vFrom(). */
-const tookNow=()=>S.role==='medic'?[fromNow()].filter(f=>f.no).map(f=>['drugs','medic',f.no]):BAGS.flatMap(k=>{ const p=readPick('t-'+k); return Object.keys(PARTS).filter(part=>p.no&&p[part]).map(part=>[part,k,p.no]); });
+const tookNow=()=>isMedic(S.role)?[fromNow()].filter(f=>f.no).map(f=>['drugs','medic',f.no]):BAGS.flatMap(k=>{ const p=readPick('t-'+k); return Object.keys(PARTS).filter(part=>p.no&&p[part]).map(part=>[part,k,p.no]); });
 /**
  * Saves on the phone what was received, then sends it. The drugs and the equipment of each bag are reports of their own, with no numbers.
  * @returns {Promise<void>}
@@ -1802,9 +1820,9 @@ const tookNow=()=>S.role==='medic'?[fromNow()].filter(f=>f.no).map(f=>['drugs','
  */
 async function submitTook(){
   if(busy) return; clearErr();
-  const btn=$('#go'), took=tookNow(), giver=S.role==='medic'?fromNow().by:'', noPart=BAGS.find(k=>$('#t-'+k)?.value&&!took.some(t=>t[1]===k));
+  const btn=$('#go'), took=tookNow(), giver=isMedic(S.role)?fromNow().by:'', noPart=BAGS.find(k=>$('#t-'+k)?.value&&!took.some(t=>t[1]===k));
   if(noPart) return errAt(btn,PT.noPart,$('#t-'+noPart));
-  if(!took.length) return S.role==='medic'?errAt(btn,RT.noFrom,$('#fr')):errAt(btn,TT.none,$('#tb'));
+  if(!took.length) return isMedic(S.role)?errAt(btn,RT.noFrom,$('#fr')):errAt(btn,TT.none,$('#tb'));
   // Without a list the receiver is from before version 17, and would take the bag for its drugs.
   const noList=took.find(([part,k])=>part==='bag'&&!gearOf(k).length); if(noList) return errAt(btn,PT.noList,$('#t-'+noList[1]));
   busy=true; btn.disabled=true; btn.textContent='שומר…';
@@ -1817,7 +1835,7 @@ async function submitTook(){
 
 /** Opens the screen that fits how far the handover got. */
 function vReceive(){
-  const medic=S.role==='medic', kept=freshRecv();
+  const medic=isMedic(S.role), kept=freshRecv();
   if(!inFull()) return medic?vFrom():vTook();
   // One started before version 17 was about the drugs.
   recv ||= {vest:'',aran:'',medic:'',loc:{},gear:{},from:'',...kept,what:kept?kept.what??'drugs':'',part:kept?.part||'drugs',photos:[]};
@@ -1856,7 +1874,7 @@ function wireBags(draw){ BAGS.forEach(k=>{ $('#r-'+k).onchange=e=>{ forgetCount(
  * Side effects: remembers the chosen bags on the phone.
  */
 function vDrugs(){
-  const medic=S.role==='medic'; // a medic chose the kit together with its giver, on the screen before
+  const medic=isMedic(S.role); // a medic chose the kit together with its giver, on the screen before
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.back}</button></div>
     <div class="card">${stepLine()}${medic?`<h2>${esc(partName('drugs','medic',recv.medic))}</h2>`:`<h2>${PARTS.drugs}</h2>${bagFields(PT.whose)}`}
       <label class="snap" id="snap">📷 ${PT.photo}<input type="file" accept="image/*" capture="environment" id="cam"></label><div class="shots" id="shots"></div><p class="sub">${PT.count}</p></div>
@@ -2053,7 +2071,7 @@ function vSign(out,last){
   const pads=wireSigns(); $('#go').onclick=()=>submitHandover(out,pads,gaps); scrollTo(0,0);
 }
 /** @returns {string} Who gives the kit, in the words of the signature screen. */
-const giverIs=()=>S.role==='medic'?'החובש/ת שמוסר/ת':'המט״ב שמוסר';
+const giverIs=()=>isMedic(S.role)?'החובש/ת שמוסר/ת':'המט״ב שמוסר';
 /**
  * The giver's name, both signature boxes and the button that saves. Call wireSigns() after drawing it.
  * @param {string} part - A key of PARTS: what is signed for.
@@ -2248,9 +2266,10 @@ let admin=null, edit=null;
 const NOTE_SUMMARY='נשמר ✓ שים/י לב: הלשונית "סיכום סמים" לא התעדכנה. צריך להריץ בסקריפט את setupActivation.';
 const CORE_KITS=['vest','aran','medic','tisp'];
 
-/** Shows the יומית tab once the receiver sent the equipment list, the הפלוגה tab to whoever entered the lead's code, and that and the ניהול tab to the admin. */
+/** Shows the יומית tab once the receiver sent the equipment list, the הפלוגה tab to whoever entered the lead's code, and that and the ניהול tab to the admin. A commander has הלבנה שלי in place of the count, and whoever a commander let in has both. */
 function showTabs(){
   $('#tabs [data-v=daily]').classList.toggle('hidden',!S.cfg?.daily); $('#tabs [data-v=admin]').classList.toggle('hidden',!admin); $('#tabs [data-v=company]').classList.toggle('hidden',!isLead());
+  $('#tabs [data-v=count]').classList.toggle('hidden',isCommander()); $('#tabs [data-v=platoon]').classList.toggle('hidden',!seesPlatoon());
   const n=$$('#tabs button:not(.hidden)').length; $('#tabs').classList.toggle('four',n===4); $('#tabs').classList.toggle('five',n===5); $('#tabs').classList.toggle('six',n===6);
 }
 
@@ -2499,7 +2518,7 @@ function joinActivation(){
 function chooseAgain(){
   if(activationAt()<=S.act||receiving()) return false;
   forgetOld(); S.act=activationAt();
-  S.again=S.role==='mtb'||S.role==='medic';
+  S.again=!!S.role&&S.role!=='q'; S.sees=0; S.seesOver=false;
   if(S.again){ Object.keys(S.mine).forEach(k=>{ S.mine[k]=''; }); S.mineAt={}; S.bag={vest:'',aran:''}; S.bagAt={}; S.site=''; S.unit=S.stay=0; delete S._s; delete S._u; }
   save(); return S.again;
 }
@@ -2845,8 +2864,10 @@ const tallyDay=()=>tally.day||openedOn(C.company,companyNow());
 const isIn=k=>!!k.at&&dayOf(k.at)>=tallyDay();
 /** @param {object} l - A line of a count. @returns {string} Its state against the standard of now, which may have changed since the count. */
 const lineState=l=>l.count===''?ST.un:!['תקין','חסר','עודף'].includes(l.status)?l.status:l.count<l.std?'חסר':l.count>l.std?'עודף':'תקין';
-/** @param {object} k - A kit from the sheet. @returns {object[]} Lines of its count that are not in order, with their state in `status`. */
-const badLines=k=>isIn(k)?k.lines.map(l=>({...l,status:lineState(l)})).filter(l=>l.status!=='תקין'):[];
+/** @param {object} k - A counted kit from the sheet. @returns {object[]} Lines of its count that are not in order, with their state in `status`. */
+const oddLines=k=>k.lines.map(l=>({...l,status:lineState(l)})).filter(l=>l.status!=='תקין');
+/** @param {object} k - A kit from the sheet. @returns {object[]} As oddLines(), or none when it was not counted since the chosen day. */
+const badLines=k=>isIn(k)?oddLines(k):[];
 /** @param {string} k - Kit key. @returns {string} Its short name. */
 const kitLabel=k=>tally.lists[k]?.label||k;
 /** @param {number[]} nos - In order. @returns {string} The numbers, with three or more in a row as one range. */
@@ -3109,7 +3130,7 @@ const halfHtml=()=>S.cfg.weekly?`<div class="half" id="hf">${[['',DT.daily],['1'
 function wireHalf(){ if($('#hf')) $('#hf').onclick=e=>{ const b=e.target.closest('button'); if(b){ S.weekly.on=!!b.dataset.v; saveLocal(); go('daily'); } }; }
 
 /** @param {string} car @param {string} notice - HTML under the team. @returns {string} HTML of the choice of an ambulance: one of the lead's list, or BLS or ALS, team and car. */
-const crewHtml=(car,notice='')=>byPlace()?`<label>${DT.which}</label><div class="cars" id="cp">${carsHtml(carList())}</div>${notice}<p class="sub" style="margin-top:12px">${MT.unlisted}</p>`:`<label>${DT.which}</label><div class="amb" id="dt">${Object.entries(DT.types).map(([t,about])=>`<button type="button" data-t="${t}">${t}<small>${about}</small></button>`).join('')}</div>
+const crewHtml=(car,notice='')=>byPlace()?`<label>${DT.which}</label><div class="cars" id="cp">${carsHtml(ownCars())}</div>${ownCars().length?'':`<div class="note">${offText(S.unit,siteOf(S.unit)?.now)}</div>`}${notice}<p class="sub" style="margin-top:12px">${MT.unlisted}</p>`:`<label>${DT.which}</label><div class="amb" id="dt">${Object.entries(DT.types).map(([t,about])=>`<button type="button" data-t="${t}">${t}<small>${about}</small></button>`).join('')}</div>
     <label>${DT.team}</label><div class="chips" id="dm">${Array.from({length:S.cfg.daily.teams},(_,i)=>`<button type="button" data-n="${i+1}">${i+1}</button>`).join('')}</div>${notice}
     <label for="dc">${DT.car}</label><input id="dc" maxlength="20" autocomplete="off" value="${esc(car)}"><p class="sub">${DT.kept}</p>`;
 /**
@@ -3459,7 +3480,7 @@ const WT={
   noState:i=>`לסמן "סגורה", "פתוחה" או "חסרה": ${i}`, noWhy:i=>`לבחור מה קרה: ${i}`, noCount:i=>`לכתוב כמה יש: ${i}`, noDate:i=>`לכתוב תוקף, או לסמן "לא כתוב": ${i}`, noAnswer:q=>`לענות על השאלה: ${q}`,
   gearGone:n=>`ציוד קבוע שחסר (${n})`, expiring:n=>`תוקף קרוב או שעבר (${n})`, fine:'הכול תקין.', saved:n=>`${WT.todo(n)}. אחראי/ת הצר״פ יראו במסך הפלוגה.`, toKits:'לערכה הבאה',
   week:'בדיקה שבועית, השבוע', weekAbout:'מיום ראשון עד שבת. אדום: מספר הדברים להשלמה. לחיצה על השם או המספר בצד פותחת את כל התוצאות.', team:'צוות',
-  soonList:'פג תוקף או יפוג בקרוב', notes:'הערות',
+  isGear:'ציוד קבוע', fromWeek:'מהבדיקה השבועית', fromDay:'מהבדיקה היומית של היום', soonList:'פג תוקף או יפוג בקרוב', notes:'הערות',
 };
 /** @returns {object[]} The two checks of the company's own equipment, the full count and the weekly look. None when the receiver sends none. */
 const depotKits=()=>{ const c=S.cfg?.weekly?.company; return c?[c.count,c.look]:[]; };
@@ -3896,7 +3917,7 @@ const hasVests=()=>!!S.cfg?.weekly?.kits.some(k=>k.personal);
 const sameName=(a,b)=>plainName(a)===plainName(b);
 /** @returns {{kit: object, no: string}[]} The kits of the weekly check that this person carries. `no` is empty when no number was chosen. */
 function myVests(){
-  const mine=ownKits()?({mtb:['vest'],medic:['medic']})[S.role]||[]:[];
+  const mine=!ownKits()?[]:S.role==='mtb'?['vest']:isMedic(S.role)?['medic']:[];
   return (S.cfg?.weekly?.kits||[]).filter(k=>k.personal&&mine.includes(k.key)).map(kit=>({kit,no:String((BAGS.includes(kit.key)?S.bag:S.mine)[kit.key]||'')}));
 }
 /** @returns {object[]} The weekly checks this phone knows of, each once: its own, also those that wait to be sent, and then the sheet's, first where they have their marks. */
@@ -3919,8 +3940,8 @@ function teamDates(kit){
   const was=S.records.filter(r=>r.weekly?.team&&r.weekly.kit===kit&&r.weekly.exps&&sameName(r.by,S.name)).map(r=>({...r.weekly,at:r.ts}));
   return new Set(was.map(expsKey)).size===1?was.sort((a,b)=>a.at<b.at?-1:1).pop():undefined;
 }
-/** @returns {string} HTML of the place of kits that belong to people. Empty when the lists have none. */
-const vestsPlace=()=>hasVests()?'<div class="card" id="mv"></div>':'';
+/** @returns {string} HTML of the place of kits that belong to people. Empty when the lists have none, and for a commander, who carries none. */
+const vestsPlace=()=>hasVests()&&!isCommander()?'<div class="card" id="mv"></div>':'';
 /** @returns {object[]} Checks of other people's kits that were begun on this phone and not finished. They are shown here, because their list needs reception. */
 const begunVests=()=>Object.values(S.weekly.open).filter(c=>c.person&&isFresh(c)&&weekKit(c.kit)&&isStarted(weekKey(c,c.kit,c.copy))&&!myVests().some(v=>v.kit.key===c.kit&&+v.no===c.copy));
 /**
@@ -4209,17 +4230,38 @@ async function showWeek(){
   if(people) drawWeek();
   if(S.cfg.weekly.company){ drawDepot(); lateExps(); }
 }
+/**
+ * What is missing for each team or ambulance, and then for each owner of a personal kit, so that the lead can pack for one at a time.
+ * @param {object[]} weekly - This week's checks. @param {object[]} daily - Today's checks.
+ * @returns {{id: string, name: string, whose: string, weekly: object[], daily: object[]}[]} Only who lacks something. `whose` is `name` without the place. Each entry is an item, with n (how many are missing), gear and at (how many are missing in each kit).
+ */
+function lacksByTeam(weekly,daily){
+  const teams=new Map(), cars=byPlace()?byLoc(carList()).flatMap(g=>g.cars.map(a=>a.n)):[], rank=c=>c.person?Infinity:byPlace()?(cars.indexOf(c.team)+1||cars.length+1):c.team;
+  const add=(c,part)=>c.missing.forEach(m=>{
+    const id=c.person?`p|${plainName(ownerOf(c))}`:`t|${c.team}`, t=teams.get(id)||{id,rank:rank(c),name:c.person?ownerOf(c):whereIs(c),whose:c.person?ownerOf(c):whose(c),weekly:[],daily:[]}; teams.set(id,t);
+    let x=t[part].find(y=>y.item===m.item&&y.gear===!!m.gear); if(!x) t[part].push(x={item:m.item,gear:!!m.gear,n:0,at:new Map()});
+    x.n+=m.std-m.n; const at=part==='weekly'?[kitName(c,''),m.box].filter(Boolean).join(' · '):''; if(at) x.at.set(at,(x.at.get(at)||0)+m.std-m.n);
+  });
+  weekly.forEach(c=>add(c,'weekly')); daily.forEach(c=>add(c,'daily'));
+  return [...teams.values()].sort((a,b)=>a.rank===b.rank?(a.name<b.name?-1:1):a.rank-b.rank);
+}
+/** @param {object} x - An entry of lacksByTeam(). @param {string} [who] - Whose it is, where the list does not say. @returns {string} HTML of its line. */
+const lackRec=(x,who='')=>`<div class="rec rtop"><div class="name"><b>${esc(x.item)}</b><div class="sub">${esc([who,x.gear&&WT.isGear,...[...x.at].map(([at,n])=>x.at.size>1?`${at}: ${n}`:at)].filter(Boolean).join(' · '))}</div></div><b class="bad">${DT.short(x.n)}</b></div>`;
+/** @param {string} title @param {string[]} list - HTML of each line. @returns {string} HTML of the lines under the check they came from, or ''. */
+const fromHtml=(title,list)=>list.length?`<p class="sub from">${title}</p>${list.join('')}`:'';
+/** @param {object[]} own - This week's checks of one ambulance or team. @param {string} type - ALS or BLS. @param {object} kit @returns {string} HTML of a cell: how many things to complete, or whether it was checked. */
+function weekCell(own,type,kit){
+  const did=own.filter(c=>c.kit===kit.key), todo=did.reduce((n,c)=>n+weekTodo(c),0);
+  if(kit.als&&type==='BLS'&&!did.length) return '<td></td>';
+  return todo?`<td class="n">${todo}${did.length<kit.n?`<small>${did.length}/${kit.n}</small>`:''}</td>`:did.length>=kit.n?'<td class="y">✓</td>':`<td class="o">${did.length?`${did.length}/${kit.n}`:'·'}</td>`;
+}
 /** @param {object[]} checks - This week's newest check of each kit. @returns {string} HTML. */
 function weekHtml(checks){
   const kits=S.cfg.weekly.kits.filter(k=>!k.personal), teams=Array.from({length:S.cfg.daily.teams},(_,i)=>i+1), typeOf=new Map(byPlace()?carList().map(a=>[a.n,a.type]):[]), now=weekOf(Date.now());
   const own=(people?.checks||[]), byOwner=own.filter(c=>weekOf(c.at)===now), alone=c=>checks.filter(x=>x.kit===c.kit&&sameName(x.by,c.by)).length===1; // whoever checked several did it for others too
   const replaced=c=>!!weekKit(c.kit)?.personal&&alone(c)&&byOwner.some(p=>p.kit===c.kit&&sameName(ownerOf(p),c.by));
   const all=[...checks.filter(c=>!replaced(c)),...byOwner], where=c=>[c.person?'':whereIs(c),kitName(c,'')].filter(Boolean).join(' · ');
-  const cell=(team,kit)=>{
-    const own=checks.filter(c=>c.team===team), type=typeOf.get(team)||own.map(c=>c.type).pop(), did=own.filter(c=>c.kit===kit.key), todo=did.reduce((n,c)=>n+weekTodo(c),0);
-    if(kit.als&&type==='BLS'&&!did.length) return '<td></td>';
-    return todo?`<td class="n">${todo}${did.length<kit.n?`<small>${did.length}/${kit.n}</small>`:''}</td>`:did.length>=kit.n?'<td class="y">✓</td>':`<td class="o">${did.length?`${did.length}/${kit.n}`:'·'}</td>`;
-  };
+  const cell=(team,kit)=>{ const own=checks.filter(c=>c.team===team); return weekCell(own,typeOf.get(team)||own.map(c=>c.type).pop(),kit); };
   const notes=foldCard('notes',WT.notes,all.filter(c=>c.note).map(c=>`<div class="rec"><b>${esc(c.note)}</b><div class="sub">${esc(`${where(c)} · ${c.by}${fromUnit(c)}`)}</div></div>`));
   const line=(team,name)=>`<tr><th${byPlace()?' class="car"':''}><button type="button" class="link" data-crew="${team}" aria-label="${LK.results}: ${byPlace()?'':`${WT.team} `}${name}">${name}</button></th>${kits.map(k=>cell(team,k)).join('')}</tr>`;
   const lines=byPlace()?byLoc(carList()).map(({loc,cars})=>`<tr><th colspan="${kits.length+1}" class="grp">${placeName(loc)}</th></tr>${cars.map(a=>line(a.n,esc(carName(a)))).join('')}`):teams.map(t=>line(t,t));
@@ -4418,6 +4460,158 @@ function drawLackPages(){
 /** Shows the page of what has to be completed. Side effects: as vPaper(). */
 function vLackSheet(){ if(!lacks.checks) return closeLack(); vPaper({title:LK.title,about:LK.about,draw:drawLackPages,size:[595,842],back:closeLack}); }
 
+/* ============ THE STATE OF ONE PLATOON ============ */
+/* A commander sees the counts and the equipment of their own platoon, with names, and can let its senior medics and event managers see them
+   too. It is only for looking. What is shown stays in memory, and goes away when the sheet does not answer, so old numbers never look new. */
+const LV={
+  title:'הלבנה שלי', code:'קוד מפקדי לבנות (פעם אחת, צריך קליטה)', noCode:'הזן/י את קוד מפקדי הלבנות', newCode:'קוד מפקדי הלבנות השתנה. צריך להזין אותו שוב.', noNet:'אין חיבור לגיליון. צריך קליטה כדי לראות את מצב הלבנה.', updated:at=>`עודכן ב-${at}`,
+  off:unit=>`<b>לבנה ${unit} לא בכוננות.</b>`, by:unit=>` לבנה ${unit} החליפה אותה.`, left:n=>`ציוד שעדיין רשום על אנשי הלבנה (${n})`, noLeft:'לא רשום ציוד על אנשי הלבנה ✓', notGiven:'לא נמסר',
+  count:'ספירת סמים', since:day=>`נספר מיום ${day}`, nobody:'עוד לא רשומות ערכות על אנשי הלבנה.', notDone:'לא ספרו', un:'לא נספר', inDaily:'נספר בבדיקה היומית', notFine:'לא תקין', done:'ספרו', by1:name=>`ספר/ה: ${name}`, noPlatoons:'עדיין לא הוגדרו לבנות בפלוגה', noUnit:'רשומים במקום הזה, ועוד לא בחרו לבנה', other:'תיקים של האמבולנסים שרשומים על אנשי לבנה אחרת', free:'תיקים של האמבולנסים שלא רשומים על אף אחד', wasDone:'נספר', looseAbout:'לא נכללים במספר למעלה.',
+  state:{'חסר':'חוסר'},
+  daily:'בדיקה יומית היום', weekly:'בדיקה שבועית, השבוע', notYet:'עוד לא נבדק', lacks:'מה חסר בציוד', only:'רק ממה שכבר נבדק.', faults:'לא תקין', exp:'תוקף שעבר או קרוב', fill:'להשלמת ציוד פונים לאחראי/ת הצר״פ.',
+  who:'מי עוד רואה את מצב הלבנה?', whoAbout:unit=>`מט״בים ומנהלי אירוע של לבנה ${unit}. הם רק רואים את המצב, ולא משנים כלום.`, sees:'רואה את מצב הלבנה', blind:'לא רואה', whoEnds:'ההרשאה נגמרת לבד כשעוברים ללבנה אחרת. כאן מופיע רק מי שרשומה עליו/ה ערכה או תיק.', noOne:'עוד אין מי להוסיף.',
+  guest:'צפייה בלבד, בהרשאה של מפקד/ת הלבנה.', over:'<b>אין לך יותר הרשאה לראות את מצב הלבנה.</b> אפשר לבקש ממפקד/ת הלבנה.', ok:'הבנתי', overAbout:'אחרי הלחיצה הלשונית "הלבנה שלי" נעלמת.',
+};
+/** @returns {boolean} True for a commander of a platoon. In admin mode the admin's screens come first. */
+const isCommander=()=>S.role==='platoon'&&!admin;
+/** @returns {boolean} True for whoever has the tab הלבנה שלי. It stays until the person read that the permission ended. */
+const seesPlatoon=()=>!admin&&(isCommander()||(isGuest(S.role)&&S.sees>0));
+/** @param {string} role @returns {boolean} True for a role that a commander can let in. */
+const isGuest=role=>role==='mtb'||role==='event';
+/** @param {number} unit @param {number} [now] - Who replaced it. @returns {string} HTML that says that a platoon is not on standby. */
+const offText=(unit,now)=>LV.off(unit)+(now?LV.by(now):'');
+/**
+ * Checks the commanders' code when someone picks that role. A phone that has it is not asked again.
+ * @param {HTMLButtonElement} btn - The save button, for the error beside it. @param {HTMLInputElement|null} field - The code field, or null when it is not needed.
+ * @returns {Promise<boolean>} True when settings may be saved. Side effects: network, and keeps the code in S.
+ */
+async function enterPlatoon(btn,field){
+  if(!field) return true;
+  const code=field.value.trim().toUpperCase(); if(!code){ errAt(btn,LV.noCode,field); return false; }
+  const j=await adminSave(btn,()=>post({action:'platoonLogin',platoonCode:code}).catch(()=>({ok:false,error:CT.noNet}))); if(!j) return false;
+  S.platoonCode=code; return true;
+}
+/** Forgets a code that was replaced, and asks for the new one. Side effects: writes phone storage and replaces the screen. */
+function lostPlatoonCode(){ S.platoonCode=''; S.setAt=nextTime(S.setAt); saveLocal(); go('setup'); toast(LV.newCode,6000); }
+/** Takes the tab away. The sheet may not know that this person left, so refreshHolds() tells it before this is forgotten. Otherwise the tab could come back by itself. Changes memory only. */
+function endSees(){ S.sees=-1; S.seesOver=false; }
+/**
+ * Keeps what the sheet said about this person's permission.
+ * @param {number} unit - The platoon they may see, or 0. @param {boolean} [told] - True when the sheet heard this person's role and platoon in the same request.
+ * Side effects: may write phone storage, and changes the tabs.
+ */
+function noteSees(unit,told=false){
+  if(unit&&!isGuest(S.role)) return;
+  const had=S.sees>0&&isGuest(S.role), sees=unit||(had?S.sees:told?0:S.sees), over=!unit&&had;
+  if(sees===S.sees&&over===S.seesOver) return;
+  Object.assign(S,{sees,seesOver:over,setAt:nextTime(S.setAt)}); saveLocal(); showTabs(); if(view==='platoon') go('platoon');
+}
+
+/* What the sheet last said about the platoon, with its time by the receiver's clock. `ask` numbers the requests, and `busy` is true until the newest one ends. */
+let platoon={reply:null,at:0,ask:0,busy:false,failed:false};
+/** The tab הלבנה שלי. Side effects: replaces the screen, and asks the sheet. */
+function vPlatoon(){
+  if(!isCommander()&&S.seesOver){
+    main.innerHTML=`<div class="card"><h2>${LV.title}</h2><div class="note">${LV.over}</div><button type="button" class="primary" id="ok">${LV.ok}</button><p class="sub">${LV.overAbout}</p></div>`;
+    $('#ok').onclick=()=>{ endSees(); S.setAt=nextTime(S.setAt); saveLocal(); go('count'); refreshHolds(); }; return;
+  }
+  main.innerHTML='<div id="lv"></div>'; showPlatoon();
+}
+/** Asks the sheet for the state of the platoon and shows it. @returns {Promise<void>} Side effects: network, and fills the screen. A refused code or a permission that ended changes what is kept on the phone. */
+async function showPlatoon(){
+  const id=++platoon.ask, unit=S.unit, draw=()=>{ const box=$('#lv'); if(box) keepPlace(box,()=>drawPlatoon(box)); };
+  if(platoon.reply?.unit!==unit) platoon.reply=null; // of another platoon, chosen before
+  platoon.busy=true; draw();
+  const code=isCommander()?S.platoonCode:'', j=await post({action:'platoonView',by:S.name,phone:phoneId(),unit,...(code&&{platoonCode:code})}).catch(()=>null);
+  if(id!==platoon.ask) return; // a newer request decides what is shown
+  takeStored(); // another open copy may have changed the platoon, the code or the permission
+  Object.assign(platoon,{busy:false,failed:!j?.ok||!Array.isArray(j.kits),reply:null});
+  if(unit!==S.unit||!seesPlatoon()||code!==(isCommander()?S.platoonCode:'')){ showTabs(); if(view==='platoon') go(seesPlatoon()?'platoon':'count'); return; }
+  if(j?.wrongPlatoon&&isCommander()) return view==='platoon'?lostPlatoonCode():undefined;
+  if(j?.ok&&j.ended) return S.seesOver?go('platoon'):noteSees(0);
+  if(!platoon.failed){
+    keepCompany(j.company,j.clock); // it came with the counts, so that an old count is never taken for one of today
+    if(activationAt()>S.act) return refreshCompany();
+    if(id!==platoon.ask) return; // the ambulances changed, and the screen asked again
+    Object.assign(platoon,{reply:j,at:companyNow()});
+  }
+  draw();
+}
+/** Draws the state of the platoon, or why it is not known. @param {HTMLElement} box Side effects: replaces what is in it. */
+function drawPlatoon(box){
+  const {reply:j,busy:asking,failed}=platoon, again=`<button type="button" class="link" id="lv-r" style="min-height:44px" ${asking?'disabled':''}>${asking?ST.busy:ST.again}</button>`;
+  const loc=j?j.loc:siteOf(S.unit)?.loc, off=j&&j.now!==j.unit;
+  box.innerHTML=`<div class="card"><h2>${LV.title}</h2><p class="sub" style="margin:0">${[UT.unit(S.unit),loc&&`📍 ${esc(loc)}`].filter(Boolean).join(' · ')}<br>${j?LV.updated(hourOf(platoon.at)):failed&&!asking?LV.noNet:DT.asking} · ${again}</p>${off?`<div class="note">${offText(j.unit,j.now)}</div>`:''}</div>`
+    +(!j?'':(off?leftOver(j):platoonCount(j)+platoonChecks(j))+(isCommander()?sharesHtml(j):`<p class="sub" style="text-align:center">${LV.guest}</p>`));
+  $('#lv-r').onclick=showPlatoon;
+  $$('#ls .switch').forEach(b=>b.onclick=()=>setShare(b));
+}
+/** @param {string} name @param {string} sub - HTML. @param {string} right @param {string} look @returns {string} HTML of a line. */
+const lvRec=(name,sub,right,look)=>`<div class="rec rtop"><div class="name"><b>${esc(name)}</b><div class="sub">${sub}</div></div><b class="${look}">${esc(right)}</b></div>`;
+/** @param {string} id @param {string} title @param {string[]} list - HTML of each line. @param {string} [about] @returns {string} HTML of a closed card that is there also with nothing in it, because the number says so. */
+const lvFold=(id,title,list,about='')=>foldHtml(`lv ${id}`,`<h2>${title} (${list.length})</h2>`,(about?`<p class="sub">${about}</p>`:'')+list.join(''),'card');
+/** @param {object} j - From the sheet. @returns {string} HTML of what is still registered to the people of a platoon that is not on standby. */
+function leftOver(j){
+  const list=j.holders.filter(p=>p.kits.length);
+  return `<div class="card"><h2>${LV.left(list.length)}</h2>${list.map(p=>lvRec(p.by,esc(thingsIn(p.kits)),LV.notGiven,'wait')).join('')||`<p class="ok">${LV.noLeft}</p>`}</div>`;
+}
+/** @param {object} j - From the sheet. @param {string} by - Name of a holder. @returns {string} The ambulance whose bags they have, or the role of whoever has none. No ambulance once another platoon is on standby, because it goes by that one's name now. */
+function placeIn(j,by){
+  const p=j.holders.find(x=>sameName(x.by,by)), nos=(p?.kits||[]).filter(k=>BAGS.includes(kitKeyOf(k.kit))).map(k=>+k.no);
+  const a=j.now===j.unit&&nos.length&&carList().find(x=>x.loc===j.loc&&nos.includes(x.bag)); return a?carName(a):p?.event?ROLES.event:p&&!nos.length&&p.kits.some(k=>kitKeyOf(k.kit)==='medic')?ROLES.medic:'';
+}
+/** @param {object} j - From the sheet. @param {object[]} kits @returns {string} Their names and numbers, by the lists of the sheet. */
+const kitsIn=(j,kits)=>kits.map(k=>`${j.lists[k.kit]?.label||k.kit} ${k.no}`).join(', ');
+/** @param {object} l - From oddLines(). @returns {string} What is wrong with it, by how much. */
+const lineText=l=>`${l.drug}${l.sub?` (${l.sub})`:''}: ${l.status==='חסר'?DT.short(l.std-l.count):l.status==='עודף'?SHT.more(l.count-l.std):l.status}`;
+/** @param {object} j - From the sheet. @returns {string} HTML of the drug count: who did not count, who did and what was wrong. */
+function platoonCount(j){
+  const day=openedOn(C.company,companyNow()), isDone=k=>!!k.at&&dayOf(k.at)>=day, sub=(...parts)=>parts.filter(Boolean).map(esc).join(' · ');
+  const left=j.kits.filter(k=>!isDone(k)), done=j.kits.filter(isDone);
+  const loose=(title,list)=>list.length?`<h3>${title}</h3>${list.map(k=>lvRec(k.holder||kitsIn(j,[k]),k.holder?esc(kitsIn(j,[k])):'',isDone(k)?LV.wasDone:LV.un,isDone(k)?'ok':'wait')).join('')}`:'';
+  const boxes=done.filter(k=>k.amb).map(k=>{
+    const bad=isBadBox({state:k.box||'yes'})?[CAR_BOX[k.box].label]:oddLines(k).map(lineText);
+    return lvRec(boxCar(k.amb),sub(BT.title,whenText(k.at),LV.by1(k.by))+bad.map(x=>`<br><b class="bad">${esc(x)}</b>`).join(''),bad.length?LV.notFine:DT.ok,bad.length?'bad':'ok');
+  });
+  const people=groupBy(done.filter(k=>!k.amb),k=>`${plainName(k.holder)}|${plainName(k.by)}`).map(([,list])=>{
+    const bad=list.flatMap(k=>oddLines(k).map(l=>({status:l.status,text:lineText(l)+(list.length>1?`, ${kitsIn(j,[k])}`:'')}))), {holder,by}=list[0];
+    return lvRec(holder,sub(placeIn(j,holder),kitsIn(j,list),whenText(list.map(k=>k.at).sort().pop()),!sameName(holder,by)&&LV.by1(by))+bad.map(x=>`<br><b class="bad">${esc(x.text)}</b>`).join(''),[...new Set(bad.map(x=>LV.state[x.status]||x.status))].join(', ')||DT.ok,bad.length?'bad':'ok');
+  });
+  const free=j.loose.filter(k=>!k.holder), noUnit=j.loose.filter(k=>k.holder&&!k.unit), other=j.loose.filter(k=>k.holder&&k.unit);
+  return `<div class="card"><h2>${LV.count}</h2>${j.kits.length?`<div class="tally">${done.length} <small>${ST.counted(j.kits.length)}</small></div><p class="sub">${LV.since(dateText(day,false))}</p>`:`<p class="sub">${LV.nobody}</p>`}
+    ${left.length?`<h3>${LV.notDone}</h3>${groupBy(left.filter(k=>!k.amb),k=>plainName(k.holder)).map(([,list])=>lvRec(list[0].holder,sub(placeIn(j,list[0].holder),kitsIn(j,list)),LV.un,'wait')).join('')}${left.filter(k=>k.amb).map(k=>lvRec(boxCar(k.amb),sub(BT.title,LV.inDaily),LV.un,'wait')).join('')}`:''}
+    ${loose(LV.noUnit,noUnit)}${loose(LV.other,other)}${loose(LV.free,free)}${j.loose.length?`<p class="sub">${LV.looseAbout}</p>`:''}</div>${lvFold('done',LV.done,[...people,...boxes])}`;
+}
+/** @param {object} j - From the sheet. @returns {string} HTML of the daily and weekly checks of the platoon's ambulances, and what they found. */
+function platoonChecks(j){
+  const now=weekOf(Date.now()), cars=carList().filter(a=>a.loc===j.loc), daily=j.daily.filter(c=>dayOf(c.at)===dayOf(Date.now())), own=j.own.filter(c=>weekOf(c.at)===now), weekly=[...j.weekly.filter(c=>weekOf(c.at)===now),...own];
+  const kits=(S.cfg.weekly?.kits||[]).filter(k=>!k.personal), at=(c,x)=>[c.person?ownerOf(c):whose(c),c.kit&&kitName(c,''),x.box].filter(Boolean).join(' · ');
+  const tile=a=>{ const c=daily.find(x=>x.team===a.n), n=c&&openItems(c); return `<div class="${!c?'':n?'n':'y'}"><bdi>${esc(carName(a))}</bdi> · ${esc(a.type)}<small>${!c?LV.notYet:n?WT.todo(n):DT.ok}</small></div>`; };
+  const lacks=lacksByTeam(weekly,daily), lines=part=>lacks.flatMap(t=>t[part].map(x=>lackRec(x,t.whose))), boxes=state=>daily.filter(c=>isBadBox(c.box)&&(c.box.state==='no')===state).map(c=>lvRec(BT.title,esc(whose(c)),CAR_BOX[c.box.state].label,'bad'));
+  const lackWeek=lines('weekly'), lackDay=[...lines('daily'),...boxes(false)];
+  const faults=[...[...weekly,...daily].flatMap(c=>c.faults.map(f=>lvRec(f.item,esc(at(c,f)),f.text,'bad'))),...boxes(true)];
+  const near=[...j.exps.filter(c=>!weekKit(c.kit)?.personal),...j.own].flatMap(c=>(c.exps||[]).filter(x=>expNear(x.exp)).map(x=>({x,at:at(c,x)}))).concat(daily.filter(c=>expNear(c.box?.exp)).map(c=>({x:{item:BT.title,exp:c.box.exp},at:whose(c)}))).sort((a,b)=>a.x.exp<b.x.exp?-1:1);
+  return `<div class="card"><h2>${LV.daily}</h2><div class="crews two">${cars.map(tile).join('')}</div></div>
+    ${kits.length?`<div class="card"><h2>${LV.weekly}</h2><table class="weeks"><thead><tr><th>${MT.one}</th>${kits.map(k=>`<th>${esc(k.short)}</th>`).join('')}</tr></thead><tbody>${cars.map(a=>`<tr><th class="car">${esc(carName(a))}</th>${kits.map(k=>weekCell(weekly.filter(c=>c.team===a.n),a.type,k)).join('')}</tr>`).join('')}</tbody></table></div>`:''}
+    ${foldHtml('lv lacks',`<h2>${LV.lacks} (${lackWeek.length+lackDay.length})</h2>`,`<p class="sub">${LV.only}</p>${fromHtml(WT.fromWeek,lackWeek)}${fromHtml(WT.fromDay,lackDay)}`,'card')}
+    ${lvFold('faults',LV.faults,faults,LV.only)}${lvFold('exp',LV.exp,near.map(({x,at:where})=>lvRec(x.item,esc(where),expText(x.exp),'bad')),LV.only)}<p class="sub" style="text-align:center">${LV.fill}</p>`;
+}
+/** @param {object} j - From the sheet. @returns {string} HTML of who else may see the platoon, for its commander. */
+function sharesHtml(j){
+  const row=p=>`<div class="row"><div class="rtop"><div class="name"><b>${esc(p.by)}</b><div class="sub">${[placeIn(j,p.by),p.view?LV.sees:LV.blind].filter(Boolean).map(esc).join(' · ')}</div></div><button type="button" class="switch" data-w="${esc(p.who)}" role="switch" aria-checked="${!!p.view}" aria-label="${esc(p.by)}"><i></i></button></div></div>`;
+  return `<div class="card" id="ls"><h2>${LV.who}</h2><p class="sub">${LV.whoAbout(j.unit)}</p>${j.holders.filter(p=>p.who).map(row).join('')||`<p class="sub">${LV.noOne}</p>`}<p class="sub">${LV.whoEnds}</p></div>`;
+}
+/** Lets someone see the platoon, or stops it. @param {HTMLButtonElement} b - Their switch. Side effects: network. Nothing is queued, so that a switch always shows what the sheet holds. */
+async function setShare(b){
+  if(busy||platoon.busy) return; let wrong=false; const unit=platoon.reply.unit;
+  busy=true;
+  const j=await adminSave(b,async()=>{ const reply=await post({action:'platoonShare',by:S.name,platoonCode:S.platoonCode,unit,who:b.dataset.w,on:b.getAttribute('aria-checked')!=='true'}).catch(()=>({ok:false,error:CT.noNet})); wrong=!!reply.wrongPlatoon; return reply; });
+  busy=false;
+  if(wrong) return lostPlatoonCode();
+  if(!j||platoon.reply?.unit!==unit) return;
+  platoon.reply.holders=j.holders; const box=$('#lv'); if(box) keepPlace(box,()=>drawPlatoon(box)); toast(CT.saved);
+}
+
 /* ============ PLATOONS AND AMBULANCES ============ */
 /* Two platoons take turns in each place, and the equipment stays there. An ambulance has a number that stays with it, in the place of the
    team, so its checks, expiry dates and bag number stay when a platoon is replaced: only its name changes. 1A is the ALS ambulance of
@@ -4425,7 +4619,7 @@ function vLackSheet(){ if(!lacks.checks) return closeLack(); vPaper({title:LK.ti
    Until the lead moves the company to platoons, checks go by a team and a typed car number, or by the list of version 27. */
 const UNITS=6, LETTERS={ALS:'A',BLS:'B'};
 const UT={
-  unit:n=>`לבנה ${n}`, which:'באיזו לבנה את/ה?', yourPlace:loc=>`המיקום שלך: ${loc}`, off:'לא בכוננות', noUnit:'בחר/י לבנה', by:n=>` (לבנה ${n})`,
+  unit:n=>`לבנה ${n}`, which:'באיזו לבנה את/ה?', yourPlace:loc=>`המיקום שלך: ${loc}`, off:'לא בכוננות', offNow:n=>`<b>לבנה ${n} לא בכוננות כרגע.</b>`, noUnit:'בחר/י לבנה', by:n=>` (לבנה ${n})`,
   ask:'<b>מעכשיו הכול לפי לבנות.</b> באיזו לבנה את/ה?', another:'לבנה אחרת',
   left:(was,now)=>`<b>לבנה ${was} ירדה מכוננות.${now?` לבנה ${now} החליפה אותה.`:''}</b>`, stillKit:no=>`ערכה מספר ${no} עדיין רשומה עליך.`, still:list=>`עדיין רשום עליך: ${list}.`,
   gaveKit:'מסרתי את הערכה', gave:'מסרתי את הציוד', staysKit:'הערכה נשארת אצלי', stays:'הציוד נשאר אצלי', moved:'עברתי ללבנה אחרת', given:'הציוד כבר לא רשום עליך',
@@ -4483,16 +4677,18 @@ function byLoc(list,locs=[]){
   const known=locs.length?locs:LOCS.filter(l=>list.some(a=>a.loc===l)), lost=list.filter(a=>!known.includes(a.loc));
   return [...(lost.length?[{loc:'',cars:lost}]:[]),...known.map(loc=>({loc,cars:list.filter(a=>a.loc===loc)}))];
 }
+/** @returns {object[]} The ambulances to choose from in the checks: every one, or for a commander those of their platoon while it is on standby. */
+const ownCars=()=>isCommander()?carList().filter(a=>onStandby(S.unit)&&a.loc===siteOf(S.unit).loc):carList();
 /** @param {object} a - A listed ambulance. @returns {object} It as what a check starts with, see S.crew. */
 const crewFrom=a=>({team:a.n,amb:a.n,type:a.type,car:a.car,loc:a.loc});
 /** @returns {object|null} The ambulance chosen here, as the lead's list has it now. Null when one has to be chosen, also after the lead changed how. */
 function crewNow(){
   const c=S.crew; if(!c||!!c.amb!==byPlace()) return null;
-  const a=c.amb&&carOf(c.amb); return !c.amb?c:a?crewFrom(a):null;
+  const a=c.amb&&ownCars().find(x=>x.n===c.amb); return !c.amb?c:a?crewFrom(a):null;
 }
 /** @param {object|null} open - The daily check under way. @returns {object} What the choice of an ambulance starts with: the one being checked, or the last one. */
 function firstPick(open){
-  const none={team:0,type:'',car:''}, a=byPlace()&&open&&carList().find(x=>sameCrew(open,crewFrom(x)));
+  const none={team:0,type:'',car:''}, a=byPlace()&&open&&ownCars().find(x=>sameCrew(open,crewFrom(x)));
   if(byPlace()) return a?crewFrom(a):crewNow()||none;
   return {...none,...crewNow(),...(open&&{team:open.team,type:open.type,car:open.car})};
 }
@@ -4580,8 +4776,9 @@ function wireMoved(){
 /** Draws the choice of an ambulance, the count screen, the platoons in settings or the lead's screen again after the list changed. A check under way, the "saved" screen and what the lead is changing stay. Side effects: may replace the screen. */
 function redrawCrew(){
   if(view==='company'&&$('#cr')&&!busy&&!plan) return go('company');
+  if(view==='platoon'&&!busy) return go('platoon');
   if(view==='count'&&ownKits()&&isIdle()) return go('count'); // the platoon may have been replaced
-  if(view==='setup'&&$('#wh')&&!busy){ drawWhere(); if($('#tm')&&$('#tm').matches('.cars')!==byPlace()) drawMine(); return; }
+  if(view==='setup'&&$('#wh')&&!busy){ drawRoles(); drawWhere(); if($('#tm')&&$('#tm').matches('.cars')!==byPlace()) drawMine(); return; }
   if(view!=='daily'||busy||$('#sst')||(S.weekly.on?!!weekNow():checkNow()?.step>=0)) return;
   go('daily');
 }
@@ -4600,6 +4797,8 @@ function showNoBag(){ const box=$('#ownNo'); box.classList.remove('hidden'); box
 /* ---- a person and their platoon ---- */
 /** @param {object} [site] - As sitesNow() gives it. None when the platoon serves nowhere now. @returns {number} When its last replacement was, which tells one from the next. */
 const swapAt=site=>Math.max(1,...(carsNow().turns||[]).filter(t=>t.loc===site?.loc).map(t=>t.at));
+/** @param {object[]} held - As holding() gives. @param {object} [site] - The place of this person's platoon. @returns {boolean} True when all of it was taken after the last replacement there, so there is nothing to hand over because of it. */
+const tookSince=(held,site)=>{ const at=swapAt(site); return at>1&&held.every(h=>(owned(h.part).at[h.k]||0)>at); };
 /** @returns {string} HTML above the count: what left this phone today, and what to settle about the platoon. */
 const countNotes=()=>goneNote()+unitNote();
 /**
@@ -4610,8 +4809,8 @@ function unitNote(){
   if(!byUnits()||!ownKits()||!S.role||S.again||hasDraft()||receiving()) return '';
   const box=(text,buttons)=>`<div class="note" id="unq">${text}<div class="stack">${buttons.map(([v,t],i)=>`<button type="button" data-u="${v}"${i?'':' class="soft"'}>${t}</button>`).join('')}</div></div>`;
   if(!S.unit) return box(UT.ask,[...(siteAt(S.site)?.pair||[]).map(n=>[n,UT.unit(n)]),['other',UT.another]]);
-  const site=siteOf(S.unit), held=holding(); if(onStandby(S.unit)||!held.length||S.stay===swapAt(site)) return '';
-  const kit=S.role==='medic';
+  const site=siteOf(S.unit), held=holding(); if(onStandby(S.unit)||!held.length||S.stay===swapAt(site)||tookSince(held,site)) return '';
+  const kit=isMedic(S.role);
   return box(`${UT.left(S.unit,site?.now)}<br>${kit?UT.stillKit(esc(held[0].no)):UT.still(esc(thingsIn(held.map(holdOut))))}`,[['gave',kit?UT.gaveKit:UT.gave],['stay',kit?UT.staysKit:UT.stays],['other',UT.moved]]);
 }
 /** Wires unitNote(). Side effects: writes phone storage, tells the sheet, and replaces the screen. */
@@ -4936,7 +5135,7 @@ const AT={
   checkT:'הכול נכון?', placeRow:'מקומות', safe:'שום דבר לא נמחק. הנתונים של ההפעלה הקודמת נשמרים בגיליון, בלשונית נפרדת.', code:'קוד אחראי/ת צר״פ', go:'התחלת ההפעלה',
   doneT:'ההפעלה מוכנה ✓', done:'הרשימה תתעדכן בכל טלפון כשיש קליטה. עכשיו אפשר לפתוח את ספירת הסמים.', later:'אפשר גם אחר כך, ממסך הפלוגה.',
   summary:'הלשונית "סיכום סמים" לא התעדכנה. כדאי לעדכן את המנהל.', draft:'יש בטלפון הזה ספירה פתוחה. קודם לשלוח אותה או ללחוץ בה "התחל מחדש".',
-  again:'התחילה הפעלה חדשה. צריך לבחור שוב את הערכה שעליך.',
+  again:'התחילה הפעלה חדשה. צריך לבחור שוב את הערכה שעליך.', againUnit:'התחילה הפעלה חדשה. צריך לבחור שוב את הלבנה שלך.',
 };
 /* The setup being filled in, or null. Only in memory: nothing changes for the company before the last step. */
 let start=null;
@@ -5287,7 +5486,7 @@ async function sendBatch(list){
 setInterval(()=>{ trySync().then(askOthers); if($('#shut')) refreshCompany(); },60000);
 /* Another open copy of the app may have changed the check on this screen. */
 addEventListener('storage',e=>{ if(e.key===KEY&&!busy) mergeChecks(e.newValue); });
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ takeStored(); trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); } });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ takeStored(); trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); if(view==='platoon') showPlatoon(); } });
 
 net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); refreshExps();
 }

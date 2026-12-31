@@ -4,6 +4,8 @@ const config = {
   unit: 'בדיקה',
   // Tells the app that the receiver keeps who holds each number, since version 25.
   holds: true,
+  // The roles that the receiver knows besides the first three, since version 38.
+  roles: ['event', 'platoon'],
   // Permanent equipment, sent with the lists since version 17.
   gear: { vest: [{ item: 'ציוד א', n: 1 }, { item: 'ציוד ב', n: 1 }], aran: [{ item: 'ציוד ג', n: 1 }, { item: 'ציוד ד', n: 2 }, { item: 'ציוד ה', n: 1 }] },
   // The daily check, sent with the lists since version 18.
@@ -66,4 +68,4 @@ const config = {
 const personal = [['vest', 'ווסט דמה א', 1], ['medic', 'ווסט דמה ב', 3]].map(([key, label, n]) => ({ key, label, short: label, n, personal: true,
   parts: [{ kind: 'stock', title: 'כיסים', items: [{ item: 'מלאי ו', n: 2, exp: true }] }] }));
 
-module.exports = { config, personal, CODE: 'TESTCODE', ADMIN_CODE: 'TESTADMIN', LEAD_CODE: 'TESTLEAD' };
+module.exports = { config, personal, CODE: 'TESTCODE', ADMIN_CODE: 'TESTADMIN', LEAD_CODE: 'TESTLEAD', PLATOON_CODE: 'TESTPLATOON' };

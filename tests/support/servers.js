@@ -1,7 +1,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { config, CODE, ADMIN_CODE, LEAD_CODE } = require('./kits');
+const { config, CODE, ADMIN_CODE, LEAD_CODE, PLATOON_CODE } = require('./kits');
 
 const ROOT = path.join(__dirname, '..', '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
@@ -148,11 +148,12 @@ const sameHold = (a, b) => a.kit === b.kit && +a.no === +b.no && (a.part || 'dru
  * @param {object} r - The stand-in receiver.
  * @param {object} body - The request.
  * @returns {object} The reply.
- * Side effects: changes `r.holds`.
+ * Side effects: changes `r.holds`, `r.roles` and `r.views`.
  */
 function holdReply(r, body) {
   if (body.action === 'holders') return { ok: true, holders: r.holds.filter(h => h.kit === body.kit && h.by && h.part === 'drugs').map(h => ({ no: h.no, by: h.by })) };
   if (body.act < (r.company?.activation?.at || 0)) return { ok: true, again: true };
+  notePerson(r, body);
   if (boxed(r)) body.kits = body.kits.filter(k => k.kit !== r.config.kits.tisp.name); // the box belongs to an ambulance
   const { by, phone, loc, unit } = body, who = { by, phone, loc, ...(unit && { unit }) }, own = h => h.phone === phone, at = k => r.holds.find(h => sameHold(h, k));
   const put = (k, holder) => { const h = at(k); if (h) Object.assign(h, holder, { at: Date.now() }); else r.holds.push({ kit: k.kit, no: k.no, part: k.part, ...holder, at: Date.now() }); };
@@ -161,7 +162,7 @@ function holdReply(r, body) {
   if (body.action === 'holdCheck') {
     free(body.kits); const lost = body.kits.filter(k => at(k) && (at(k).by ? !own(at(k)) : own(at(k))));
     body.kits.filter(k => !lost.includes(k)).forEach(k => put(k, who));
-    return { ok: true, lost: lost.map(k => ({ kit: k.kit, no: k.no, part: k.part, to: at(k).by })) };
+    return { ok: true, lost: lost.map(k => ({ kit: k.kit, no: k.no, part: k.part, to: at(k).by })), ...(r.views[body.phone] && { view: r.views[body.phone] }) };
   }
   const kits = [...body.kits]; let no = 0;
   if (body.auto) {
@@ -174,6 +175,40 @@ function holdReply(r, body) {
   if (taken.length) return { ok: true, taken: taken.map(({ kit, no: n, part, by: holder }) => ({ kit, no: n, part, by: holder, same: holder === by })) };
   free(kits); kits.forEach(k => put(k, who));
   return { ok: true, held: kits, ...(no && { no }) };
+}
+
+/** @param {object} r - The stand-in receiver. @param {string} phone @returns {boolean} True for an event manager's phone. */
+const isEvent = (r, phone) => r.roles[phone] === 'event';
+/** Keeps a phone's role, and ends its view of a platoon when the role or the platoon changed, as Code.js does. @param {object} r - The stand-in receiver. @param {object} body - A `hold` or `holdCheck`. Side effects: changes `r.roles` and `r.views`. */
+function notePerson(r, { phone, role, unit }) {
+  if (role) r.roles[phone] = role;
+  if (r.views[phone] && (r.views[phone] !== unit || !['mtb', 'event'].includes(r.roles[phone]))) delete r.views[phone];
+}
+/** @param {object} r - The stand-in receiver. @param {number} unit @param {boolean} commander @returns {object[]} Who has kits of a platoon, as Code.js returns them. `who` is the phone here, and a code made from it there. */
+function platoonHolders(r, unit, commander) {
+  const bags = [r.config.kits.vest.name, r.config.kits.aran.name], people = new Map();
+  for (const { kit, no, part, by, phone } of r.holds.filter(h => h.by && h.unit === unit)) people.set(phone, { by, phone, kits: [...(people.get(phone)?.kits || []), { kit, no, part }] });
+  return [...people.values()].map(p => ({ by: p.by, event: isEvent(r, p.phone), kits: p.kits,
+    ...(commander && (isEvent(r, p.phone) || p.kits.some(k => bags.includes(k.kit))) && { who: p.phone, view: r.views[p.phone] === unit }) }));
+}
+/**
+ * Answers a commander, or someone let in, as Code.js does. Its checks are tested in sfira-backend.
+ * @param {object} r - The stand-in receiver. @param {object} body - The request. @returns {object} The reply.
+ * Side effects: changes `r.views`, and keeps the questions in `r.platoonAsks`.
+ */
+function platoonReply(r, body) {
+  const { unit, phone, platoonCode } = body;
+  if (platoonCode !== r.platoonCode && (platoonCode || body.action !== 'platoonView')) return { ok: false, error: 'קוד מפקדי לבנות שגוי', wrongPlatoon: true };
+  if (body.action === 'platoonLogin') return { ok: true };
+  if (body.action === 'platoonShare') { if (body.on) r.views[body.who] = unit; else delete r.views[body.who]; return { ok: true, holders: platoonHolders(r, unit, true) }; }
+  r.platoonAsks.push(body);
+  if (!platoonCode && r.views[phone] !== unit) return { ok: true, ended: true };
+  const { sites, list } = r.company.cars, site = sites.find(s => s.pair.includes(unit)), here = site?.now === unit, cars = here ? list.filter(a => a.loc === site.loc) : [];
+  const all = leadCount(r).kits.map(k => ({ ...k, unit: r.holds.find(h => h.by && sameHold(h, { kit: r.config.kits[k.kit].name, no: k.no }))?.unit || 0 })), mine = c => cars.some(a => a.n === c.team);
+  return { ok: true, company: structuredClone(r.company), clock: r.now?.() || Date.now(), unit, loc: site?.loc || '', now: site?.now || 0, lists: r.config.kits, holders: platoonHolders(r, unit, !!platoonCode),
+    kits: all.filter(k => (k.amb ? cars.some(a => a.n === k.amb) : k.holder && k.unit === unit)),
+    loose: here ? all.filter(k => !k.amb && (['vest', 'aran'].includes(k.kit) && cars.some(a => a.bag === k.no) ? !k.holder || k.unit !== unit : k.holder && !k.unit && k.place === site.loc)) : [],
+    daily: checksReply(r, 'daily').filter(mine), weekly: checksReply(r, 'weekly').filter(mine), exps: expsReply(r).filter(mine), own: here ? people(r).checks : [] };
 }
 
 /** Writes who holds what was received, as Code.js does. @param {object} r - The stand-in receiver. @param {object[]} records Side effects: changes `r.holds`. */
@@ -380,6 +415,7 @@ function teamless(r, wanted) {
  * `holds` is who holds each number: kit, no, part, by, phone and loc. Delete `config.holds` to answer like a script from before version 25.
  * `company.cars` are the ambulances by place. Delete it to answer like a script from before version 27. `suggested` is the first list the lead gets, `pairs` the platoons that take turns in each place, and `places` the ambulance chosen for an unclear check, by its id.
  * `lackStates` is what the lead said about shortages, by kit and item.
+ * `roles` is the role of each phone, `views` the platoon that a commander let it see, `platoonCode` the commanders' code and `platoonAsks` the questions about a platoon's state.
  * `rows` is what the sheet holds for a kit, and `admin` keeps the admin requests that had the right admin code.
  * @returns {Promise<object>} The server plus `mode`, `config`, `log` (reports kept), `posts` (ids in each request)
  *   and `release`.
@@ -397,6 +433,7 @@ async function startReceiver() {
       if (body.action === 'config') return reply(lists(r.config));
       if (body.action === 'company') { r.companyAsks++; return reply({ ok: true, ...(r.company && { company: r.company }), ...(r.now && { now: r.now() }) }); }
       if (body.action?.startsWith('lead')) return reply(r.company ? leadReply(r, body) : { ok: true, received: [] });
+      if (body.action?.startsWith('platoon')) return reply(platoonReply(r, body));
       if (['hold', 'holdCheck', 'holders'].includes(body.action)) {
         const answer = holdReply(r, body);
         return r.mode === 'loseReply' ? req.socket.destroy() : reply(answer);
@@ -417,7 +454,7 @@ async function startReceiver() {
       reply({ ok: true, received, ...(!r.beforeHandovers && { hands: received }), missing: missingIn(r, body.records) });
     });
   });
-  return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], holds: [], photos: [], asks: [], counting: [], old: false, lead: [], companyAsks: 0,
+  return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], holds: [], photos: [], asks: [], counting: [], roles: {}, views: {}, platoonCode: PLATOON_CODE, platoonAsks: [], old: false, lead: [], companyAsks: 0,
     company: { opened: Date.now(), closed: 0, auto: [], handover: true, activation: { id: '', at: 0 }, cars: { on: false, rev: 0, id: '', last: 0, list: [] } }, places: {}, lackStates: {}, suggested: [], pairs: {},
     rows: [{ sub: '', drug: 'פריט א', tak: 9, count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א', status: 'חסר' }], release: () => {} });
 }

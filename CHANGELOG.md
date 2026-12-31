@@ -2,12 +2,19 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
-## Version 39
+## Version 43
 
 - In הפלוגה the equipment lead has one list, "חוסרים ותקפים", instead of the separate lists of the weekly check. It says since when each item is missing, also from earlier weeks, and what expired is at the top in red.
 - The lead marks each shortage as "הוזמן", "מוכן לניפוק" or "הושלם". It stays in the list until the next weekly check of that kit finds the item.
 - The list goes by platoon or by item, with a search, and can be sent as a PDF.
 - A tap on a team or an ambulance in the table of the weekly check opens all its results.
+
+## Version 38
+
+- A new role in הגדרות, "מפקד/ת לבנה". With the commanders' code it opens "הלבנה שלי": who counted and who did not, the daily and weekly checks, and what is missing in that platoon. A commander does the checks of the platoon's ambulances and does not count drugs.
+- A new role, "מנהל/ת אירוע", which is exactly like a medic for the kit, its number and the drug count.
+- A commander can let the senior medics and event managers of the platoon see "הלבנה שלי" too. They only look, and the commander can take it back.
+- In הגדרות every platoon can be chosen, also one that is not on standby. It says "לא בכוננות".
 
 ## Version 37
 
