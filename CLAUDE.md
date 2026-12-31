@@ -51,6 +51,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Without `S.cfg.holds` the receiver is from before version 25, and everything about holders stays off.
 - The names of the equipment (`gear`, `daily` and `weekly`) are private kit data, like the drugs: they come from the receiver and never appear here.
 - A check (`part: 'daily'` or `part: 'weekly'`) is not a drug count: read drug reports through `ofDrugs()`. It never blocks or is blocked by counting, and an optional item is never a shortage.
+- The lead can look at yesterday's daily checks (`dayLook`). They never go into `sheetChecks`, because everything else is about today, and `dayTurned()` asks again when the day changed. A reply with no `day` is about today only.
 - A screen can stay open overnight, so every change to a check asks `checkEnded()` or `weekEnded()` first.
 - Expiries of the weekly check (`exps`, kept in `S.weekExps`) are filled in from the last check of that kit. Read them through `lineMarks()`: `''` means that none is written on the item, null that a person cleared it. Never fill in a quantity there either.
 - Never write "חתום" about a closed kit or box where soldiers see it. The words are in `SEAL`: "בפלומבה או בשקית".
