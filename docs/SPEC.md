@@ -57,7 +57,7 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 | Platoon commander ("מפקד/ת לבנה") | `platoon` | The commanders' code, once, and a platoon | No kit and no count. See "The state of a platoon" |
 | Company medical equipment lead | `q` | The lead's code, once | Every kit, in storage mode |
 
-The event manager and the platoon commander are offered only when the receiver names them in `roles`, and the commander only in a company that goes by platoons. An event manager is never required, and there may be several.
+The event manager and the platoon commander are offered only when the receiver names them in `roles`, and the commander only in a company that goes by platoons. A commander on a phone whose company has none any more is told so on saving. An event manager is never required, and there may be several.
 
 The app looks up the kit keys `vest`, `aran`, `tisp` and `medic` by name, so the receiver must keep them.
 
@@ -380,7 +380,7 @@ Soldiers tap an ambulance in a list that is grouped by platoon and place. They c
 When two leads change the list, the second is told that it changed, and nothing is saved.
 
 **Soldiers**
-- In settings, soldiers choose one of all the platoons, those on standby first. The others say "לא בכוננות", and so does a note after choosing one. The place is the one where the platoon serves. A kit chosen together with such a platoon stays with its holder, and the app does not ask about it before the next replacement.
+- In settings, soldiers choose one of all the platoons, those on standby first. The others say "לא בכוננות", and so does a note after choosing one. The place is the one where the platoon serves. A kit chosen together with such a platoon, or taken after the replacement, stays with its holder, and the app does not ask about it before the next replacement.
 - Someone who set up the app before the platoons is asked for theirs above the count, with one tap. The app never guesses it from the place, because the platoon may have been replaced since.
 - After a replacement, whoever belongs to the platoon that left and still has equipment is asked about it above the count. "מסרתי" gives up its numbers, also with no reception, and then the sheet hears of it later. "נשאר אצלי" keeps them, and the app does not ask again before the next replacement. "עברתי ללבנה אחרת" opens settings. This never appears during a count or a handover.
 - A check that another platoon made says so beside the name, such as "(לבנה 3)", when that is known. It still counts for this week.
@@ -408,7 +408,7 @@ In the בדיקות tab a commander chooses only among the ambulances of the pla
 **Who else sees it.** At the bottom of the screen the commander has a switch for each senior medic with a vest or an אר״ן bag, and each event manager, of the platoon. It is off until the commander turns it on. It needs reception and is never queued, and it is logged in `יומן שינויים`.
 
 - Whoever is let in gets the same tab beside the count, without the switches and with no code. The receiver knows them by their phone.
-- It ends when the commander turns it off, when the person moves to another platoon or to another role, or when a new activation starts. It stays when the platoon leaves standby.
+- It ends when the commander turns it off, when the person moves to another platoon or to a role that cannot be let in, or when a new activation starts. It stays when the platoon leaves standby.
 - When it ended, the tab says so once, and goes away after "הבנתי". After a new activation it goes away without a word, together with the kits.
 - When someone moves with no reception, or with no kit, the app tells the sheet as soon as it can, so that the permission does not come back by itself.
 - The tab appears when the app next asks about the person's numbers, at the latest when it comes back to the screen.

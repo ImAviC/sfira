@@ -394,3 +394,20 @@ test('someone can sign up to a platoon that is not on standby, and is not asked 
   platoons(receiver); await comeBack(phone);
   await expect(phone.page.locator('#unq')).toContainText('לבנה 5 ירדה מכוננות.'); // replaced again since
 });
+
+test('a kit taken after the replacement is not asked about', async ({ phone, receiver }) => {
+  platoons(receiver);
+  await medic(phone);
+  replaced(receiver); await comeBack(phone);
+  await phone.page.click('#unq [data-u="gave"]');
+  await expect(phone.page.locator('#unq')).toHaveCount(0);
+  await phone.tab('setup');
+  await phone.page.uncheck('#off'); await phone.page.click('[data-own="known"]'); await phone.page.selectOption('#mm', '4'); await phone.page.click('#sv');
+  await expect.poll(async () => (await phone.stored()).mine.medic).toBe('4');
+  await expect(phone.page.locator('#go')).toBeVisible();
+  await expect(phone.page.locator('#unq')).toHaveCount(0);
+  platoons(receiver); await comeBack(phone);
+  await expect.poll(() => phone.page.evaluate(() => JSON.parse(localStorage.getItem('sfira.company')).company.cars.sites[1].now)).toBe(3);
+  replaced(receiver); await comeBack(phone);
+  await expect(phone.page.locator('#unq')).toContainText('מספר 4');
+});

@@ -637,7 +637,7 @@ async function saveSettings(me=false){
   if(busy) return;
   takeStored(); // another open copy may have changed the numbers
   const b=$('#sv'), r=roleNow(), name=$('#nm').value.trim(), site=siteNow(), unit=r==='q'?0:unitNow(); clearErr(); $('#tk').innerHTML='';
-  if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl')); if(asksUnit()&&!unit) return errAt(b,UT.noUnit,$('#un')); if(!site) return errAt(b,'בחר/י מיקום',$('#wh'));
+  if(!name) return errAt(b,'מלא/י שם',$('#nm')); if(!r) return errAt(b,'בחר/י תפקיד',$('#rl')); if(r==='platoon'&&!byUnits()) return errAt(b,LV.noPlatoons); if(asksUnit()&&!unit) return errAt(b,UT.noUnit,$('#un')); if(!site) return errAt(b,'בחר/י מיקום',$('#wh'));
   const {want,auto,err,el}=chosenKits(r), who={r,name,site,unit}, receives=isMedic(r)&&ownKit==='recv'; if(err) return errAt(b,err,el);
   if(r==='q'&&!await enterLead(b,$('#lc'))) return;
   if(r==='platoon'&&!await enterPlatoon(b,$('#pc'))) return;
@@ -4271,7 +4271,7 @@ function weekHtml(checks){
 const LV={
   title:'הלבנה שלי', code:'קוד מפקדי לבנות (פעם אחת, צריך קליטה)', noCode:'הזן/י את קוד מפקדי הלבנות', newCode:'קוד מפקדי הלבנות השתנה. צריך להזין אותו שוב.', noNet:'אין חיבור לגיליון. צריך קליטה כדי לראות את מצב הלבנה.', updated:at=>`עודכן ב-${at}`,
   off:unit=>`<b>לבנה ${unit} לא בכוננות.</b>`, by:unit=>` לבנה ${unit} החליפה אותה.`, left:n=>`ציוד שעדיין רשום על אנשי הלבנה (${n})`, noLeft:'לא רשום ציוד על אנשי הלבנה ✓', notGiven:'לא נמסר',
-  count:'ספירת סמים', since:day=>`נספר מיום ${day}`, nobody:'עוד לא רשומות ערכות על אנשי הלבנה.', notDone:'לא ספרו', un:'לא נספר', inDaily:'נספר בבדיקה היומית', notFine:'לא תקין', done:'ספרו', by1:name=>`ספר/ה: ${name}`, noUnit:'רשומים במקום הזה, ועוד לא בחרו לבנה', other:'תיקים של האמבולנסים שרשומים על אנשי לבנה אחרת', free:'תיקים של האמבולנסים שלא רשומים על אף אחד', wasDone:'נספר', looseAbout:'לא נכללים במספר למעלה.',
+  count:'ספירת סמים', since:day=>`נספר מיום ${day}`, nobody:'עוד לא רשומות ערכות על אנשי הלבנה.', notDone:'לא ספרו', un:'לא נספר', inDaily:'נספר בבדיקה היומית', notFine:'לא תקין', done:'ספרו', by1:name=>`ספר/ה: ${name}`, noPlatoons:'עדיין לא הוגדרו לבנות בפלוגה', noUnit:'רשומים במקום הזה, ועוד לא בחרו לבנה', other:'תיקים של האמבולנסים שרשומים על אנשי לבנה אחרת', free:'תיקים של האמבולנסים שלא רשומים על אף אחד', wasDone:'נספר', looseAbout:'לא נכללים במספר למעלה.',
   state:{'חסר':'חוסר'},
   daily:'בדיקה יומית היום', weekly:'בדיקה שבועית, השבוע', notYet:'עוד לא נבדק', lacks:'מה חסר בציוד', only:'רק ממה שכבר נבדק.', faults:'לא תקין', exp:'תוקף שעבר או קרוב', fill:'להשלמת ציוד פונים לאחראי/ת הצר״פ.',
   who:'מי עוד רואה את מצב הלבנה?', whoAbout:unit=>`מט״בים ומנהלי אירוע של לבנה ${unit}. הם רק רואים את המצב, ולא משנים כלום.`, sees:'רואה את מצב הלבנה', blind:'לא רואה', whoEnds:'ההרשאה נגמרת לבד כשעוברים ללבנה אחרת. כאן מופיע רק מי שרשומה עליו/ה ערכה או תיק.', noOne:'עוד אין מי להוסיף.',
@@ -4602,6 +4602,8 @@ function showNoBag(){ const box=$('#ownNo'); box.classList.remove('hidden'); box
 /* ---- a person and their platoon ---- */
 /** @param {object} [site] - As sitesNow() gives it. None when the platoon serves nowhere now. @returns {number} When its last replacement was, which tells one from the next. */
 const swapAt=site=>Math.max(1,...(carsNow().turns||[]).filter(t=>t.loc===site?.loc).map(t=>t.at));
+/** @param {object[]} held - As holding() gives. @param {object} [site] - The place of this person's platoon. @returns {boolean} True when all of it was taken after the last replacement there, so there is nothing to hand over because of it. */
+const tookSince=(held,site)=>{ const at=swapAt(site); return at>1&&held.every(h=>(owned(h.part).at[h.k]||0)>at); };
 /** @returns {string} HTML above the count: what left this phone today, and what to settle about the platoon. */
 const countNotes=()=>goneNote()+unitNote();
 /**
@@ -4612,7 +4614,7 @@ function unitNote(){
   if(!byUnits()||!ownKits()||!S.role||S.again||hasDraft()||receiving()) return '';
   const box=(text,buttons)=>`<div class="note" id="unq">${text}<div class="stack">${buttons.map(([v,t],i)=>`<button type="button" data-u="${v}"${i?'':' class="soft"'}>${t}</button>`).join('')}</div></div>`;
   if(!S.unit) return box(UT.ask,[...(siteAt(S.site)?.pair||[]).map(n=>[n,UT.unit(n)]),['other',UT.another]]);
-  const site=siteOf(S.unit), held=holding(); if(onStandby(S.unit)||!held.length||S.stay===swapAt(site)) return '';
+  const site=siteOf(S.unit), held=holding(); if(onStandby(S.unit)||!held.length||S.stay===swapAt(site)||tookSince(held,site)) return '';
   const kit=isMedic(S.role);
   return box(`${UT.left(S.unit,site?.now)}<br>${kit?UT.stillKit(esc(held[0].no)):UT.still(esc(thingsIn(held.map(holdOut))))}`,[['gave',kit?UT.gaveKit:UT.gave],['stay',kit?UT.staysKit:UT.stays],['other',UT.moved]]);
 }

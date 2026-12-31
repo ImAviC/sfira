@@ -314,3 +314,12 @@ test('a commander can choose a platoon that is not on standby on a new phone', a
   platoons(receiver); await commander(phone, 1);
   await expect(phone.page.locator('#lv')).toContainText('לבנה 1 לא בכוננות. לבנה 2 החליפה אותה.');
 });
+
+test('a commander is told when the company has no platoons any more', async ({ phone, receiver }) => {
+  platoons(receiver); await commander(phone);
+  receiver.company.cars = { ...receiver.company.cars, rev: 9, on: false, sites: [] };
+  await comeBack(phone);
+  await expect.poll(() => phone.page.evaluate(() => JSON.parse(localStorage.getItem('sfira.company')).company.cars.sites.length)).toBe(0);
+  await phone.tab('setup'); await phone.page.click('#st button'); await phone.page.click('#sv');
+  await expect(phone.error()).toContainText('עדיין לא הוגדרו לבנות');
+});
