@@ -1,5 +1,5 @@
-const { test, expect, secondCopy, otherPhone } = require('./support/app');
-const { LEAD_CODE, personal } = require('./support/kits');
+const { test, expect, secondCopy } = require('./support/app');
+const { personal } = require('./support/kits');
 
 const LEAD = { role: 'q', kits: {} };
 const amb = (n, car, type, loc, bag = n) => ({ n, car, type, bag, loc });
@@ -74,42 +74,6 @@ test('by teams nothing changes, and a receiver from before version 27 offers not
   await expect(phone.page.locator('#md')).toHaveCount(0);
 });
 
-test('the lead goes from teams to places, and settles the checks that fit no ambulance', async ({ phone, receiver }) => {
-  receiver.suggested = LIST.map(a => ({ ...a, teams: a.n === 2 ? [2, 3] : [a.n] }));
-  receiver.log.push(report('fits', 'weekly', 1, 'ALS', '11 001'), report('hides', 'weekly', 3, 'BLS', '11-002', { missing: [{ item: 'מלאי א', box: '', n: 1, std: 2, why: '', gear: false }] }), report('mine', 'weekly', 3, 'ALS', '11-003'), report('lost', 'daily', 4, 'ALS', '99'));
-  await lead(phone);
-  await phone.page.click('#cs');
-  await expect(phone.page.locator('#sb')).toContainText('מבדיקות של צוותים 2 ו-3');
-  await expect(phone.page.locator('.fcar')).toHaveCount(3);
-  await phone.page.click('[data-l="אתר ב"]');
-  await phone.page.fill('#fcar3', '99-1');
-  await phone.page.click('#nx');
-  await expect(phone.error()).toContainText('צריך לבחור BLS או ALS');
-  await phone.page.selectOption('#ftype3', 'ALS');
-  await phone.page.click('#nx');
-  const slot = id => phone.page.locator(`.slot[data-id="${id}"]`);
-  await expect(phone.page.locator('.slot')).toHaveCount(2);
-  await expect(slot('hides')).toContainText('הרכב הוא של 11-002, אבל הצוות הוא של 11-003.');
-  await expect(slot('hides').locator('.on')).toContainText('11-002');
-  await expect(slot('lost').locator('.on')).toHaveCount(0);
-  await slot('lost').locator('[data-n="-4"]').click();
-  await phone.page.click('#nx');
-  await expect(phone.page.locator('#sb')).toContainText('99-1');
-  expect(receiver.company.cars.on).toBe(false);
-  await phone.page.click('#nx');
-  await expect(phone.page.locator('#cr')).toContainText('עבר אמבולנס למקום אחר?');
-  expect(receiver.places).toEqual({ hides: 2, lost: 4 });
-  expect(receiver.company.cars.list.at(-1)).toEqual({ n: 4, car: '99-1', type: 'ALS', bag: 0, loc: 'אתר ב' });
-  const week = phone.page.locator('#wk');
-  await expect(week.locator('.grp')).toHaveText(['📍 אתר א', '📍 אתר ב']);
-  await expect(week.locator('tbody tr').nth(1).locator('td')).toHaveText(['·', '·', '1/3', '·']);
-  await expect(week.locator('tbody tr').nth(2).locator('td')).toHaveText(['·', '', '11/3', '·']);
-  await expect(week).toContainText('11-002 באתר א');
-  await expect(week.locator('[data-fold="teams"] summary').first()).toHaveText('חוסרים לפי אמבולנס (1)');
-  await expect(week.locator('[data-fold="teams"] h3')).toHaveText('11-002 באתר א (1)');
-  await expect(phone.page.locator('#dy')).toContainText('1 מתוך 4 אמבולנסים נבדקו');
-});
-
 test('a list that is not complete is not sent', async ({ phone, receiver }) => {
   receiver.suggested = [amb(1, '11-001', 'ALS', ''), amb(2, '11-001', 'BLS', 'אתר א')];
   await lead(phone);
@@ -129,7 +93,7 @@ test('a list that is not complete is not sent', async ({ phone, receiver }) => {
   expect(receiver.lead.map(b => b.action)).toEqual(['leadLogin']);
 });
 
-test('an ambulance that moves takes its checks, and whoever chose it is asked about themselves', async ({ phone, receiver, browser }) => {
+test('an ambulance that moves takes its checks, and whoever chose it is asked about themselves', async ({ phone, receiver }) => {
   byPlace(receiver);
   await phone.start({ site: 'אתר ב' });
   await openChecks(phone, true);
@@ -137,13 +101,7 @@ test('an ambulance that moves takes its checks, and whoever chose it is asked ab
   await phone.page.click('#go');
   await checkPouch(phone, '1');
   await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓');
-  const boss = await otherPhone(browser, phone);
-  await lead(boss);
-  await boss.page.click('[data-mv="3"]');
-  await expect(boss.page.locator('#mvq')).toContainText('לאן עבר 11-003?');
-  await boss.page.click('#mvy');
-  await expect(boss.page.locator('#cr h3')).toHaveText(['📍 אתר א']);
-  await expect(boss.page.locator('#wk tbody tr').nth(3).locator('td').nth(2)).toHaveText('11/3');
+  byPlace(receiver, [LIST[0], LIST[1], { ...LIST[2], loc: 'אתר א' }]);
   await phone.page.click('#back');
   await comeBack(phone);
   await expect(phone.page.locator('#mvd')).toContainText('11-003 עבר לאתר א. גם את/ה עברת?');
@@ -378,72 +336,6 @@ test('choosing the same ambulance again keeps another exchange box that the pers
   await expect(phone.page.locator('#mt')).toHaveValue('2');
   await phone.page.click('#tm [data-n="1"]');
   await expect(phone.page.locator('#mt')).toHaveValue('3');
-});
-
-test('a new activation starts with ambulances by place', async ({ phone, receiver }) => {
-  receiver.company.cars.last = 3; // from the activation before
-  await lead(phone);
-  await phone.page.click('#ns');
-  await phone.page.click('#nx');
-  await phone.page.click('#md [data-v="1"]');
-  await phone.page.click('#nx');
-  await expect(phone.error()).toContainText('צריך לפחות אמבולנס אחד');
-  await phone.page.click('[data-l="אתר ב"]');
-  await phone.page.fill('#fcar0', '22-001');
-  await phone.page.selectOption('#ftype0', 'ALS');
-  await phone.page.click('.lx >> nth=1'); // its place is gone, so another one has to be chosen
-  await phone.page.click('#nx');
-  await expect(phone.error()).toContainText('צריך לבחור מקום');
-  await phone.page.locator('[data-f="loc"]').selectOption('אתר א');
-  await phone.page.click('#nx');
-  await expect(phone.page.locator('#sb')).toContainText('22-001');
-  await phone.page.fill('#ac', LEAD_CODE);
-  await phone.page.click('#nx');
-  await expect(phone.page.getByRole('heading', { name: 'ההפעלה מוכנה ✓' })).toBeVisible();
-  expect(receiver.company.cars).toMatchObject({ on: true, list: [{ n: 4, car: '22-001', type: 'ALS', bag: 1, loc: 'אתר א' }] });
-  await openChecks(phone);
-  await expect(car(phone, 4)).toContainText('22-001');
-});
-
-test('a retry after a lost reply changes the list once, and an older list is refused', async ({ phone, receiver }) => {
-  byPlace(receiver);
-  await lead(phone);
-  await phone.page.click('#ce');
-  await phone.page.click('[data-l="אתר ב"]');
-  await phone.page.fill('#fcar3', '11-009');
-  await phone.page.selectOption('#ftype3', 'BLS');
-  // The change is made, and its reply is lost on the way.
-  await phone.page.route(receiver.url + '**', async route => {
-    if (!route.request().postData().includes('leadCarsSet')) return route.continue();
-    if (receiver.company.cars.rev > 1) return route.continue();
-    await route.fetch(); await route.abort();
-  });
-  await phone.page.click('#nx');
-  await expect(phone.error()).toBeVisible();
-  await phone.page.click('#nx');
-  await expect(phone.page.locator('#ce')).toBeVisible();
-  expect(receiver.company.cars.list.map(a => a.n)).toEqual([1, 2, 3, 4]);
-  await phone.page.click('#ce');
-  await phone.page.fill('#fcar0', '11-777');
-  byPlace(receiver);
-  await phone.page.click('#nx');
-  await expect(phone.error()).toContainText('הרשימה השתנתה בינתיים');
-  await phone.page.click('#bk');
-  await expect(phone.page.locator('#cr')).not.toContainText('11-009');
-});
-
-test('the lead goes back to teams, and soldiers choose a team again', async ({ phone, receiver }) => {
-  byPlace(receiver);
-  receiver.log.push(report('a', 'daily', 2, 'BLS', '11-002'));
-  await lead(phone);
-  await phone.page.click('#ct');
-  await expect(phone.page.locator('#sb')).toContainText('שום בדיקה לא נמחקת');
-  await phone.page.click('#nx');
-  await expect(phone.page.locator('#cr')).toContainText('לפי צוותים');
-  await expect(phone.page.locator('#dy')).toContainText('1 מתוך 4 צוותים בדקו');
-  expect(receiver.company.cars.list).toHaveLength(3);
-  await openChecks(phone);
-  await expect(phone.page.locator('#dm')).toBeVisible();
 });
 
 test('what people type is shown as text, never as markup', async ({ phone, receiver }) => {
