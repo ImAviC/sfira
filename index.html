@@ -243,7 +243,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='44';
+const VER='45';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -3443,8 +3443,10 @@ function dayHtml(wait,checks){
   const crew=(team,name=team,none=DT.none)=>{ const c=of.get(team), n=c&&openItems(c); return `<button type="button" data-crew="${team}" aria-expanded="${team===chosen}" class="${!c?'':n?'n':'y'} ${team===chosen?'open':''}">${name}<small>${!c?none:n?DT.todo(n):DT.ok}${c?.note?` · ${DT.noteOf}`:''}</small></button>`; };
   const detail=(teams,name)=>teams.includes(chosen)?dayDetail(of.get(chosen),name(chosen)):'';
   const teams=Array.from({length:all},(_,i)=>i+1), typed=n=>{ const c=of.get(n); return [`${DT.team} ${n}`,c?.type,c?.car].filter(Boolean).join(' · '); }, listed=n=>{ const a=carOf(n); return [...new Set([carName(a),a.type,a.car])].join(' · '); };
-  const crews=byPlace()?byLoc(carList()).map(({loc,cars})=>`<h3>${placeName(loc)}</h3><div class="crews two">${cars.map(a=>crew(a.n,`<bdi>${esc(carName(a))}</bdi> · ${esc(a.type)}`,MT.none)).join('')}</div>${detail(cars.map(a=>a.n),listed)}`).join('')
-    :`<div class="chips crews">${teams.map(n=>crew(n)).join('')}</div>${detail(teams,typed)}`;
+  const placed=()=>byLoc(carList()).map(({loc,cars})=>`<h3>${placeName(loc)}</h3><div class="crews two">${cars.map(a=>crew(a.n,`<bdi>${esc(carName(a))}</bdi> · ${esc(a.type)}`,MT.none)).join('')}</div>${detail(cars.map(a=>a.n),listed)}`).join('');
+  const grid=(tiles,below)=>`<div class="chips crews">${tiles.join('')}</div>${below}`;
+  const crews=byUnits()?grid(byName(carList()).map(a=>crew(a.n,`<bdi>${esc(carName(a))}</bdi>`,MT.none)),detail(carList().map(a=>a.n),n=>`${listed(n)} · ${carOf(n).loc}`))
+    :byPlace()?placed():grid(teams.map(n=>crew(n)),detail(teams,typed));
   const list=checks.flatMap(c=>dayLines(c,whereIs(c)));
   return `<div class="card">${head}<p class="sub">${byPlace()?MT.did(carList().filter(a=>of.has(a.n)).length,carList().length):DT.did(checks.length,all)}. ${byPlace()?DT.tapCar:DT.tapTeam}</p>${crews}</div>
     ${foldCard('daily',back?DT.fixBefore:DT.fix,list)||(checks.length?`<div class="card"><h2>${back?DT.fixBefore:DT.fix}</h2><p class="ok">${back?DT.nothingBefore:DT.nothing}</p></div>`:'')}`;
@@ -4737,6 +4739,8 @@ const carList=()=>carsNow()?.list||[];
 const isPlaced=x=>!!x.amb===byPlace();
 /** @param {number} n @returns {object|undefined} A listed ambulance. */
 const carOf=n=>carList().find(a=>a.n===n);
+/** @param {object[]} list - Ambulances. @returns {object[]} The same ones, 1A, 1B, 2A and so on. */
+const byName=list=>[...list].sort((a,b)=>carName(a).localeCompare(carName(b),'en',{numeric:true}));
 /** @param {string} loc @returns {string} HTML of a place above its ambulances, with its platoon. */
 const placeName=loc=>`${siteAt(loc)?`${UT.unit(siteAt(loc).now)} · `:''}📍 ${esc(loc||MT.noLoc)}`;
 /** @param {object[]} list - Ambulances. @param {string[]} [locs] - Places that appear also when they are empty. @returns {{loc: string, cars: object[]}[]} By place, in the order of the lists. An ambulance whose place is gone comes first. */
@@ -4979,13 +4983,17 @@ function fleetError(list,sites,locs){
 let fleet=null;
 /* The checks that fit no ambulance, as the sheet last told the lead. */
 let unclear=[];
+/* The ambulances as the sheet last offered them to the lead: with a box for each one that has none. */
+let offered=[];
+/** @returns {object[]} A copy of the listed ambulances to change. One with no box gets the offered one, because every ambulance has a box. The lead sees it before it is saved. */
+const carsToEdit=()=>carList().map(a=>{ const box=a.box||offered.find(x=>x.n===a.n)?.box; return {...a,...(box?{box}:{})}; });
 /** @returns {string[]} The places an ambulance can be in. */
 const carLocs=()=>LOCS.filter(l=>!isStore(l));
 /** Shows the lead the ambulances and where they are. Side effects: fills its place on the הפלוגה screen, and asks the sheet for checks that fit none. */
 async function showCars(){
   drawCars(); if(!byPlace()) return;
   const j=await post({action:'leadCars',by:S.name,...leadCode()},ASK_MS).catch(()=>null);
-  if(j?.ok){ unclear=j.unclear; if($('#cr')) keepPlace($('#cr'),drawCars); }
+  if(j?.ok){ unclear=j.unclear; offered=j.list||[]; if($('#cr')) keepPlace($('#cr'),drawCars); }
 }
 /** Draws what showCars() shows. Side effects: fills its place on the screen. */
 function drawCars(){
@@ -4996,7 +5004,7 @@ function drawCars(){
   const begin=o=>{ fleet={rev:carsNow().rev,last:{},list:structuredClone(carList()),sites:structuredClone(sitesNow()),unclear,picks:firstPicks(unclear),...o}; vFleet(); };
   $$('[data-sw]',box).forEach(b=>b.onclick=()=>begin({step:'swap',loc:b.dataset.sw}));
   if($('#cu')) $('#cu').onclick=()=>begin({step:'whose'});
-  if($('#ce')) $('#ce').onclick=()=>begin({step:'list',sites:editSites(sitesNow(),carLocs())});
+  if($('#ce')) $('#ce').onclick=()=>begin({step:'list',list:carsToEdit(),sites:editSites(sitesNow(),carLocs())});
   if($('#cs')) $('#cs').onclick=e=>openFleet(e.currentTarget);
 }
 /**
