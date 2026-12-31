@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 46
+
+- "דף לשליחה" of "חוסרים ותקפים" has a column "לבנה ומיקום", so each shortage says where to bring the item, also when it is in a personal vest. In the list, a personal vest says its platoon and place too.
+
 ## Version 45
 
 - The daily check in הפלוגה is one short grid again, as it was with the teams, now with the ambulances of the platoons on standby: 1A, 1B, 2A and so on. A tap still opens the check, and "אתמול" still shows the day before.
