@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 44
+
+- The daily check in הפלוגה is one short grid again, as it was with the teams, now with the ambulances of the platoons on standby: 1A, 1B, 2A and so on. A tap still opens the check, and "אתמול" still shows the day before.
+
 ## Version 43
 
 - In הפלוגה the equipment lead has one list, "חוסרים ותקפים", instead of the separate lists of the weekly check. It says since when each item is missing, also from earlier weeks, and what expired is at the top in red.

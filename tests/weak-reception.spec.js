@@ -86,7 +86,7 @@ test('a report the sheet does not confirm is tried once in each send and does no
   await waitingReports(phone, receiver, 45);
   receiver.mode = 'partial';
   await phone.airplane(false);
-  await expect(phone.page.locator('#obc')).toHaveText('43');
+  await expect(phone.page.locator('#obc')).toHaveText('44');
   expect(receiver.posts.map(p => p.length)).toEqual([40, 5]);
 });
 
