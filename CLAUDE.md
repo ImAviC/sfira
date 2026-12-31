@@ -49,6 +49,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - A number leaves a phone only through `letGo()`, never during a count (`mayLoseHolds()`), and never while its handover waits to be sent. What a person gives up goes to `S.free` through `setFree()` until the sheet has heard of it, and so does a number that was asked for, because its reply may be lost.
 - What this person carries and the settings are combined between two open copies by `mergeHeld()`: the last change of each part wins, so change a part only through `takePart()`.
 - Without `S.cfg.holds` the receiver is from before version 25, and everything about holders stays off.
+- The unit's logo (`cfg.logo`) names the unit. It comes from the receiver after the access code. Never add it, or a picture of a screen that shows it, to this repository, and never show it before the code.
 - The names of the equipment (`gear`, `daily` and `weekly`) are private kit data, like the drugs: they come from the receiver and never appear here.
 - A check (`part: 'daily'` or `part: 'weekly'`) is not a drug count: read drug reports through `ofDrugs()`. It never blocks or is blocked by counting, and an optional item is never a shortage.
 - The lead can look at yesterday's daily checks (`dayLook`). They never go into `sheetChecks`, because everything else is about today, and `dayTurned()` asks again when the day changed. A reply with no `day` is about today only.

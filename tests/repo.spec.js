@@ -46,6 +46,7 @@ test('no names, places or numbers from the private kit data are in the public re
     kit.parts.forEach(p => { (p.items || []).forEach(g => { secret.add(g.item); (g.asks || []).forEach(asked); }); (p.asks || []).forEach(asked); });
   }
   for (const word of ['תקין?', 'לא תקין']) secret.delete(word); // ordinary words, also in the app's own text
+  secret.add(fs.readFileSync(BACKEND, 'utf8').match(/^const LOGO = '([^']+)';$/m)?.[1]);
   secret.delete(''); secret.delete(undefined);
   secret.delete('מחסן פלוגתי'); // the storage location is named in the app itself
   secret.delete('תיק אר״ן'); // so is this bag, as a choice in settings

@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 44
+
+- The unit's logo is shown above הגדרות and, small, at the top of every other screen. It appears only after the access code, also with no reception.
+
 ## Version 40
 
 - In הפלוגה, a tap on a team in the daily check shows its check: who made it and when, what is missing, what is not in order and the note. By place, the same with an ambulance. "הערה" on a team says that a note was written.
