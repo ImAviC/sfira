@@ -190,18 +190,25 @@ test('the page and the list say where each shortage is, also in a kit of a perso
   receiver.holds = [has(1, 'נועם', { unit: 3 }), has(2, 'גיל')];
   const own = (id, copy) => report(id, { team: 0, type: '', car: '', kit: 'medic', copy, person: true, whose: 'דנה', missing: [low('מלאי ו', 1, 2)] });
   receiver.log.push(report('a', { missing: [low('מלאי א', 1, 4)] }), own('b', 1), own('c', 2), own('d', 3));
-  // The answer about people comes last, after the page is already open.
+  // The answer about people comes last. The list waits for it, so that nothing moves later.
   let free; const gate = new Promise(done => { free = done; });
   await phone.start(LEAD);
   await phone.page.route(url => url.port === new URL(receiver.url).port, async route => { if (/"lead(Holders|People)"/.test(route.request().postData() || '')) await gate; return route.continue(); });
   await phone.tab('company');
+  await expect(phone.page.locator('#wk .weeks')).toBeVisible();
+  await expect(card(phone)).toContainText('בודק…');
+  free();
   await phone.page.click('#lk [data-go="sheet"]');
   const rows = () => phone.page.evaluate(() => lackParts()[0].rows.map(r => r.slice(1, 3)));
   await expect(phone.page.locator('.paper')).toBeVisible();
-  free();
-  await expect.poll(rows).toEqual([['לבנה 2 · אתר א', '2A · תיק דמה'], ['לבנה 3 · אתר ב', 'ווסט דמה ב, מספר 1 · נועם'], ['אתר ב', 'ווסט דמה ב, מספר 2 · גיל'], ['—', 'ווסט דמה ב, מספר 3 · לא רשום לאף אחד']]);
+  expect(await rows()).toEqual([['לבנה 2 · אתר א', '2A · תיק דמה'], ['לבנה 3 · אתר ב', 'ווסט דמה ב, מספר 1 · נועם'], ['אתר ב', 'ווסט דמה ב, מספר 2 · גיל'], ['—', 'ווסט דמה ב, מספר 3 · לא רשום לאף אחד']]);
   await phone.page.click('#bk');
   await phone.page.click('#lk [data-go="list"]');
   await unfold(phone, 'נועם');
   await expect(rec(phone, 'לבנה 3 · אתר ב')).toBeVisible();
+  // An answer of an earlier visit never says where someone is now.
+  Object.assign(receiver.holds[0], { unit: 5, loc: 'אתר ג' });
+  await phone.tab('outbox'); await phone.tab('company');
+  await phone.page.click('#lk [data-go="sheet"]');
+  expect((await rows())[1][0]).toBe('לבנה 5 · אתר ג');
 });

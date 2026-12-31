@@ -443,7 +443,7 @@ function go(v){
   if(!S.cfg) v='join'; else if(!isSetUp()&&v!=='admin'&&v!=='code') v='setup';
   if(v==='count'&&isCommander()) v='platoon'; // a commander counts nothing
   if(v==='platoon'&&(!seesPlatoon()||(isCommander()&&!(S.platoonCode&&S.unit)))) v='setup';
-  view=v; if(v!=='company'&&v!=='platoon') unfolded.clear(); if(v!=='company'){ lackPage=null; lacks.find=''; lacks.show='all'; dayLook.back=false; dayLook.crew=0; } showTabs(); showLogo();
+  view=v; if(v!=='company'&&v!=='platoon') unfolded.clear(); if(v!=='company'){ lackPage=null; lacks.checks=null; lacks.error=''; lacks.find=''; lacks.show='all'; dayLook.back=false; dayLook.crew=0; } showTabs(); showLogo();
   $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===({receive:'count',code:'outbox'}[v]||v)));
   $('#hdr').textContent = S.cfg&&(admin||S.role)? 'ספירה '+S.cfg.unit+' · '+(admin?'מנהל':shortRole(S.role)) : 'ספירת ציוד';
   ({join:vJoin, count:vCount, platoon:vPlatoon, receive:vReceive, daily:vDaily, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
@@ -2724,7 +2724,7 @@ function vCompany(){
     +(c.activation?`<div class="card"><h2>${AT.title}</h2><p class="sub">${AT.about}</p><button type="button" id="ns" style="width:100%">${AT.begin}</button></div>`:'');
   drawBoxes();
   if(C.company) showTally();
-  if(keepsNumbers()) showHolders();
+  lacks.asked.holders=keepsNumbers()?showHolders():null;
   if(S.cfg.daily){ wireExtras(); showDailyToday(); if(carsNow()) showCars(); }
   if(S.cfg.weekly?.room) showRoom();
   if(S.cfg.weekly?.company) drawDepot();
@@ -2781,7 +2781,7 @@ async function showHolders(){
   hold.ask=null; if(hold.list) drawHolders(); else fill(DT.asking);
   const j=await post({action:'leadHolders',by:S.name,...leadCode()}).catch(()=>null);
   if(!j?.ok||!Array.isArray(j.holders)){ hold.list=null; return fill(esc(j?.error||DT.noNet)); }
-  hold.list=j.holders; lateHolders(); const box=$('#hl'); if(box&&!hold.ask) keepPlace(box,drawHolders);
+  hold.list=j.holders; const box=$('#hl'); if(box&&!hold.ask) keepPlace(box,drawHolders);
 }
 /** Draws the list and what it is chosen by. Side effects: fills its place on the lead's screen. */
 function drawHolders(){
@@ -4295,7 +4295,7 @@ function vRoomKits(){
 function drawWeek(){ const box=$('#wk'); if(box?.querySelector('.weeks')) keepPlace(box,()=>{ box.innerHTML=weekHtml(sheetChecks.weekly.filter(isPlaced)); }); }
 /** Shows the lead which kits were checked this week and what has to be completed. Side effects: network, and fills its place on the הפלוגה screen. */
 async function showWeek(){
-  const asked=askPeople('leadPeople'); drawPeople(VT.asking); await showChecks('weekly','#wk',WT.week,weekHtml); await asked; drawPeople(DT.noNet); lateHolders();
+  const asked=lacks.asked.people=askPeople('leadPeople'); drawPeople(VT.asking); await showChecks('weekly','#wk',WT.week,weekHtml); await asked; drawPeople(DT.noNet);
   if(people) drawWeek();
   if(S.cfg.weekly.company){ drawDepot(); lateExps(); }
 }
@@ -4352,14 +4352,17 @@ const LK={
   about:'כך ייראה הדף. הוא נשלח כקובץ PDF.', source:'לפי הבדיקה השבועית האחרונה של כל ערכה.', wait:n=>n===1?'ערכה אחת באמבולנסים עוד לא נבדקה השבוע.':`${n} ערכות באמבולנסים עוד לא נבדקו השבוע.`, page:(n,all)=>`עמוד ${n} מתוך ${all}`,
   parts:{past:'פג תוקף, להחליף עכשיו',near:'התוקף עומד לפוג',missing:'חוסרים',fault:'לא תקין'}, head:{item:'פריט',where:'לבנה ומיקום',at:'ערכה',many:'כמה חסר',exp:'תוקף',text:'מה לא תקין',since:'ממתי',state:'מצב'},
 };
-/* The newest answer of the sheet (null before it came), what it said when it refused, and how the lead looks at the list. `ask` numbers the requests. */
-const lacks={checks:null,error:'',view:'crew',show:'all',find:'',ask:0};
+/* The newest answer of the sheet (null before it came), what it said when it refused, and how the lead looks at the list. `ask` numbers the requests.
+   `held` is who has the numbered kits, with their platoon and place, and `asked` the two requests that tell it. */
+const lacks={checks:null,error:'',view:'crew',show:'all',find:'',ask:0,held:[],asked:{}};
 /* The screen that is open over הפלוגה: `list`, `crew` with its number n, `state` with the lines it is about, or `sheet`. `from` is the one before it, and `y` where that one was scrolled to. */
 let lackPage=null;
 /** Asks the sheet for the list and shows it. @returns {Promise<void>} Side effects: network, and fills the card or the open screen. */
 async function showLacks(){
-  const id=++lacks.ask; drawLacks();
-  const j=SYNC()&&navigator.onLine?await post({action:'leadLacks',by:S.name,...leadCode()}).catch(()=>null):null; if(id!==lacks.ask) return;
+  const id=++lacks.ask, {holders,people:own}=lacks.asked; drawLacks();
+  const j=SYNC()&&navigator.onLine?await post({action:'leadLacks',by:S.name,...leadCode()}).catch(()=>null):null;
+  await Promise.all([holders,own]); if(id!==lacks.ask) return; // shown together, because a line that grows later moves the list under a finger
+  lacks.held=[...(hold.list||[]).map(h=>({...h,kit:kitKeyOf(h.kit)})),...(people?.held||[])];
   const came=!!j?.ok&&Array.isArray(j.checks); lacks.checks=came?j.checks:null; lacks.error=came?'':!j?LK.noNet:j.ok||j.error==='פעולה לא מוכרת'?LK.old:j.error||LK.noNet;
   drawLacks();
 }
@@ -4392,13 +4395,11 @@ function lackPlace(c){
   const a=c.amb&&carOf(c.amb), has=h=>+h.no===c.copy&&sameName(h.by,c.holder);
   if(!c.person) return a?[siteAt(a.loc)?.now&&UT.unit(siteAt(a.loc).now),a.loc].filter(Boolean).join(' · '):'';
   if(!c.holder) return '';
-  const h=hold.list?.find(x=>kitKeyOf(x.kit)===c.kit&&has(x)), loc=h?.loc||people?.held.find(x=>x.kit===c.kit&&has(x))?.loc;
-  return [h?.unit&&UT.unit(h.unit),loc].filter(Boolean).join(' · ');
+  const rows=lacks.held.filter(h=>h.kit===c.kit&&has(h)), unit=rows.find(h=>h.unit)?.unit;
+  return [unit&&UT.unit(unit),rows.find(h=>h.loc)?.loc].filter(Boolean).join(' · ');
 }
 /** @param {object} l - From lackLines(). @returns {string} The kit it is in, or for a kit of a person, which lackOf() names, where that person is. */
 const lackKit=l=>[l.c.person?lackPlace(l.c):kitName(l.c,''),l.x.box].filter(Boolean).join(' · ');
-/** Shows where people are when the sheet's answer about them comes after the list. Side effects: draws the list again, or the page that is sent on. */
-function lateHolders(){ if(lackPage?.name==='sheet') vLackPage(); else drawLacks(); }
 /** @param {object} l - From lackLines(). @returns {string} Since when it is known, and for how many days. A date that came near after the check has none. */
 function sinceText(l){
   if(!l.x.since) return ''; const day=dayOf(l.x.since), n=Math.round((Date.parse(dayOf(companyNow()))-Date.parse(day))/864e5);
