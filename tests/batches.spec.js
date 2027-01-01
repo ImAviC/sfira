@@ -158,7 +158,7 @@ test('a batch number with HTML is shown as text', async ({ phone }) => {
 
 /** Opens the kit made of three sealed packs of 21 and adds a second batch of packs. @param {object} phone @param {string} first @param {string} second */
 async function twoPackBatches(phone, first, second) {
-  await phone.start({ role: 'q', kits: {} });
+  await phone.start({ role: 'q', kits: {}, byNumber: true });
   await phone.page.click('.tbtn[data-k="box"]');
   await phone.page.click('.sealbox .lotadd');
   for (const [i, n] of [first, second].entries()) {

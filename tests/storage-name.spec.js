@@ -5,10 +5,8 @@ const OLD = 'מחסן', NEW = 'מחסן פלוגתי';
 function changeLists(receiver, change) { const c = structuredClone(receiver.config); change(c); receiver.config = c; }
 /** Reports one kit from the storage screen. @param {object} phone */
 async function reportOne(phone) {
-  await phone.page.click('.tbtn[data-k="medic"]');
-  await phone.page.click('#ch button[data-i="3"]');
-  await phone.page.fill('#be', month(24));
-  await phone.page.click('#bulk');
+  await phone.page.click('[data-k="medic"]'); await phone.page.click('#ss');
+  await phone.page.fill('#qn', '1'); await phone.page.fill('#se', month(24)); await phone.page.click('#go');
 }
 
 test('the storage room starts chosen and is never a main place, by either name', async ({ phone, receiver }) => {

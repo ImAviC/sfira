@@ -12,6 +12,8 @@ async function signIn(phone, code = ADMIN_CODE) {
 function changeLists(receiver, change) { const c = structuredClone(receiver.config); change(c); receiver.config = c; }
 /** Tells the app it is back on the screen. @param {object} phone */
 const comeBack = phone => phone.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+/** Opens the storage room by the number of each kit, which only the admin has. It stays so until the app is opened again. @param {object} phone */
+async function byNumber(phone) { const link = phone.page.locator('#sn'), list = phone.page.locator('.tbtn, #ch').first(); await expect(link.or(list).first()).toBeVisible(); if (!await list.isVisible()) await link.click(); }
 const adminTab = phone => phone.page.locator('#tabs [data-v="admin"]');
 
 test('admin is not a role, and its tab is hidden until the right code', async ({ phone, receiver }) => {
@@ -43,7 +45,7 @@ test('on a new phone the admin needs a name and the code, not a role, a place or
   await phone.tab('company');
   await expect(phone.page.locator('#sv')).toBeHidden();
   await phone.tab('count');
-  await phone.page.click('.tbtn[data-k="medic"]');
+  await byNumber(phone); await phone.page.click('.tbtn[data-k="medic"]');
   await phone.page.click('#ch button[data-i="3"]');
   await phone.page.click('#one');
   await phone.countAll();
@@ -65,6 +67,7 @@ async function firstSignIn(phone, name, code) {
 }
 /** Opens the count of one medic kit from the storage screen. @param {object} phone @param {number} no */
 async function openMedicKit(phone, no) {
+  await byNumber(phone);
   const kit = phone.page.locator('.tbtn[data-k="medic"]'), number = phone.page.locator(`#ch button[data-i="${no}"]`);
   await expect(kit.or(number)).toBeVisible(); // the numbers of the last kind stay open
   if (await kit.isVisible()) await kit.click();
@@ -154,7 +157,7 @@ test('settings of the admin ask only for a name and keep what the medic chose', 
   await expect(phone.page.locator('#rl, #st, #mm')).toHaveCount(0);
   await phone.page.fill('#nm', 'בודק אחר');
   await phone.save();
-  await expect(phone.page.locator('.tbtn').first()).toBeVisible();
+  await byNumber(phone); await expect(phone.page.locator('.tbtn').first()).toBeVisible();
   const { name, role, site, mine } = await phone.stored();
   expect([name, role, site, mine.medic]).toEqual(['בודק אחר', 'medic', 'אתר א', '2']);
 });
@@ -166,7 +169,7 @@ test('a new activation does not send the admin to choose a kit, only after signi
   receiver.company = { ...receiver.company, activation: { id: 'next', at: Date.now() + 1000 } };
   await comeBack(phone);
   await expect.poll(async () => (await phone.stored()).mine.medic).toBe('');
-  await expect(phone.page.locator('.tbtn').first()).toBeVisible();
+  await byNumber(phone); await expect(phone.page.locator('.tbtn').first()).toBeVisible();
   await phone.tab('admin');
   await phone.page.click('#mx');
   await expect(phone.page.locator('#rl')).toBeVisible();
@@ -176,7 +179,7 @@ test('the admin code is never stored, so reopening the app signs out', async ({ 
   await phone.start();
   await signIn(phone);
   await expect(phone.page.locator('#mf')).toBeVisible();
-  await phone.tab('count');
+  await phone.tab('count'); await byNumber(phone);
   await expect(phone.page.locator('.tbtn')).toHaveCount(5);
   expect(JSON.stringify(await phone.stored())).not.toContain(ADMIN_CODE);
   await phone.reopen();
@@ -366,7 +369,7 @@ test('each batch of a drug is shown and corrected on its own', async ({ phone, r
 test('a company can have none of a kit, and kits with no drugs stay out of the count', async ({ phone, receiver }) => {
   changeLists(receiver, c => { c.others = { truck: { label: 'ערכת דמה לרכב', n: 0 } }; });
   await phone.start({ role: 'q', kits: {} });
-  await expect(phone.page.locator('.tbtn')).toHaveCount(5);
+  await expect(phone.page.locator('[data-of]')).toHaveCount(5);
   await signIn(phone);
   await phone.page.click('#mk');
   await phone.page.click('.ek[data-k="box"] summary');
@@ -380,7 +383,7 @@ test('a company can have none of a kit, and kits with no drugs stay out of the c
   await phone.page.click('#mf');
   await expect(phone.page.locator('#fk option')).toHaveCount(4);
   await phone.tab('count');
-  await expect(phone.page.locator('.tbtn')).toHaveCount(4);
+  await expect(phone.page.locator('[data-of]')).toHaveCount(4);
   await expect(phone.page.locator('main')).not.toContainText('ערכת דמה לרכב');
 });
 
@@ -400,7 +403,7 @@ test('the admin is not sent as the holder of a bag, except of the one this medic
   await expect(adminTab(phone)).toBeVisible();
   for (const no of ['2', '1']) {
     await phone.tab('count');
-    if (await phone.page.locator('.tbtn[data-k="aran"]').isVisible()) await phone.page.click('.tbtn[data-k="aran"]');
+    await byNumber(phone); if (await phone.page.locator('.tbtn[data-k="aran"]').isVisible()) await phone.page.click('.tbtn[data-k="aran"]');
     await phone.page.click('#sc');
     await phone.page.click(`#ch button[data-i="${no}"]`);
     await phone.page.click('#one');

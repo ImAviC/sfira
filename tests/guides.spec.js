@@ -67,14 +67,14 @@ test('a medic who just got a number sees it before the welcome', async ({ phone 
 test('a guide goes step by step, with a picture from the app in each', async ({ phone }) => {
   await phone.start();
   await openGuide(phone.page, 'המדריך שלך');
-  const steps = 10;
+  const steps = 9;
   for (let i = 1; i <= steps; i++) {
     await expect(help(phone.page)).toContainText(`שלב ${i} מתוך ${steps}`);
     expect(await phone.page.evaluate(() => document.querySelector('#gp').shadowRoot.querySelectorAll('.gring').length)).toBeGreaterThan(0);
     if (i < steps) await help(phone.page).getByText('הבא', { exact: true }).click();
   }
   await help(phone.page).getByText('הקודם').click();
-  await expect(help(phone.page)).toContainText('שלב 9 מתוך 10');
+  await expect(help(phone.page)).toContainText('שלב 8 מתוך 9');
   await help(phone.page).getByText('לכל המדריכים').click();
   await help(phone.page).getByText('סגירה').click();
   await expect(help(phone.page)).toBeHidden();
@@ -102,7 +102,7 @@ test('the guides open with no reception, and a film says that it needs it', asyn
   await phone.airplane(true);
   await phone.reopen();
   await openGuide(phone.page, 'המדריך שלך');
-  await expect(help(phone.page)).toContainText('שלב 1 מתוך 10');
+  await expect(help(phone.page)).toContainText('שלב 1 מתוך 9');
   await help(phone.page).getByText('לצפייה בסרטון').click();
   await expect(help(phone.page)).toContainText('הסרטון צריך קליטה. אפשר לעבור על התמונות.');
 });
@@ -120,7 +120,7 @@ test('a film that does not load says so, and the service worker keeps out of its
 test('a tap too many at the end of a guide does not reach the count', async ({ phone }) => {
   await phone.start();
   await openGuide(phone.page, 'המדריך שלך');
-  for (let i = 1; i < 10; i++) await help(phone.page).getByText('הבא', { exact: true }).click();
+  for (let i = 1; i < 9; i++) await help(phone.page).getByText('הבא', { exact: true }).click();
   const inert = () => phone.page.evaluate(() => document.querySelector('#main').inert);
   const justAfter = await phone.page.evaluate(() => { document.querySelector('[data-g="done"]').click(); return document.querySelector('#main').inert; });
   expect(justAfter).toBe(true);
@@ -135,7 +135,7 @@ test('receiving is explained only while people sign on paper', async ({ phone, r
   receiver.company.handover = false;
   await phone.start();
   await phone.page.click('#hlp');
-  await expect(help(phone.page)).toContainText('קיבלתי ערכה מחובש אחר');
+  await expect(help(phone.page)).toContainText('קיבלתי, מסרתי או החזרתי ווסט');
   await phone.page.click('#hlp');
   receiver.company.handover = true;
   await phone.reopen();
@@ -153,22 +153,21 @@ test('a guide without a film does not offer one', async ({ phone }) => {
   await expect(help(phone.page)).not.toContainText('סרטון');
 });
 
-test('the guide of each role has a film, and its file is there', async ({ phone }) => {
+test('a film that the guides name has a file', async ({ phone }) => {
   await phone.start();
-  const films = await phone.page.evaluate(async () => Promise.all(window.GUIDES.list.filter(g => g.own).map(async g => {
+  const films = await phone.page.evaluate(async () => Promise.all(window.GUIDES.list.filter(g => g.film).map(async g => {
     const reply = await fetch(g.film); const head = new Uint8Array(await reply.arrayBuffer()).slice(4, 8);
     return [g.key, reply.status, String.fromCharCode(...head)];
   })));
-  expect(films).toEqual(['medic', 'mtb', 'q', 'platoon'].map(key => [key, 200, 'ftyp']));
-  await openGuide(phone.page, 'המדריך שלך');
-  await expect(help(phone.page)).toContainText('לצפייה בסרטון');
+  expect(films).toEqual([['platoon', 200, 'ftyp']]); // those of the other roles showed kit numbers
 });
 
 test('a film is not offered while one of its steps is hidden', async ({ phone, receiver }) => {
+  await phone.context.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { const g = window.GUIDES.list.find(x => x.key === 'mtb'); g.film = 'films/none.mp4'; window.GUIDES.steps[g.steps[1]].paper = true; }));
   receiver.company.handover = true;
   await phone.start({ role: 'mtb', kits: { mv: '1' } });
   await openGuide(phone.page, 'המדריך שלך');
-  await expect(help(phone.page)).toContainText('שלב 1 מתוך 10'); // receiving on paper is left out
+  await expect(help(phone.page)).toContainText('שלב 1 מתוך');
   await expect(help(phone.page)).not.toContainText('סרטון');
 });
 

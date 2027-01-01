@@ -165,7 +165,7 @@ test('changing a batch does not move the button that is tapped next', async ({ p
 test('packs typed before a send that was refused are not said to come from the last count', async ({ phone, receiver }) => {
   const box = receiver.config.kits.box, second = { ...box.groups[0], sub: 'מארזים ב', label: 'מארזי דמה ב' };
   receiver.config = { ...receiver.config, kits: { ...receiver.config.kits, box: { ...box, groups: [...box.groups, second] } } };
-  await phone.start({ role: 'q', kits: {} });
+  await phone.start({ role: 'q', kits: {}, byNumber: true });
   await phone.page.click('.tbtn[data-k="box"]');
   const packs = () => phone.page.locator('.lots[data-kind="pack"]');
   await packs().nth(0).locator('.units').fill('3');
@@ -191,7 +191,7 @@ test('the seal and the drugs of a bag come from the sheet', async ({ phone, rece
 
 test('packs of a sealed set come from their contents, without what was left in opened ones', async ({ phone, receiver }) => {
   receiver.last = [held([lot(21, 'S-1', FAR), lot(21, 'S-2', NEAR), lot(5, '', NEAR)], 'פריט א', 'מארזים')];
-  await phone.start({ role: 'q', kits: {} });
+  await phone.start({ role: 'q', kits: {}, byNumber: true });
   await phone.page.click('.tbtn[data-k="box"]');
   const packs = phone.page.locator('.lots[data-kind="pack"]');
   await expect(packs.locator('.sealno')).toHaveCount(2);
@@ -203,7 +203,7 @@ test('packs of a sealed set come from their contents, without what was left in o
 const askAgain = phone => phone.page.evaluate(() => dispatchEvent(new Event('online')));
 
 test('an intact pack with no number is not taken for what was left in opened ones', async ({ phone, receiver }) => {
-  await phone.start({ role: 'q', kits: {} });
+  await phone.start({ role: 'q', kits: {}, byNumber: true });
   await phone.page.click('.tbtn[data-k="box"]');
   const packs = phone.page.locator('.lots[data-kind="pack"]');
   await packs.locator('.lotadd').click();
