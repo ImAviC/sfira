@@ -92,7 +92,7 @@ function adminReply(r, body) {
 function activate(r, body) {
   if (r.company.activation.id !== body.id) {
     if (r.company.activation.id !== body.prev) return { ok: false, error: 'כבר התחילה הפעלה חדשה מטלפון אחר. צריך לחזור למסך הפלוגה.' };
-    const at = Date.now(), set = kits => Object.fromEntries(Object.entries(kits || {}).map(([k, K]) => [k, { ...K, n: body.counts[k] ?? K.n }]));
+    const at = clockOf(r), set = kits => Object.fromEntries(Object.entries(kits || {}).map(([k, K]) => [k, { ...K, n: body.counts[k] ?? K.n }]));
     Object.assign(r.company, { closed: at, activation: { id: body.id, at } });
     if (r.company.cars) { let { last } = r.company.cars; const list = (body.cars?.list || []).map(a => ({ ...a, n: ++last })); r.company.cars = { on: !!body.cars, rev: r.company.cars.rev + 1, id: '', last, list, ...(body.cars?.sites && { sites: body.cars.sites, turns: body.cars.sites.map(x => ({ loc: x.loc, unit: x.now, at })) }) }; }
     r.config = { ...r.config, kits: set(r.config.kits), others: set(r.config.others), locs: body.locs };
@@ -134,7 +134,7 @@ function leadReply(r, body) {
   if (body.action === 'leadStandards') { setStandards(r.config, body.changes); return lists(r.config); }
   if (body.action === 'leadFree') r.holds.filter(h => h.by === body.from && body.parts.some(part => sameHold(h, { ...body, part }))).forEach(h => { h.by = ''; });
   if (body.action === 'leadFree') return leadHolders(r);
-  if (typeof body.open === 'boolean') r.company[body.open ? 'opened' : 'closed'] = Date.now();
+  if (typeof body.open === 'boolean') r.company[body.open ? 'opened' : 'closed'] = clockOf(r);
   for (const field of ['auto', 'handover']) if (field in body) r.company[field] = body[field];
   if (body.daily) r.company.daily = { ...r.company.daily, ...body.daily };
   return { ok: true, company: r.company };
@@ -156,8 +156,8 @@ function holdReply(r, body) {
   notePerson(r, body);
   if (boxed(r)) body.kits = body.kits.filter(k => k.kit !== r.config.kits.tisp.name); // the box belongs to an ambulance
   const { by, phone, loc, unit } = body, who = { by, phone, loc, ...(unit && { unit }) }, own = h => h.phone === phone, at = k => r.holds.find(h => sameHold(h, k));
-  const put = (k, holder) => { const h = at(k); if (h) Object.assign(h, holder, { at: Date.now() }); else r.holds.push({ kit: k.kit, no: k.no, part: k.part, ...holder, at: Date.now() }); };
-  const release = h => Object.assign(h, { by: '', phone: '', at: Date.now() });
+  const put = (k, holder) => { const h = at(k); if (h) Object.assign(h, holder, { at: clockOf(r) }); else r.holds.push({ kit: k.kit, no: k.no, part: k.part, ...holder, at: clockOf(r) }); };
+  const release = h => Object.assign(h, { by: '', phone: '', at: clockOf(r) });
   const free = keep => (body.free || []).forEach(f => r.holds.filter(h => own(h) && (f.no ? sameHold(h, f) : h.kit === f.kit) && !keep.some(k => sameHold(k, h))).forEach(release));
   if (body.action === 'holdCheck') {
     free(body.kits); const lost = body.kits.filter(k => at(k) && (at(k).by ? !own(at(k)) : own(at(k))));
@@ -205,10 +205,10 @@ function platoonReply(r, body) {
   if (!platoonCode && r.views[phone] !== unit) return { ok: true, ended: true };
   const { sites, list } = r.company.cars, site = sites.find(s => s.pair.includes(unit)), here = site?.now === unit, cars = here ? list.filter(a => a.loc === site.loc) : [];
   const all = leadCount(r).kits.map(k => ({ ...k, unit: r.holds.find(h => h.by && sameHold(h, { kit: r.config.kits[k.kit].name, no: k.no }))?.unit || 0 })), mine = c => cars.some(a => a.n === c.team);
-  return { ok: true, company: structuredClone(r.company), clock: r.now?.() || Date.now(), unit, loc: site?.loc || '', now: site?.now || 0, lists: r.config.kits, holders: platoonHolders(r, unit, !!platoonCode),
+  return { ok: true, company: structuredClone(r.company), clock: clockOf(r), unit, loc: site?.loc || '', now: site?.now || 0, lists: r.config.kits, holders: platoonHolders(r, unit, !!platoonCode),
     kits: all.filter(k => (k.amb ? cars.some(a => a.n === k.amb) : k.holder && k.unit === unit)),
     loose: here ? all.filter(k => !k.amb && (['vest', 'aran'].includes(k.kit) && cars.some(a => a.bag === k.no) ? !k.holder || k.unit !== unit : k.holder && !k.unit && k.place === site.loc)) : [],
-    daily: checksReply(r, 'daily', 0, dayIn(Date.now())).filter(mine), weekly: checksReply(r, 'weekly').filter(mine), exps: expsReply(r).filter(mine), own: here ? people(r).checks : [] };
+    daily: checksReply(r, 'daily', 0, dayIn(clockOf(r))).filter(mine), weekly: checksReply(r, 'weekly').filter(mine), exps: expsReply(r).filter(mine), own: here ? people(r).checks : [] };
 }
 
 /** Writes who holds what was received, as Code.js does. @param {object} r - The stand-in receiver. @param {object[]} records Side effects: changes `r.holds`. */
@@ -292,7 +292,7 @@ function setLacks(r, body) {
   const { checks } = leadLacks(r); let skipped = 0;
   for (const x of body.list) {
     const c = checks.find(y => y.id === x.check && [...y.missing, ...y.faults, ...y.exps].some(e => e.key === x.key)); if (!c) { skipped++; continue; }
-    r.lackStates[[c.team, c.kit, c.copy, x.key].join('|')] = { state: body.state, by: body.by, at: new Date().toISOString(), seen: c.at };
+    r.lackStates[[c.team, c.kit, c.copy, x.key].join('|')] = { state: body.state, by: body.by, at: new Date(clockOf(r)).toISOString(), seen: c.at };
   }
   return { ...leadLacks(r), skipped };
 }
@@ -329,7 +329,7 @@ function todayReply(r, body) {
   r.asks.push(body);
   if (r.old) return { ok: true, received: [] };
   const asked = x => body.kits.some(k => k.kit === x.kit && String(k.no) === String(x.no));
-  const counted = r.log.filter(x => !['bag', 'daily', 'weekly'].includes(x.part) && asked(x) && new Date(x.ts).toDateString() === new Date().toDateString());
+  const counted = r.log.filter(x => !['bag', 'daily', 'weekly'].includes(x.part) && asked(x) && new Date(x.ts).toDateString() === new Date(clockOf(r)).toDateString());
   return { ok: true, counted: counted.map(({ id, kit, no, by, ts, ho }) => ({ id, kit, no, by, at: ts, ...(ho && { hand: true }) })), counting: r.counting.filter(asked) };
 }
 
@@ -364,16 +364,18 @@ function setCars(r, body) {
   const list = body.list ? body.list.map(a => ({ ...a, n: a.n > 0 ? a.n : ++last })) : was.list;
   for (const [id, n] of Object.entries(body.picks || {})) r.places[id] = n < 0 ? list[-n - 1].n : n;
   const kept = body.sites?.map(({ loc, pair, now }) => ({ loc, pair, now })) || was.sites;
-  const turns = [...(was.turns || []), ...(kept || []).filter(x => was.sites?.find(y => y.loc === x.loc)?.now !== x.now).map(x => ({ loc: x.loc, unit: x.now, at: Date.now() }))];
+  const turns = [...(was.turns || []), ...(kept || []).filter(x => was.sites?.find(y => y.loc === x.loc)?.now !== x.now).map(x => ({ loc: x.loc, unit: x.now, at: clockOf(r) }))];
   r.company.cars = { on: body.on ?? was.on, rev: was.rev + 1, id: body.id, last, list, ...(kept && { sites: kept, turns }) };
   return reply();
 }
 
+/** @param {object} r - The stand-in receiver. @returns {number} Its time: the machine's, unless a test set a clock. */
+const clockOf = r => r.now?.() || Date.now();
 /** @param {string|number} t @returns {string} Its day in Israel, as yyyy-MM-dd. */
 const dayIn = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
 /** @param {object} r - The stand-in receiver. @param {'daily'|'weekly'} part @param {number} [team] - Whose checks keep their dates and marks. @param {string} [day] - Only the checks of this day in Israel. @returns {object[]} The newest check of each team or ambulance, or of each kit of one, as Code.js returns them. */
 function checksReply(r, part, team, day) {
-  const sunday = new Date(); sunday.setHours(0, 0, 0, 0); sunday.setDate(sunday.getDate() - sunday.getDay()); // tests that check it keep the clock of this machine
+  const sunday = new Date(clockOf(r)); sunday.setHours(0, 0, 0, 0); sunday.setDate(sunday.getDate() - sunday.getDay()); // tests that check it keep the clock of this machine
   const newest = new Map(), checks = r.log.filter(x => x.part === part && (part !== 'weekly' || new Date(x.ts) >= sunday) && (!day || dayIn(x.ts) === day)).sort((a, b) => (a.ts < b.ts ? -1 : 1));
   for (const { x, d } of checks.map(c => ({ x: c, d: placed(r, c, part) }))) {
     if (d) newest.set([d.team, d.kit, d.copy].join('|'), { ...d, ...(!(team && d.team === team) && { exps: undefined, marks: undefined }), id: x.id, by: x.by, at: x.ts });
@@ -444,7 +446,7 @@ async function startReceiver() {
       if (body.action === 'today') return reply(todayReply(r, body));
       if (body.action === 'daily') {
         // r.beforeDays: a receiver from before version 40, which knows only today and does not name the day.
-        const day = dayIn(Date.now() - (body.before && !r.beforeDays ? 24 * 3600e3 : 0));
+        const day = dayIn(clockOf(r) - (body.before && !r.beforeDays ? 24 * 3600e3 : 0));
         return reply({ ok: true, checks: checksReply(r, 'daily', 0, day), ...(!r.beforeDays && { day }), ...(r.company?.cars && { boxes: boxesReply(r) }) });
       }
       if (body.action === 'weekly') return reply({ ok: true, checks: checksReply(r, body.action, body.team), ...(!r.beforeExps && { exps: expsReply(r, body.team), company: r.config.weekly.company ? teamless(r, x => companyKeys(r).includes(x.weekly.kit)) : [],

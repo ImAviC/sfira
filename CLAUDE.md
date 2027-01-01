@@ -19,6 +19,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 
 - `index.html`: the whole app, markup, styles and code. No build step and no dependencies.
 - `config.js`: the address of the receiver. `sw.js`: opens the app with no reception. `heebo-*.woff2`: the font, with its licence in `heebo-LICENSE.txt`. A file the app needs goes into `FILES` in `sw.js` too.
+- `guides.js`: every text of the guides. `guide-pics.js`: their pictures, made from the app by `npm run guides`. Never edit it by hand.
 - `tests/`: Playwright tests. `tests/support/` has the invented kits, the stand-in receiver and the `phone` helper.
 - `.claude/agents/reviewer.md`: checks a diff against the spec.
 
@@ -90,6 +91,10 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - An item's standard (`n`) can be null, when it is optional. People change standards in the app, so never write one in the code.
 - Handover photos live only in IndexedDB and are stored before their report. A signature must belong to the numbers shown with it, so any way back to the numbers clears it.
 - Never switch to new kit lists during an open count: see "List updates" in the spec.
+- When a screen that a guide shows changes, a test fails. Read the texts of those steps in `guides.js` again, correct them, and then run `npm run guides`. A step is named after its picture, and the scenes are in `tests/support/guide-pictures.js`.
+- The guides lie over the screen (`openGuides()`) and never redraw it, so that nothing that was typed is lost. Never open one through `go()`, and never by itself except `welcome()`, which offers them over היום once on each phone (`sfira.guided`).
+- A picture of a guide stays in its shadow root, because the app finds its buttons and fields in the whole document. Its icons are kept as `{icon:name}` and drawn by `icon()`.
+- The texts of the guides need the owner's yes, like everything soldiers see. Each role's guide stands alone, and they leave out the full handover with signatures. A film shows real screens too: when its steps change it has to be made again or taken out.
 - If the request or reply changes, update the stand-in in `tests/support/servers.js` and section 7 of the spec.
 
 ## Tests
@@ -97,6 +102,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
     npm install
     npm test                # everything
     npm run test:offline    # saving, reopening and resending with no reception
+    npm run guides          # makes the pictures of the guides again
 
 If the browser is missing, run `npx playwright install chromium` first. Check out `sfira-backend` beside this folder to also run the test that looks for private kit data in these files. Without it, that test is skipped.
 

@@ -13,7 +13,7 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 
 | Part | Where | Role |
 |---|---|---|
-| App | `index.html`, `config.js`, `sw.js`, `manifest.webmanifest`, icons, two font files | The whole phone app, with no build step |
+| App | `index.html`, `config.js`, `guides.js` (texts of the guides), `guide-pics.js` (their pictures, generated), `sw.js`, `manifest.webmanifest`, icons, two font files | The whole phone app, with no build step |
 | Receiver | `sfira-backend/Code.js`, deployed as an Apps Script web app | Checks the code, hands out the kits, writes to the sheet |
 | Sheet tab `ספירות` | Google Sheet | The full log: one line per item and batch per report, never overwritten |
 | Sheet tab `סמים` | Google Sheet | The current state: one line per item per kit, or one for each of its batches, updated by each report |
@@ -190,6 +190,17 @@ Every other phone learns of it at its next refresh with reception, together with
 ### List updates
 
 With reception, the app checks for newer lists when it opens, when it comes back to the screen and when reception returns. It does not switch during an open count, or while kits are marked in storage mode, because fields could then belong to the wrong item. For the same reason the admin cannot save lists while the same phone has an open count, and an unfinished count is restored only with the lists it was made with. A phone whose main place was removed is sent to settings, and a chosen kit number that no longer exists is cleared. When settings are open, they show the new roles and places at once and keep the typed name, unless the saved place was removed or a new activation started. A platoon or place that was chosen and not saved has to be chosen again.
+
+### Guides
+
+- "?" in the top bar opens "מדריכים" from every screen, once the access code was right. The guide of the person's role comes first, and then the subjects that this role deals with. Before settings are saved only subjects for everyone are listed. The admin gets the lead's guides.
+- The guide of the role is offered once on each phone, over היום: after the first settings ("ברוכים הבאים"), or at the first opening of version 50 or later on a phone that is already set up ("האפליקציה התחדשה"). A medic who just got a number sees the number first. One tap skips it. Until the person skips it or opens a guide it comes up again, because the app may have been closed on it. After that it never does, also after changing settings. That it was offered is kept under `sfira.guided`, apart from `sfira.v3`. The admin is not offered one.
+- A guide covers the screen and changes nothing under it. An open count, check or handover is there as it was after closing. While a guide is open the tabs, the back arrow and the gear are hidden, so the way out is to close it. Short messages still show above it. The notes at the top of the screen, such as a changed access code, show again after closing.
+- Each step has a picture, a sentence or a few, and "הקודם" and "הבא". The pictures are copies of the app's own screens with invented data, drawn with the app's own styles. They cannot be pressed.
+- The guides describe a company that goes by platoons. They do not cover the full handover with photos and signatures, or the admin. While the lead has the full handover on, the steps about receiving are hidden, because they describe signing on paper.
+- For a moment after a guide or the offer was closed, the screen under it cannot be pressed, so that one tap too many does not fill in a count.
+- A guide may have a film. It needs reception, is never stored on the phone, and says so when it cannot play. A guide with no film does not mention one. No guide has one yet.
+- The files of the guides load after the app. Without them the button is hidden and everything else works.
 
 ## 4. Counting a kit
 
@@ -689,7 +700,7 @@ The app tries to send after each report, when it opens, when reception returns, 
 ## 8. Opening with no reception, and updates
 
 - `sw.js` stores the app's files on the first visit. It asks the network first. If a file has not arrived in full within 4 seconds, it uses the stored copy. A download that stops halfway does not replace the stored copy. With no stored copy it waits for the network.
-- It never touches the requests that send reports.
+- It never touches the requests that send reports, or films of the guides (`films/`).
 - On each release, a change to an app file raises both `VER` in `index.html` and `CACHE` in `sw.js`. The settings screen shows the version, which is how users confirm an update.
 
 ## 9. Known gaps

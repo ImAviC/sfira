@@ -4,7 +4,8 @@
   "description": "Offline-first equipment count app. The app itself has no build step; this file is only for the tests.",
   "scripts": {
     "test": "playwright test",
-    "test:offline": "playwright test tests/offline.spec.js"
+    "test:offline": "playwright test tests/offline.spec.js",
+    "guides": "UPDATE_GUIDES=1 playwright test tests/guide-pictures.spec.js"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0"

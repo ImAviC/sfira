@@ -1,6 +1,6 @@
 // Network first, cache as fallback: updates reach phones when online, the app still opens offline.
-const CACHE = 'sfira-v49';
-const FILES = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './heebo-hebrew.woff2', './heebo-latin.woff2'];
+const CACHE = 'sfira-v50';
+const FILES = ['./', './index.html', './config.js', './guides.js', './guide-pics.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './heebo-hebrew.woff2', './heebo-latin.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -12,6 +12,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return; // never touch the sync POST
+  if (new URL(req.url).pathname.includes('/films/')) return; // too big to keep or to hurry, and a player asks for parts of it
   // Weak reception: use the saved copy unless the whole file arrives within 4 s. A download can also stop after it started.
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 4000);
   e.respondWith(
