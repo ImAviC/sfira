@@ -486,7 +486,7 @@ function monthsTo(ym){ if(!ym) return 99; const [y,m]=ym.split('-').map(Number);
 const lkey=(k,no,sub,drug)=>[k,no,sub,drug].join('|');
 function badge(){ const n=S.records.filter(r=>!r.sent).length; $('#obc').innerHTML=n?'<span class="badge">'+n+'</span>':''; }
 function net(){ const on=navigator.onLine, el=$('#net'); el.innerHTML=on?icon('cloud_done')+'מחובר':icon('cloud_off')+'ללא קליטה'; el.classList.toggle('off',!on); }
-addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refreshKits();refreshCompany();refreshLast();refreshExps();}); addEventListener('offline',()=>{net();reached=false;redrawShut();});
+addEventListener('online',()=>{net();homeAsked=0;trySync().then(askOthers);refreshCfg();refreshKits();refreshCompany();refreshLast();refreshExps();}); addEventListener('offline',()=>{net();reached=false;redrawShut();});
 
 /* ============ NAV ============ */
 /* Drawn here and not loaded, so that they show with no reception. From Material Symbols by Google, Apache License 2.0. */
@@ -523,11 +523,13 @@ const TITLES={home:'היום',count:'ספירת סמים',receive:'קבלת צי
 /* Which part of the lead's screen is shown: '' for the day to day, `lacks` for what is missing (a tab of its own), or `settings`. All of it is always drawn, so that whatever fills it does not need to know. */
 let companyPart='';
 const PART_TITLES={lacks:'חוסרים ותקפים',settings:'הגדרות הפלוגה'};
+/** @returns {object|null|undefined} The ambulance or team of the check on the screen. From the check itself, because another ambulance may have been chosen since it began. */
+const checkedCar=()=>S.weekly.on?weekNow()?.person?null:weekNow()||crewNow():checkNow()?.step>=0?checkNow():null;
 /** Shows the title of the screen, who this phone belongs to, and the way back. Side effects: changes the top bar, and hides the tabs inside a count or a check. */
 function drawTop(){
   main.dataset.part=view==='company'&&$('#co')?companyPart||'day':'';
   const root=ROOTS.includes(view), deep=!!($('#bk')||$('#bk2'))||companyPart==='settings', check=view==='daily'&&S.weekly.on?WT.title:view==='company'&&PART_TITLES[companyPart]||TITLES[view];
-  const car=view==='daily'&&!weekNow()?.person&&crewNow(), who=!S.cfg||!isSetUp()?'':car?[whose(car),car.type].filter(Boolean).join(' · '):[S.unit&&byUnits()&&!admin?UT.unit(S.unit):'',admin?'מנהל':isLead()||isCommander()?shortRole(S.role):carried().map(([k,no])=>`${KITS[k]?.label||''} ${no}`).join(', ')||shortRole(S.role)].filter(Boolean).join(' · ');
+  const car=view==='daily'&&checkedCar(), who=!S.cfg||!isSetUp()?'':car?[whose(car),car.type].filter(Boolean).join(' · '):[S.unit&&byUnits()&&!admin?UT.unit(S.unit):'',admin?'מנהל':isLead()||isCommander()?shortRole(S.role):carried().map(([k,no])=>`${KITS[k]?.label||''} ${no}`).join(', ')||shortRole(S.role)].filter(Boolean).join(' · ');
   $('#hdr').innerHTML=esc(check)+(who?`<small>${esc(who)}</small>`:'');
   $('#up').classList.toggle('hidden',root&&!deep||(view==='setup'&&!isSetUp())); const inner=!root||view==='join'||(deep&&view!=='company'), out=inner&&deep&&isSetUp(), gear=$('#gear');
   // Deep inside a check the arrow goes back one step, so the same corner leads straight out. What was filled in stays on the phone.
@@ -831,8 +833,8 @@ function vNumber(no){
 const TODAY={
   todo:'לביצוע', done:'הושלם', draft:'טיוטה', going:'בתהליך', shut:'סגור', fix:n=>`${n} להשלמה`,
   open:'ספירת סמים פתוחה', start:'להתחיל ספירה', resume:'להמשיך ספירה', counted:at=>`נספר היום ב-${at}`, count:'ספירת סמים', closed:'ספירת הסמים עוד לא נפתחה', unknown:'אין קליטה, לא ידוע אם הספירה נפתחה',
-  mine:'מה עליי', bagOnly:'תיק וציוד קבוע, בלי סמים', off:'לא בכוננות', offAbout:'אין עליך ערכה כרגע', pick:'לבחור אמבולנס', kits:(n,all)=>`${n} מתוך ${all} ערכות`, by:(at,by)=>`היום ${at} · נבדק ע״י ${by}`, notToday:'עוד לא נבדק היום', notWeek:'עוד לא נבדק השבוע', vest:(label,no)=>`${label} ${no} · אישי`,
-  waiting:n=>n===1?'דיווח אחד שמור בטלפון, עוד לא נשלח':`${n} שמורים בטלפון, עוד לא נשלחו`, sent:'הדיווחים שלי: הכול נשלח ✓',
+  mine:'מה עליי', bagOnly:'תיק וציוד קבוע, בלי סמים', off:'לא בכוננות', offAbout:'אין עליך ערכה כרגע', pick:'לבחור אמבולנס', kits:(n,all)=>`${n} מתוך ${all} ערכות`, by:(at,by)=>`היום ${at} · נבדק ע״י ${by}`, notToday:'עוד לא נבדק היום', notKnown:'צריך קליטה כדי לדעת אם נבדק', noState:'לא ידוע', dayDone:'יומית בוצעה', dayTodo:'יומית טרם בוצעה', notWeek:'עוד לא נבדק השבוע', vest:(label,no)=>`${label} ${no} · אישי`,
+  waiting:n=>n===1?'דיווח אחד שמור בטלפון, עוד לא נשלח':`${n} שמורים בטלפון, עוד לא נשלחו`, sent:'הדיווחים שלי: הכול נשלח ✓', photos:'תמונות של קבלה עוד לא נשלחו',
   again:'לבדיקות של', day:'בדיקה יומית', week:'בדיקה שבועית', weekOf:text=>`שבועית: ${text}`, platoon:'ספירת סמים בלבנה', look:'צפייה בלבד',
   company:'ספירת סמים פלוגתית', isOpen:at=>`פתוחה מ-${at}`, close:'סגירת הספירה', counts:(n,all)=>`${n} מתוך ${all} נספרו`, room:'ערכות במחסן פלוגתי', roomGo:'ספירת ערכות במחסן', gear:'ציוד פלוגתי', gearGo:'לבדיקת הציוד', anyNet:'עובד גם ללא קליטה',
   oneCar:'בדיקת אמבולנס', oneCarAbout:'יומית או שבועית', cars:'אמבולנסים שלא נבדקו היום', allCars:'כולם נבדקו ✓', lacks:'חוסרים ותקפים', lacksAbout:'מה חסר ומה פג תוקף', asking:'בודק…', noNet:'צריך קליטה כדי לראות',
@@ -858,10 +860,17 @@ function homeCount(){
   if(!carried().length) return goList([goRow('setup',TODAY.off,TODAY.offAbout,icon('arrow_back'))]);
   const at=countedAt(); if(at) return goList([goRow('count',TODAY.count,TODAY.counted(hourOf(at)),CHIP.done())]);
   if(mayCount()) return big(TODAY.open,CHIP.todo(),TODAY.start);
-  const known=reached&&navigator.onLine; return goList([goRow('count',known||askingCompany?TODAY.closed:TODAY.unknown,'',known?chip('o','lock',TODAY.shut):icon('arrow_back'),icon('lock'))],'calm');
+  const known=reached&&navigator.onLine; return goList([goRow('count',known?TODAY.closed:TODAY.count,known?'':askingCompany?TODAY.asking:TODAY.unknown,known?chip('o','lock',TODAY.shut):icon('arrow_back'),icon('lock'))],'calm');
 }
-/** @param {object|undefined} c - The newest daily check of an ambulance. @returns {{sub: string, chip: string}} What to say about it. */
-const dayState=c=>({sub:c?TODAY.by(hourOf(c.at),c.by):TODAY.notToday,chip:!c?checkNow()?.step>=0?CHIP.going():CHIP.todo():openItems(c)?CHIP.fix(openItems(c)):CHIP.done()});
+/** @param {'daily'|'weekly'} part @returns {boolean} True when the sheet answered today and can still be asked, so that a check it does not have was not made. */
+const isTold=part=>navigator.onLine&&sheetDay[part]===dayOf(Date.now());
+/** @param {'daily'|'weekly'} part @param {string} text - What to say when nobody checked. @returns {{sub: string, chip: string}} The state of something that no known check covers. */
+const noCheck=(part,text)=>isTold(part)?{sub:text,chip:CHIP.todo()}:{sub:homeBusy?TODAY.asking:TODAY.notKnown,chip:chip('o','schedule',TODAY.noState)};
+/** @param {object|null|undefined} crew - An ambulance or a team. @returns {{sub: string, chip: string}} What to say about its daily check. */
+function dayState(crew){
+  const c=crew&&lastCheck(crew.team), now=checkNow(), rest=!crew?{sub:TODAY.pick,chip:CHIP.todo()}:c?{sub:TODAY.by(hourOf(c.at),c.by),chip:openItems(c)?CHIP.fix(openItems(c)):CHIP.done()}:noCheck('daily',TODAY.notToday);
+  return crew&&now&&sameCrew(now,crew)?{sub:c?rest.sub:'',chip:CHIP.going()}:rest;
+}
 /** @param {object} crew - An ambulance or a team. @returns {{n: number, all: number, todo: number}} How many of its weekly kits were checked this week. */
 function weekState(crew){
   const checks=[...weekChecks(crew.team).values()], kits=S.cfg.weekly.kits.filter(k=>!k.personal&&!k.optional&&(!k.als||crew.type==='ALS'));
@@ -870,57 +879,61 @@ function weekState(crew){
 /** @returns {string[]} HTML of the checks of a medic: the ambulance, and the kit that is their own. */
 function homeChecks(){
   if(!S.cfg.daily) return [];
-  const crew=crewNow(), name=t=>crew?`${t} · ${whose(crew)}`:t, day=dayState(crew&&lastCheck(crew.team)), rows=[goRow('daily',name(TODAY.day),crew?day.sub:TODAY.pick,crew?day.chip:CHIP.todo())];
+  const crew=crewNow(), name=(t,c)=>c?`${t} · ${whose(c)}`:t, now=checkNow()||crew, day=dayState(now), rows=[goRow('daily',name(TODAY.day,now),day.sub,day.chip)]; // the line opens the check under way, so it names its ambulance
   if(!S.cfg.weekly) return rows;
-  const w=crew&&weekState(crew); rows.push(goRow('weekly',name(TODAY.week),w?TODAY.kits(w.n,w.all):TODAY.pick,w&&w.n>=w.all?w.todo?CHIP.fix(w.todo):CHIP.done():w?.n?CHIP.going():CHIP.todo()));
-  myVests().filter(v=>v.no).forEach(({kit,no})=>{ const c=vestCheck(kit.key,no,S.name,myChecks()); rows.push(goRow(`vest|${kit.key}|${no}`,TODAY.vest(kit.label,no),c?WT.when(c.at):TODAY.notWeek,c?weekTodo(c)?CHIP.fix(weekTodo(c)):CHIP.done():CHIP.todo())); });
+  const w=crew&&weekState(crew), some=w&&noCheck('weekly',TODAY.kits(w.n,w.all));
+  rows.push(goRow('weekly',name(TODAY.week,crew),!w?TODAY.pick:w.n>=w.all?TODAY.kits(w.n,w.all):some.sub,!w?CHIP.todo():w.n>=w.all?w.todo?CHIP.fix(w.todo):CHIP.done():w.n&&isTold('weekly')?CHIP.going():some.chip));
+  myVests().filter(v=>v.no).forEach(({kit,no})=>{ const c=vestCheck(kit.key,no,S.name,myChecks()), none=noCheck('weekly',TODAY.notWeek); rows.push(goRow(`vest|${kit.key}|${no}`,TODAY.vest(kit.label,no),c?WT.when(c.at):none.sub,c?weekTodo(c)?CHIP.fix(weekTodo(c)):CHIP.done():none.chip)); });
   return rows;
 }
 /** @returns {string} HTML of each ambulance of a commander's platoon, with the check that comes next, and the way to its drug count. */
 function homePlatoon(){
-  const cars=byName(ownCars()), j=platoon.reply, left=j&&j.kits.filter(k=>!(k.at&&dayOf(k.at)>=openedOn(C.company,companyNow())));
+  const cars=byName(ownCars()), r=platoon.reply, j=r?.unit===S.unit&&navigator.onLine&&dayOf(platoon.at)===dayOf(companyNow())?r:null, left=j&&j.kits.filter(k=>!(k.at&&dayOf(k.at)>=openedOn(C.company,companyNow())));
   return (cars.length?cars.map(a=>{
-    const day=lastCheck(a.n), state=dayState(day), w=S.cfg.weekly?weekState(crewFrom(a)):null, full=w&&w.n>=w.all, next=day&&w&&!full?'weekly':'daily';
-    return `<div class="card task"><div class="rtop"><h2><bdi>${esc(carName(a))}</bdi> · ${esc(a.type)}</h2>${day?chip(openItems(day)?'n':'y',openItems(day)?'error':'check_circle',openItems(day)?TODAY.fix(openItems(day)):'יומית בוצעה'):chip('w','schedule','יומית טרם בוצעה')}</div>${w?`<p>${TODAY.weekOf(TODAY.kits(w.n,w.all))}</p>`:''}
-      <button type="button" class="${day?'wide':'primary'}" data-h="car|${next}|${a.n}">${day&&next==='daily'?TODAY.again:next==='daily'?TODAY.day:TODAY.week} ${esc(carName(a))}</button></div>`;
-  }).join(''):`<div class="note">${offText(S.unit,siteOf(S.unit)?.now)}</div>`)+goList([goRow('platoon',TODAY.platoon,j?TODAY.counts(j.kits.length-left.length,j.kits.length):TODAY.look,icon('arrow_back'))]);
+    const day=lastCheck(a.n), state=dayState(crewFrom(a)), going=!!checkNow()&&sameCrew(checkNow(),crewFrom(a)), w=S.cfg.weekly?weekState(crewFrom(a)):null, full=w&&w.n>=w.all, next=day&&!going&&w&&!full?'weekly':'daily';
+    return `<div class="card task"><div class="rtop"><h2><bdi>${esc(carName(a))}</bdi> · ${esc(a.type)}</h2>${going||(day&&openItems(day))?state.chip:day?chip('y','check_circle',TODAY.dayDone):isTold('daily')?chip('w','schedule',TODAY.dayTodo):state.chip}</div>${w?`<p>${TODAY.weekOf(full||isTold('weekly')?TODAY.kits(w.n,w.all):noCheck('weekly','').sub)}</p>`:''}
+      <button type="button" class="${day&&!going?'wide':'primary'}" data-h="car|${next}|${a.n}">${day&&!going&&next==='daily'?TODAY.again:next==='daily'?TODAY.day:TODAY.week} ${esc(carName(a))}</button></div>`;
+  }).join(''):`<div class="note">${offText(S.unit,siteOf(S.unit)?.now)}</div>`)+goList([goRow('platoon',TODAY.platoon,j?`${TODAY.counts(j.kits.length-left.length,j.kits.length)} · ${LV.updated(hourOf(platoon.at))}`:TODAY.look,icon('arrow_back'))]);
 }
 /** @returns {string} HTML of the day of the equipment lead: the count of the company, the storage room, the company's equipment, and what is open. */
 function homeLead(){
-  const at=openSince(C.company||{opened:0,closed:0,auto:[]},companyNow()), kits=tally.kits, done=kits?.filter(isIn).length, free=Object.keys(KITS).filter(k=>looseNos(k).length).length;
-  const cars=byPlace()?byName(carList()).filter(a=>!lastCheck(a.n)).map(a=>carName(a)):[], told=!!sheetChecks.daily;
+  const at=openSince(C.company||{opened:0,closed:0,auto:[]},companyNow()), kits=navigator.onLine&&dayOf(tally.at)===dayOf(companyNow())?tally.kits:null, done=kits?.filter(k=>k.at&&dayOf(k.at)>=openedOn(C.company,companyNow())).length, // not since the day that was chosen in הפלוגה
+    free=Object.keys(KITS).filter(k=>looseNos(k).length).length;
+  const cars=byPlace()?byName(carList()).filter(a=>!lastCheck(a.n)).map(a=>carName(a)):[], told=isTold('daily');
   return `<div class="card task ${at?'':'main'}"><div class="rtop"><h2>${TODAY.company}</h2>${at?chip('y','check_circle',TODAY.isOpen(at)):chip('o','lock',TODAY.shut)}</div>${at&&kits?`<p>${TODAY.counts(done,kits.length)}</p>`:''}${at?`<button type="button" class="wide" id="cl">${TODAY.close}</button>`:`<button type="button" class="primary" id="op">${CT.open}</button>`}</div>
     ${free?`<div class="card task"><div class="rtop"><h2>${TODAY.room}</h2><span class="sub">${TODAY.anyNet}</span></div><button type="button" class="wide" data-h="count">${TODAY.roomGo}</button></div>`:''}
     ${S.cfg.weekly?.company?`<div class="card task"><div class="rtop"><h2>${TODAY.gear}</h2><span class="sub">${TODAY.anyNet}</span></div><button type="button" class="wide" data-h="depot">${TODAY.gearGo}</button></div>`:''}`
-    +goList([S.cfg.daily?goRow('checks',TODAY.oneCar,TODAY.oneCarAbout,icon('arrow_back')):'',byPlace()?goRow('company',TODAY.cars,told?cars.join(', ')||TODAY.allCars:navigator.onLine?TODAY.asking:TODAY.noNet,icon('arrow_back')):'',S.cfg.weekly?goRow('lacks',TODAY.lacks,TODAY.lacksAbout,icon('arrow_back')):''].filter(Boolean));
+    +goList([S.cfg.daily?goRow('checks',TODAY.oneCar,TODAY.oneCarAbout,icon('arrow_back')):'',byPlace()?goRow('company',TODAY.cars,told?cars.join(', ')||TODAY.allCars:homeBusy?TODAY.asking:TODAY.noNet,icon('arrow_back')):'',S.cfg.weekly?goRow('lacks',TODAY.lacks,TODAY.lacksAbout,icon('arrow_back')):''].filter(Boolean));
 }
 /** The first screen. Side effects: replaces the screen, and asks the sheet who already checked. */
 function vHome(){
-  const n=S.records.filter(r=>!r.sent).length, lead=isLead()&&!admin;
+  const n=S.records.filter(r=>!r.sent).length, late=n?TODAY.waiting(n):photosLeft?TODAY.photos:'', lead=isLead()&&!admin;
   main.innerHTML=countNotes()+(admin?goList([goRow('count',TODAY.count,'',icon('arrow_back')),goRow('daily',TODAY.day,'',icon('arrow_back'))]):lead?homeLead():isCommander()?homePlatoon():homeCount()+goList(homeChecks()))
     +(!admin&&passes()?goList([goRow('receive',receiving()?PT.resume:isMedic(S.role)?RT.start:PT.start,'',icon('arrow_back'),icon('swap_horiz'))]):'')
-    +(n?goList([goRow('outbox',TODAY.waiting(n),'',icon('arrow_back'),icon('cloud_upload'))],'wait'):lead||isCommander()?goList([goRow('outbox',TODAY.sent,'','',icon('check_circle'))],'calm'):'');
+    +(late?goList([goRow('outbox',late,'',icon('arrow_back'),icon('cloud_upload'))],'wait'):lead||isCommander()?goList([goRow('outbox',TODAY.sent,'','',icon('check_circle'))],'calm'):'');
   wireHome(); wireUnitNote(); askHome();
 }
 /** Wires the buttons of the first screen. */
 function wireHome(){
-  const check=(weekly,a)=>{ if(a) takeCrew(crewFrom(a)); S.weekly.on=weekly; const at=weekNow(), crew=crewNow(); if(at&&(at.person||at.team!==crew?.team)) S.weekly.at=''; saveLocal(); go('daily'); }; // a kit under way opens where it stopped
+  const check=(weekly,a)=>{ if(a) takeCrew(crewFrom(a)); S.weekly.on=weekly; if(a&&!weekly&&checkNow()&&!sameCrew(checkNow(),crewFrom(a))) S.check.step=-1; // of another ambulance: the choice says so, and nothing is dropped before a choice
+    const at=weekNow(), crew=crewNow(); if(at&&(at.person||at.team!==crew?.team)) S.weekly.at=''; saveLocal(); go('daily'); }; // a kit under way opens where it stopped
   $$('[data-h]').forEach(b=>b.onclick=()=>{
     const [to,x,no]=b.dataset.h.split('|');
     if(to==='daily'||to==='weekly') return check(to==='weekly'); if(to==='car') return check(x==='weekly',carOf(+no));
-    if(to==='vest'){ S.weekly.on=true; openKit(weekKit(x),+no,crewOf(S.name)); return go('daily'); }
+    if(to==='vest'){ S.weekly.on=true; S.weekly.at=''; go('daily'); return openKit(weekKit(x),+no,crewOf(S.name)); }
     if(to==='checks') return go('daily'); // the half that was used last
     if(to==='depot'){ go('company'); return $('#dp')?.scrollIntoView(); }
     go(to);
   });
   if($('#cl')) $('#cl').onclick=e=>askClose(e.currentTarget); if($('#op')) $('#op').onclick=e=>setCompany(e.currentTarget,{open:true});
 }
-let homeAsked=0;
+let homeAsked=0, homeBusy=false;
 /** Asks the sheet what the first screen shows, at most once a minute. Side effects: network, and draws the screen again while it is open and no question is on it. */
 async function askHome(){
-  if(Date.now()-homeAsked<60e3||!SYNC()||!navigator.onLine||!S.cfg?.daily) return; homeAsked=Date.now();
+  if(Date.now()-homeAsked<60e3||!SYNC()||!navigator.onLine||!S.cfg?.daily) return; homeAsked=Date.now(); homeBusy=true;
   const crew=crewNow(), jobs=[askChecks('daily')]; if(S.cfg.weekly) jobs.push(askChecks('weekly',crew?.team)); if(isLead()) jobs.push(showTally());
-  await Promise.all(jobs); if(view==='home'&&!busy&&!$('#cl-y')) keepPlace(main,vHome);
+  if(view==='home'&&!$('#cl-y')) keepPlace(main,vHome); // now it says that it is asking
+  await Promise.all(jobs); homeBusy=false; if(view==='home'&&!busy&&!$('#cl-y')) keepPlace(main,vHome);
 }
 
 /* ============ COUNT ============ */
@@ -2840,7 +2853,7 @@ const isIdle=()=>!busy&&!qType&&!hasDraft()&&!$('#sst');
  * Side effects: may replace the screen.
  */
 function redrawShut(){
-  if(view==='home') return go('home');
+  if(view==='home') return $('#cl-y')?undefined:keepPlace(main,vHome);
   if(view!=='count') return;
   const idle=isIdle(), full=$('#rc')?.dataset.full, changed=!!full&&full!==String(!!inFull());
   if($('#shut')||(idle&&(!mayCount()||changed))) go('count');
@@ -3304,6 +3317,7 @@ const DT={
   noType:'לבחור BLS או ALS', noTeam:'לבחור צוות', noCar:'למלא מספר רכב', unmarked:i=>`לסמן "יש" או "חסר": ${i}`, unasked:i=>`לענות על השאלה: ${i}`, noCount:(i,n)=>`לכתוב כמה יש, בין 0 ל-${n-1}: ${i}`,
   check:'סיכום לפני שליחה', found:n=>`${n} פריטים נמצאו ✓`, missing:n=>`חסר (${n})`, faults:n=>`לא תקין (${n})`, of:(n,std)=>`יש ${n} מתוך ${std}`, note:'הערה (לא חובה)', send:'שליחת הבדיקה',
   offline:'בלי קליטה? הבדיקה נשמרת בטלפון ונשלחת כשהאפליקציה פתוחה ויש קליטה.', fine:'הכול נמצא.', open:n=>`${n} דברים להשלמה. אחראי/ת הצר״פ יראו אותם במסך הפלוגה.`, one:'דבר אחד להשלמה. אחראי/ת הצר״פ יראו אותו במסך הפלוגה.',
+  under:car=>`הבדיקה של ${car} התחילה ועוד לא נשלחה. בחירה באמבולנס אחר מתחילה בדיקה חדשה.`,
   old:'עבר זמן מאז שהבדיקה התחילה. צריך להתחיל מחדש.', already:(c,own)=>`${whose(c)} כבר נבדק היום ב-${hourOf(c.at)}${own?' מהטלפון הזה':`, על ידי ${c.by}`}${fromUnit(c)}. בדיקה נוספת תחליף אותה.`,
   today:'בדיקה יומית היום', did:(n,all)=>`${n} מתוך ${all} צוותים בדקו`, ok:'תקין', none:'לא בדק', todo:n=>`${n} לטיפול`, fix:'מה צריך להשלים', nothing:'אין חוסרים בבדיקות של היום.',
   short:n=>n===1?'חסר 1':`חסרים ${n}`, broken:'לא תקין', noteOf:'הערה', asking:'בודק…', noNet:'אין חיבור לגיליון. צריך קליטה כדי לראות את הבדיקות.',
@@ -3395,7 +3409,7 @@ function wireCrew(pick,done,shown=()=>{}){
 /** Which ambulance is checked. It starts with the last one checked on this phone. */
 function vCrew(){
   const open=checkNow(), pick=firstPick(open);
-  main.innerHTML=`${halfHtml()}${crewNotes()}<div class="card"><h2>${DT.title}</h2><p class="sub">${DT.about}</p>${crewHtml(pick.car,'<div class="note hidden" id="dd" role="status"></div>')}</div>
+  main.innerHTML=`${halfHtml()}${crewNotes()}${open?`<div class="note">${esc(DT.under(whose(open)))}</div>`:''}<div class="card"><h2>${DT.title}</h2><p class="sub">${DT.about}</p>${crewHtml(pick.car,'<div class="note hidden" id="dd" role="status"></div>')}</div>
     ${drugsCard()}<button type="button" class="primary" id="go">${open?DT.resume:DT.begin}</button>`;
   wireHalf(); wireMoved(); if($('#tc')) $('#tc').onclick=()=>go('count');
   const drawn=$('#dt')||$('#cp'), show=wireCrew(pick,()=>{
@@ -3465,7 +3479,6 @@ const whyHtml=(id,label,list,why)=>`<label for="${id}">${label}</label><select i
 /** @param {number} i - The item's place on the screen. @param {number} max @param {string} n - What was typed so far. @returns {string} HTML of a number with a button on each side. */
 const stepHtml=(i,max,n)=>`<div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" max="${max}" id="n-${i}" class="left" value="${esc(n)}"><button type="button" class="pl">+</button></div>`;
 /** @param {object} g - An item. @param {object} [m] - Its marks. @returns {boolean} True when its questions are shown before it is marked, because whoever answers them has the only one in hand. */
-const asksFirst=(g,m)=>g.n===1&&!g.optional&&!isTyped(g)&&!isMarked(g,m);
 /**
  * @param {object} g - An item. @param {object} [m] - Its marks. @param {number} i - Its place on the screen.
  * @param {{why: string, whys: string[]}} [T] - What to ask about a missing item.
@@ -3474,7 +3487,7 @@ const asksFirst=(g,m)=>g.n===1&&!g.optional&&!isTyped(g)&&!isMarked(g,m);
 function itemHtml(g,m,i,T=DT){
   const typed=isTyped(g), n=m?.std===g.n&&(m.ok===undefined||isMarked(g,m))?m.n??'':''; // what was typed stays on the screen also while it cannot be right
   if(!isMarked(g,m)) m=undefined;
-  const short=m?.ok===false&&!g.optional, asks=`<div class="asks ${isThere(g,m)||asksFirst(g,m)?'':'hidden'}">${(g.asks||[]).map((a,n)=>`<div class="ask" data-a="${n}"><span>${esc(a.q)}</span>${pair('',m?.asks?.[a.q],DT.yes,DT.no)}</div>`).join('')}</div>`;
+  const short=m?.ok===false&&!g.optional, asks=`<div class="asks ${isThere(g,m)?'':'hidden'}">${(g.asks||[]).map((a,n)=>`<div class="ask" data-a="${n}"><span>${esc(a.q)}</span>${pair('',m?.asks?.[a.q],DT.yes,DT.no)}</div>`).join('')}</div>`;
   if(typed) return `<div class="name">${esc(g.item)}<div class="sub">${DT.atLeast(g.n)}</div></div><div class="rtop"><label for="n-${i}" class="name">${DT.howMany}</label>${stepHtml(i,mostOf(g),n)}</div>
     <div class="flag ${short?'show':''}">${whyHtml(`w-${i}`,T.why,T.whys,m?.why)}</div>${asks}`;
   return `<div class="rtop"><div class="name">${esc(g.item)}${g.optional||g.n>1?`<div class="sub">${g.optional?DT.optional:DT.need(g.n)}</div>`:''}</div>${pair('have',m?.ok,DT.has,g.optional?DT.hasnt:DT.lost)}</div>
@@ -3493,7 +3506,7 @@ function itemHtml(g,m,i,T=DT){
 function wireItem(row,g,mark,set,draw){
   const left=$('.left',row), typed=isTyped(g), count=n=>set(typed?{n,std:g.n,ok:isAmount(g,n)?+n>=g.n:undefined}:{n});
   if(!typed) $('.have',row).onclick=e=>{ const b=e.target.closest('button'); if(b){ set({ok:!!b.dataset.v,std:g.n}); draw(); } };
-  $$('.ask',row).forEach(a=>{ a.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; set({...(asksFirst(g,mark())&&{ok:true,std:g.n}),asks:{...mark()?.asks,[g.asks[a.dataset.a].q]:!!b.dataset.v}}); draw(); }; });
+  $$('.ask',row).forEach(a=>{ a.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; set({asks:{...mark()?.asks,[g.asks[a.dataset.a].q]:!!b.dataset.v}}); draw(); }; });
   if($('.why',row)) $('.why',row).onchange=e=>set({why:e.target.value});
   if(!left) return;
   // Drawing the line again here would move the button that a finger is already on, and its tap would be lost.
@@ -3564,13 +3577,14 @@ async function submitDaily(){
 
 /* Today's daily checks and this week's weekly ones as the sheet last told them, or null before it did. */
 const sheetChecks={daily:null,weekly:null};
+const sheetDay={}; // the day of each of these answers
 /** Asks the sheet for its newest checks. @param {'daily'|'weekly'} part @param {number} [team] - Whose expiry dates to remember here. Without it they are only shown. @param {{kit: string, no: number}[]} [also] - Kits of other people to ask about. @returns {Promise<boolean>} True when it answered. Side effects: network, and phone storage with a team. */
 async function askChecks(part,team,also=[]){
   if(!SYNC()||!navigator.onLine) return false;
   const mine=part==='weekly'?[...myVests().filter(v=>v.no).map(v=>({kit:v.kit.key,no:+v.no})),...also]:[];
   const j=await post({action:part,...(team&&{team}),...(mine.length&&{mine})},20000).catch(()=>null); if(!j?.ok||!j.checks) return false;
   if(j.checks.some(x=>!isPlaced(x))) refreshCompany(); // the lead changed how ambulances are chosen, and this phone has not heard yet
-  sheetChecks[part]=j.checks; if(part==='daily') keepBoxes(j.boxes||[]);
+  sheetChecks[part]=j.checks; sheetDay[part]=dayOf(Date.now()); if(part==='daily') keepBoxes(j.boxes||[]);
   if(part==='weekly'){ if(team) keepExps(j.exps||[]); keepDepot(j.company||[]); sheetChecks.mine=j.mine||[]; keepExps(datesOf(sheetChecks.mine)); }
   return true;
 }
@@ -4756,7 +4770,7 @@ function drawLackPages(){
   const say=(text,size,bold,ink='#111')=>{ face(size,bold); g.fillStyle=ink; g.fillText(text,w/2,y+size/2); y+=size+14; };
   const titles=p=>{ face(30,'bold'); g.fillStyle=p.fill; g.fillRect(edge,y,w-2*edge,54); g.fillStyle=p.ink; g.textAlign='right'; g.fillText(p.title,right-16,y+27); g.textAlign='center'; y+=54; face(24,'bold'); p.head.forEach((t,i)=>cellOn(g,left(i),y,cols[i],46,t,'#eef1ef')); y+=46; };
   const tall=(p,row)=>{ face(24,p.strong?'bold':''); return Math.max(46,...row.map((t,i)=>wrapped(g,t,cols[i]-14).length*30+14)); };
-  open(); say(`${LK.title} · ${dateText(dayOf(companyNow()))}`,44,'bold'); say(LK.source,26); const wait=notChecked(); if(wait) say(LK.wait(wait),26,'bold','#b91c1c'); y+=10;
+  open(); say(`${LK.title} · ${dateText(dayOf(companyNow()))}`,44,'bold'); say(LK.source,26); const wait=noCheck(); if(wait) say(LK.wait(wait),26,'bold','#b91c1c'); y+=10;
   lackParts().forEach(p=>{
     if(y+100+tall(p,p.rows[0])>h-edge-40) open(); titles(p);
     p.rows.forEach(row=>{ const high=tall(p,row); if(y+high>h-edge-40){ open(); titles(p); tall(p,row); } row.forEach((t,i)=>cellOn(g,left(i),y,cols[i],high,t,p.strong?'#fee2e2':'')); y+=high; });

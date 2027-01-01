@@ -24,7 +24,7 @@ const amount = (phone, n) => line(phone, 'דבר ז').locator('.left').fill(n);
  * @param {object} phone @param {'דבר א'|'דבר ה'} asked
  */
 async function allThere(phone, asked) {
-  if (asked === 'דבר א') await mark(phone, asked, true);
+  await mark(phone, asked, true);
   await answer(phone, asked, true);
   if (asked === 'דבר א') return;
   await phone.page.click('#da'); await amount(phone, '2'); await phone.page.click('#go');
@@ -70,7 +70,7 @@ test('missing items, a question answered with no and an optional item reach the 
   await mark(phone, 'דבר ב', false);
   await phone.page.click('#da');
   await amount(phone, '2');
-  await answer(phone, 'דבר ה', false);
+  await mark(phone, 'דבר ה', true); await answer(phone, 'דבר ה', false);
   await mark(phone, 'דבר ו', true);
   await phone.page.click('#go');
   await expect(phone.page.locator('#ds')).toContainText('יש 1 מתוך 3 · בתיקון');
@@ -307,7 +307,7 @@ test('how many there are is written, more than the least is fine, and fewer is a
   await allThere(phone, 'דבר א');
   let row = line(phone, 'דבר ז');
   await expect(row).toContainText('צריך לפחות 2');
-  await phone.page.click('#da'); await answer(phone, 'דבר ה', true);
+  await phone.page.click('#da'); await mark(phone, 'דבר ה', true); await answer(phone, 'דבר ה', true);
   await expect(row.locator('.left')).toHaveValue('');
   for (const bad of ['', '-1', '1.5', '21']) {
     await amount(phone, bad);
@@ -337,7 +337,7 @@ for (const old of [{ ok: true, std: 2 }, { ok: true, std: 2, n: '1' }, { ok: fal
   await phone.start();
   await openDaily(phone); await begin(phone);
   await allThere(phone, 'דבר א');
-  await phone.page.click('#da'); await answer(phone, 'דבר ה', true);
+  await phone.page.click('#da'); await mark(phone, 'דבר ה', true); await answer(phone, 'דבר ה', true);
   await phone.page.evaluate(m => { const s = JSON.parse(localStorage.getItem('sfira.v3')); s.check.marks['דבר ז'] = m; window.onbeforeunload = null; localStorage.setItem('sfira.v3', JSON.stringify(s)); }, old);
   await phone.reopen(); await openDaily(phone);
   await phone.page.click('#go');
@@ -353,7 +353,7 @@ test('a high standard can be written', async ({ phone, receiver }) => {
   await phone.start();
   await openDaily(phone); await begin(phone);
   await allThere(phone, 'דבר א');
-  await phone.page.click('#da'); await answer(phone, 'דבר ה', true); await amount(phone, '26');
+  await phone.page.click('#da'); await mark(phone, 'דבר ה', true); await answer(phone, 'דבר ה', true); await amount(phone, '26');
   await phone.page.click('#go');
   await expect(phone.page.locator('#ds')).toContainText('יש 26');
 });

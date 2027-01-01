@@ -52,6 +52,9 @@ test('a check that someone else made today is shown on היום, with what is le
   await phone.start(); platoons(receiver); await phone.reopen();
   await phone.tab('daily'); await phone.page.click('#cp [data-n="1"]'); await phone.page.click('#go');
   await phone.reopen(); await phone.tab('home');
+  await expect(go(phone, 'daily')).toContainText('בתהליך');
+  await phone.page.evaluate(() => { const s = JSON.parse(localStorage.getItem('sfira.v3')); s.check = null; localStorage.setItem('sfira.v3', JSON.stringify(s)); });
+  await phone.reopen(); await phone.tab('home');
   await expect(go(phone, 'daily')).toContainText('נבדק ע״י נועם');
   await expect(go(phone, 'daily')).toContainText('1 להשלמה');
   await expect(phone.page.locator('[data-h="vest|medic|2"]')).toContainText('עוד לא נבדק השבוע');
@@ -106,8 +109,8 @@ test('the button to the next item goes to one with no answer, and is gone when n
   await next.click();
   await expect(line('דבר א')).toHaveClass(/now/);
   await line('דבר א').locator('.have button').first().click(); await line('דבר א').locator('.ask button').first().click();
-  await line('דבר ה').locator('.ask button').first().click(); // answering about the only one says that it is there
-  await expect(line('דבר ה').locator('.have .y')).toHaveText('יש');
+  await expect(line('דבר ה').locator('.ask').first()).toBeHidden(); // a question is only about something that is there
+  await line('דבר ה').locator('.have button').first().click(); await line('דבר ה').locator('.ask button').first().click();
   await line('דבר ז').locator('.left').fill('2');
   await expect(next).toBeHidden();
 });
@@ -147,4 +150,76 @@ test('the font is on the phone with no reception', async ({ phone }) => {
   await phone.start(); await phone.readyForOffline(); await phone.airplane(true); await phone.reopen();
   expect(await phone.page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter(f => f.status === 'loaded').length; })).toBeGreaterThan(0);
   expect(await phone.page.evaluate(async () => !!(await caches.match('./heebo-hebrew.woff2')) && !!(await caches.match('./heebo-latin.woff2')))).toBe(true);
+});
+
+/** Sets up a commander of platoon 2, whose ambulances are 1 (2A) and 2 (2B). @param {object} phone @param {object} receiver */
+async function commander(phone, receiver) {
+  platoons(receiver);
+  await phone.open(); await phone.join(); await phone.page.fill('#nm', 'רוני');
+  await phone.page.click('#rl [data-r="platoon"]'); await phone.page.click('#un [data-u="2"]'); await phone.page.fill('#pc', PLATOON_CODE);
+  await phone.save();
+}
+
+test('a daily check under way never opens under the name of another ambulance', async ({ phone, receiver }) => {
+  await commander(phone, receiver);
+  await go(phone, 'car|daily|1').click(); await phone.page.click('#go'); await phone.page.click('#da');
+  await expect(phone.page.locator('#hdr')).toContainText('2A');
+  await phone.page.click('#gear');
+  await expect(phone.page.locator('main .task').first()).toContainText('בתהליך');
+  await expect(phone.page.locator('main .task').nth(1)).toContainText('יומית טרם בוצעה');
+  await go(phone, 'car|daily|2').click();
+  await expect(phone.page.locator('.note').filter({ hasText: 'הבדיקה של 2A התחילה ועוד לא נשלחה' })).toBeVisible();
+  await expect(phone.page.locator('#dl')).toHaveCount(0);
+  await phone.page.click('#cp [data-n="2"]'); await phone.page.click('#go');
+  await expect(phone.page.locator('#hdr')).toContainText('2B');
+  await expect(phone.page.locator('#dl .y')).toHaveCount(0);
+  expect((await phone.stored()).check).toMatchObject({ amb: 2, type: 'BLS' });
+});
+
+test('with no reception היום does not say that nobody checked', async ({ phone, receiver }) => {
+  await commander(phone, receiver); await phone.readyForOffline(); await phone.airplane(true);
+  receiver.log.push(daily());
+  await phone.reopen(); await phone.tab('home');
+  await expect(phone.page.locator('main .task').first()).toContainText('לא ידוע');
+  await expect(phone.page.locator('main')).not.toContainText('טרם בוצעה');
+  await phone.airplane(false);
+  await expect(phone.page.locator('main .task').first()).toContainText('יומית בוצעה');
+});
+
+test('the number of counted kits on היום is since counting was opened, whatever day was chosen in הפלוגה', async ({ phone, receiver }) => {
+  const old = new Date(Date.now() - 3 * 864e5).toISOString();
+  await phone.context.route('**/*', async route => {
+    if (!route.request().postData()?.includes('"action":"leadCount"')) return route.continue();
+    const res = await route.fetch(), j = await res.json(); j.kits[0].at = old; j.kits[0].by = 'נועם'; await route.fulfill({ response: res, json: j });
+  });
+  await phone.start(LEAD); await phone.tab('company');
+  await phone.page.fill('#tl-d', old.slice(0, 10));
+  await expect(phone.page.locator('#tl .tally')).toContainText(/^1 /);
+  await phone.tab('home');
+  await expect(phone.page.locator('main .task').first().locator('p')).toHaveText(/^0 מתוך/);
+});
+
+test('the number of another platoon is not shown after the commander moved', async ({ phone, receiver }) => {
+  await commander(phone, receiver); await phone.tab('platoon');
+  await expect(phone.page.locator('#lv')).toContainText('עודכן ב-');
+  await phone.tab('home'); await expect(go(phone, 'platoon')).toContainText('עודכן ב-');
+  await phone.tab('setup'); await phone.page.click('#un [data-u="1"]'); await phone.save();
+  await expect(go(phone, 'platoon')).toContainText('צפייה בלבד');
+});
+
+test('a personal kit that was checked opens its summary from היום', async ({ phone, receiver }) => {
+  receiver.config.weekly.kits.push(...structuredClone(personal));
+  receiver.log.push({ id: 'v1', part: 'weekly', kit: 'x', no: 0, by: 'נועה', ts: new Date(Date.now() - 1000).toISOString(), rows: [],
+    weekly: { team: 0, type: '', car: '', kit: 'medic', copy: 2, of: 1, person: true, whose: 'נועה', missing: [], faults: [], expiring: [], exps: [], note: '' } });
+  await phone.start(); await phone.tab('home');
+  await expect(go(phone, 'vest|medic|2')).toContainText('הושלם');
+  await go(phone, 'vest|medic|2').click();
+  await expect(phone.page.locator('#ag')).toBeVisible();
+  await expect(phone.page.locator('main')).toContainText('נועה');
+});
+
+test('the question before closing stays when the screen hears about the company again', async ({ phone }) => {
+  await phone.start(LEAD); await phone.tab('home'); await phone.page.click('#cl');
+  await phone.page.evaluate(() => dispatchEvent(new Event('offline')));
+  await expect(phone.page.locator('#cl-y')).toBeVisible();
 });

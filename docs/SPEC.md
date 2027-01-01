@@ -71,11 +71,13 @@ The app opens on היום. It says what this person has to do today and leads to
 | Medic, senior medic, event manager | היום, שליחה, and "הלבנה שלי" when a commander let them in | The drug count, the daily and weekly check of their ambulance, and their own kit when the weekly list has one |
 | Platoon commander | היום, "הלבנה שלי", שליחה | The ambulances of the platoon while it is on standby, each with its daily and weekly state and a button to the daily check, and the drug count of the platoon to look at |
 | Equipment lead | היום, הפלוגה, חוסרים, שליחה | Opening and closing the drug count and how many were counted, the kits in the storage room, the company's own equipment, the ambulances not checked today, and "חוסרים ותקפים" |
-| Admin | The lead's, and ניהול | As the lead |
+| Admin | The lead's, and ניהול | The drug count and the daily check. Everything about the company is in הפלוגה |
 
-- Each line says its state in words and with an icon, never by color alone. A state comes from what the sheet or this phone knows, as on the screen it leads to. Without reception a state that only the sheet knows is not shown as if it were known.
+- Each line says its state in words and with an icon, never by color alone. A state comes from what the sheet or this phone knows, as on the screen it leads to. With no reception, or before the sheet answered today, something that no known check covers is "לא ידוע", never "not checked".
 - The drug count is "טיוטה" while one is under way, and done only when every kit whose drugs this person carries was counted today on this phone. A person with only a bag, or with nothing, is told so and is not asked to count.
-- The last line says whether every report was sent, or how many wait on the phone.
+- The last line says how many reports, or that photos of a handover, still wait on the phone. When nothing waits, the lead and the commander see that everything was sent.
+- A check under way is "בתהליך" on the line of its own ambulance, and the top bar names the ambulance of the check itself. When another ambulance is pressed meanwhile, the choice opens and says whose check was begun. Nothing of it is removed before another ambulance is chosen there and begun.
+- The numbers of a platoon or of the company are shown only from an answer of today, for the platoon that is chosen now, and since counting was last opened.
 - Inside a count, a check or a form the tabs are hidden and the main button stays at the bottom. The arrow at the top goes back, one step at a time in a check. From inside a check the corner button leads straight to היום. What was filled in stays on the phone.
 - The mark at the top says "מחובר" or "ללא קליטה".
 - The colors follow the phone's light or dark mode. The font is part of the app, so it is there with no reception.

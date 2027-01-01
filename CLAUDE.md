@@ -39,10 +39,10 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - An expiry is only warned about and never asks for a reason. What does ask is passed to `showFlag()` as `odd`, and read through `lacksReason()`.
 - Every typed quantity goes through `isCount()` before it is saved.
 - A button that fills in many answers touches only what is empty, and says so beside it (`FILLS`, `DT.fills`).
-- היום (`vHome()`) only shows what other screens know and leads to them. It never keeps a state of its own, and a state that only the sheet knows is not shown as known with no reception.
+- היום (`vHome()`) only shows what other screens know and leads to them. It never keeps a state of its own, and what no known check covers is "not checked" only when `isTold()`. A line about a check under way goes by that check, never by `crewNow()`.
 - Parts of הפלוגה are shown through `showPart()` (`companyPart`), and the tab חוסרים is one of them. They stay in one drawing of `vCompany()`.
 - The fields of a batch stay in the order quantity, batch, expiry in the page, because a saved draft is read by position.
-- The daily check is one screen (`vItems()`). What `isByHand()` or `asksFirst()` names is never marked by "יש הכול בשאר הציוד".
+- The daily check is one screen (`vItems()`). What `isByHand()` names is never marked by "יש הכול בשאר הציוד".
 - A drug may have several batches (`lots`). `count` is always their total, and `exp` the earliest. Read quantities through `readLots()` or `lotsTotal()`, never from a single `.cnt` field.
 - Batches and expiries are filled in from the last count (`S.last`), and the sheet's are newer unless a report waits on the phone. Never fill in a quantity, and never replace what a person typed.
 - A closed box (`closed` in the lists) is never counted by its contents. The text of what to do after giving it away comes from the lists, never from this repository.

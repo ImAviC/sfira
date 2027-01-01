@@ -274,7 +274,7 @@ test('a copy that still shows the platoon leaves it when the permission ended in
   platoons(receiver); await manager(phone);
   receiver.views[receiver.holds[0].phone] = 2; await comeBack(phone);
   await phone.tab('platoon'); await expect(card(phone, 'ספירת סמים')).toBeVisible();
-  const other = await secondCopy(phone); await other.tab('platoon');
+  const other = await secondCopy(phone); await other.tab('platoon'); await expect(card(other, 'ספירת סמים')).toBeVisible();
   receiver.views = {}; await other.page.click('#lv-r'); await other.page.click('#ok');
   await comeBack(phone);
   await expect(phone.page.locator('#lv')).toHaveCount(0);
