@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 48
+
+- A new role, such as "מפקד/ת לבנה", appears in הגדרות as soon as it exists, also when the screen is already open.
+
 ## Version 46
 
 - "דף לשליחה" of "חוסרים ותקפים" has a column "לבנה ומיקום", so each shortage says where to bring the item, also when it is in a personal vest. In the list, a personal vest says its platoon and place too.

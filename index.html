@@ -243,7 +243,7 @@ summary{cursor:pointer;min-height:32px}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='46';
+const VER='48';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -2553,6 +2553,7 @@ async function refreshCfg(){
   if(again&&!admin){ if(!$('#sst')) go('setup'); } // the admin carries no kit to choose again
   else if(!admin&&S.role&&!S.site){ go('setup'); toast('רשימת המיקומים השתנתה. בחר/י מיקום ושמור/י.',6000); }
   else if(view==='count'&&!$('#sst')) go('count'); // leave the "saved" screen up
+  else if(view==='setup') redrawCrew(); // the lists say which roles there are
   refreshHolds(); // these may be the first lists that say the sheet keeps numbers
 }
 
@@ -4864,7 +4865,7 @@ function redrawCrew(){
   if(view==='company'&&$('#cr')&&!busy&&!plan) return go('company');
   if(view==='platoon'&&!busy) return go('platoon');
   if(view==='count'&&ownKits()&&isIdle()) return go('count'); // the platoon may have been replaced
-  if(view==='setup'&&$('#wh')&&!busy){ drawRoles(); drawWhere(); if($('#tm')&&$('#tm').matches('.cars')!==byPlace()) drawMine(); return; }
+  if(view==='setup'&&$('#wh')&&!busy){ drawRoles(); drawWhere(); if($('#tm')&&$('#tm').matches('.cars')!==byPlace()) drawMine(); else if($('#ownNo')) wireTeam(); return; }
   if(view!=='daily'||busy||$('#sst')||(S.weekly.on?!!weekNow():checkNow()?.step>=0)) return;
   go('daily');
 }
