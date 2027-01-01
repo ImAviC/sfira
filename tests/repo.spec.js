@@ -9,9 +9,9 @@ const BACKEND = path.join(ROOT, '..', 'sfira-backend', 'Code.js');
 const plain = s => s.replace(/[״“”]/g, '"').replace(/[׳‘’]/g, "'");
 /** @param {string} f - Path from the repo root. @returns {string} The file's text. */
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
-/** @returns {string[]} Every text file that is, or is about to be, in this public repository. Side effects: runs git. */
+/** @returns {string[]} Every text file that is, or is about to be, in this public repository. Pictures and films are not text: digits in them are chance, and what they show is checked by eye. Side effects: runs git. */
 const files = () => execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' })
-  .trim().split('\n').filter(f => !/\.png$|package-lock\.json$/.test(f) && fs.existsSync(path.join(ROOT, f)));
+  .trim().split('\n').filter(f => !/\.(png|mp4)$|package-lock\.json$/.test(f) && fs.existsSync(path.join(ROOT, f)));
 
 test('the version on the settings screen matches the offline cache name', () => {
   const version = read('index.html').match(/const VER='(\d+)'/)[1];

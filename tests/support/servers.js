@@ -4,7 +4,7 @@ const path = require('path');
 const { config, CODE, ADMIN_CODE, LEAD_CODE, PLATOON_CODE } = require('./kits');
 
 const ROOT = path.join(__dirname, '..', '..');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2', '.mp4': 'video/mp4' };
 
 /**
  * Starts a local server whose reception can be cut.
@@ -40,7 +40,7 @@ async function startApp(syncUrl) {
       res.writeHead(200, { 'Content-Type': TYPES['.js'] });
       return res.end(`window.SYNC_URL = ${JSON.stringify(syncUrl)};`);
     }
-    const file = path.join(ROOT, path.basename(name));
+    const file = path.join(ROOT, name.startsWith('films/') ? 'films' : '', path.basename(name));
     if (!TYPES[path.extname(file)] || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] });
     if (app.cutShort) return res.write(fs.readFileSync(file).subarray(0, 200));

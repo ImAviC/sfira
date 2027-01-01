@@ -147,7 +147,28 @@ test('receiving is explained only while people sign on paper', async ({ phone, r
 
 test('a guide without a film does not offer one', async ({ phone }) => {
   await phone.start();
+  await phone.page.click('#hlp');
+  await help(phone.page).locator('.gl:not(.me)').first().click();
+  await expect(help(phone.page)).toContainText('שלב 1');
+  await expect(help(phone.page)).not.toContainText('סרטון');
+});
+
+test('the guide of each role has a film, and its file is there', async ({ phone }) => {
+  await phone.start();
+  const films = await phone.page.evaluate(async () => Promise.all(window.GUIDES.list.filter(g => g.own).map(async g => {
+    const reply = await fetch(g.film); const head = new Uint8Array(await reply.arrayBuffer()).slice(4, 8);
+    return [g.key, reply.status, String.fromCharCode(...head)];
+  })));
+  expect(films).toEqual(['medic', 'mtb', 'q', 'platoon'].map(key => [key, 200, 'ftyp']));
   await openGuide(phone.page, 'המדריך שלך');
+  await expect(help(phone.page)).toContainText('לצפייה בסרטון');
+});
+
+test('a film is not offered while one of its steps is hidden', async ({ phone, receiver }) => {
+  receiver.company.handover = true;
+  await phone.start({ role: 'mtb', kits: { mv: '1' } });
+  await openGuide(phone.page, 'המדריך שלך');
+  await expect(help(phone.page)).toContainText('שלב 1 מתוך 10'); // receiving on paper is left out
   await expect(help(phone.page)).not.toContainText('סרטון');
 });
 
