@@ -222,14 +222,32 @@ summary{cursor:pointer;min-height:32px}
 .paper img{display:block;width:800px;max-width:none}
 .paper.tall img{width:100%}
 .stick{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom))}
+#hlp{flex:none;width:44px;height:44px;min-height:44px;margin:-4px 0;padding:0;border:2px solid #fff;border-radius:50%;background:none;color:#fff;font-size:20px;font-weight:700}
+#hlp[aria-expanded=true]{background:#fff;color:var(--pri)}
+#help{position:fixed;inset:0;z-index:4;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);padding-bottom:calc(58px + env(safe-area-inset-bottom))}
+.gin{max-width:640px;min-height:100%;margin:0 auto;padding:12px;display:flex;flex-direction:column}
+.gtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.gtop h2{margin:0;font-size:20px;outline:none}
+.gl{display:block;width:100%;text-align:start;padding:14px;margin-bottom:8px;background:var(--card)}
+.gl.me{background:var(--pri);color:#fff;border-color:var(--pri)}
+.gl.me .sub{color:inherit}
+.gbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.gbar i{display:block;height:100%;background:var(--ok)}
+.gpic{margin:10px 0;padding:10px 10px 0;border-radius:12px;background:#e3e9e4;pointer-events:none}
+.gring{outline:4px solid #f59e0b!important;outline-offset:3px;border-radius:10px}
+.gsay{position:sticky;bottom:0;margin-top:auto;background:var(--bg);padding:4px 0 10px}
+.gsay p{font-size:18px;line-height:1.45;margin:0 0 12px}
+.gnav{display:grid;grid-template-columns:1fr 2fr;gap:8px}
+.gfilm{display:block;width:100%;border-radius:12px;background:#000}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header><img id="lg" class="hidden" alt=""><h1 id="hdr">ספירת ציוד</h1><span id="net" class="pill">מחובר</span></header>
+<header><img id="lg" class="hidden" alt=""><h1 id="hdr">ספירת ציוד</h1><span id="net" class="pill">מחובר</span><button type="button" id="hlp" class="hidden" aria-label="מדריכים" aria-expanded="false">?</button></header>
 <div id="codebar" class="alerts"></div>
 <div id="alerts" class="alerts"></div>
 <main id="main"></main>
+<section id="help" class="hidden" role="dialog" aria-labelledby="ght"></section>
 <nav class="tabs" id="tabs">
   <button type="button" data-v="count"><b>℞</b>ספירה</button>
   <button type="button" data-v="platoon" class="hidden"><b>⚑</b>הלבנה שלי</button>
@@ -240,10 +258,12 @@ summary{cursor:pointer;min-height:32px}
   <button type="button" data-v="admin" class="hidden"><b>✎</b>ניהול</button>
 </nav>
 <script src="config.js"></script>
+<script defer src="guides.js"></script>
+<script defer src="guide-pics.js"></script>
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='46';
+const VER='47';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -429,7 +449,8 @@ addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refr
 
 /* ============ NAV ============ */
 let view='count';
-$$('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+// Under an open guide the screen still waits as it was left, so its own tab only closes the guide.
+$$('#tabs button').forEach(b=>b.onclick=()=>{ const here=!!guide&&b.classList.contains('act'); closeGuides(); if(!here) go(b.dataset.v); });
 /**
  * Whether settings hold what this person needs. The admin sees every kit and carries none, so a name is enough.
  * @returns {boolean}
@@ -443,12 +464,106 @@ function go(v){
   if(!S.cfg) v='join'; else if(!isSetUp()&&v!=='admin'&&v!=='code') v='setup';
   if(v==='count'&&isCommander()) v='platoon'; // a commander counts nothing
   if(v==='platoon'&&(!seesPlatoon()||(isCommander()&&!(S.platoonCode&&S.unit)))) v='setup';
-  view=v; if(v!=='company'&&v!=='platoon') unfolded.clear(); if(v!=='company'){ lackPage=null; lacks.checks=null; lacks.error=''; lacks.find=''; lacks.show='all'; dayLook.back=false; dayLook.crew=0; } showTabs(); showLogo();
+  view=v; if(v!=='company'&&v!=='platoon') unfolded.clear(); if(v!=='company'){ lackPage=null; lacks.checks=null; lacks.error=''; lacks.find=''; lacks.show='all'; dayLook.back=false; dayLook.crew=0; } showTabs(); showLogo(); showHelp();
   $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===({receive:'count',code:'outbox'}[v]||v)));
   $('#hdr').textContent = S.cfg&&(admin||S.role)? 'ספירה '+S.cfg.unit+' · '+(admin?'מנהל':shortRole(S.role)) : 'ספירת ציוד';
   ({join:vJoin, count:vCount, platoon:vPlatoon, receive:vReceive, daily:vDaily, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
   scrollTo(0,0);
 }
+
+/* ============ GUIDES ============ */
+/* The guides themselves are in guides.js and guide-pics.js. They load after the app, so that a slow or missing file never delays a count. */
+const GT={
+  title:'מדריכים', close:'סגירה', list:'לכל המדריכים', yours:'המדריך שלך', topics:'לפי נושא', offline:'עובד גם בלי קליטה', version:`מתאים לגרסה ${VER}`,
+  hello:'ברוכים הבאים', ready:(title,about)=>`הכנו מדריך קצר ל${title}: ${about}`, watch:'לצפייה במדריך', skip:'דילוג, להתחיל לעבוד', later:'אפשר לחזור למדריכים בכל רגע, בכפתור ? שלמעלה.',
+  size:n=>`${n} שלבים עם תמונות, ${n<7?'כדקה':n<12?'כשתי דקות':'כשלוש דקות'}`, step:(i,n)=>`שלב ${i} מתוך ${n}`, back:'הקודם', next:'הבא', done:'סיימתי',
+  film:'לצפייה בסרטון', needsNet:'צריך קליטה', noFilm:'הסרטון צריך קליטה. אפשר לעבור על התמונות.',
+};
+/* What is open over the screen: the welcome, the list, or a step of a guide. Null when nothing is. */
+let guide=null;
+/* "סיימתי" comes where "הבא" was. One tap too many would land on the count underneath, and could fill it in. */
+const SETTLE_MS=400;
+/** @returns {string} The role whose guides are shown. The admin does what the lead does. Empty before the first settings. */
+const guideRole=()=>admin?'q':S.role||'';
+/** @param {{roles?: string[], paper?: boolean}} x - A guide or a step. @returns {boolean} True when it is for this person, and true of how the company hands over. */
+const forMe=x=>(!x.roles||x.roles.includes(guideRole()))&&!(x.paper&&inFull());
+/** @returns {object|undefined} The guide of this person's role. */
+const ownGuide=()=>window.GUIDES?.list.find(g=>g.own?.includes(guideRole()));
+/** @param {object} g - A guide. @returns {object[]} Its steps for this person, each with its picture. */
+const stepsOf=g=>g.steps.map(id=>({id,...GUIDES.steps[id]})).filter(forMe);
+/** Shows the button of the guides once they are here and the access code was right. Side effects: changes the top bar. */
+function showHelp(){ $('#hlp').classList.toggle('hidden',!(S.cfg&&window.GUIDES&&window.GUIDE_PICS)); }
+/**
+ * Opens the guides over the screen. What is under them is not touched, so a count or a check goes on from where it was.
+ * @param {object} to - `{at:'welcome'}`, `{at:'list'}`, or `{at:'step', g, i}` with a guide and the number of a step.
+ * Side effects: covers the screen, and keeps the keyboard and screen readers out of it.
+ */
+function openGuides(to){
+  guide=to; const box=$('#help');
+  box.innerHTML=`<div class="gin">${{welcome:welcomeHtml,list:guidesHtml,step:guideStepHtml}[to.at]()}</div>`;
+  box.style.paddingTop=$('header').offsetHeight+'px'; box.classList.remove('hidden'); setBehind(true); box.scrollTop=0;
+  if(to.at==='step') drawPicture(stepsOf(to.g)[to.i]);
+  $('#ght').focus({preventScroll:true});
+}
+/** @param {boolean} on - True while a guide covers the screen. Side effects: changes what can be reached. */
+function setBehind(on){ ['#main','#alerts','#codebar'].forEach(s=>{ $(s).inert=on; }); $('#hlp').setAttribute('aria-expanded',on); }
+/** Closes the guides. Side effects: shows the screen as it was. */
+function closeGuides(){
+  if(!guide) return;
+  guide=null; $('#help').classList.add('hidden'); $('#help').innerHTML=''; setBehind(false);
+}
+/** Offers the guide of the role once, after the first settings. It never stands in the way: one tap skips it. Side effects: as openGuides(). */
+function welcome(){ if(window.GUIDES&&window.GUIDE_PICS&&ownGuide()) openGuides({at:'welcome'}); }
+/** @param {string} title @param {string} [to] - Where the button goes: 'close' or 'list'. @returns {string} HTML of the top of a guide. */
+const guideTop=(title,to='close')=>`<div class="gtop"><h2 id="ght" tabindex="-1">${esc(title)}</h2><button type="button" data-g="${to}">${GT[to]}</button></div>`;
+/** @returns {string} HTML of the welcome. */
+function welcomeHtml(){
+  const g=ownGuide(); return `<div class="card shut" style="margin-top:8vh"><h2 id="ght" tabindex="-1">${GT.hello}</h2><p>${esc(GT.ready(g.title,g.about))}</p><p class="sub">${GT.size(stepsOf(g).length)}</p>
+    <div class="menu"><button type="button" class="primary" data-g="${g.key}">${GT.watch}</button><button type="button" data-g="close">${GT.skip}</button></div></div><p class="sub" style="text-align:center">${GT.later}</p>`;
+}
+/** @returns {string} HTML of the list: the guide of the role first, then the subjects that this role deals with. */
+function guidesHtml(){
+  const own=ownGuide(), row=(g,cls,title,about)=>`<button type="button" class="gl ${cls}" data-g="${g.key}"><b>${esc(title)}</b><div class="sub">${esc(about)}</div></button>`;
+  return guideTop(GT.title)+(own?row(own,'me',`${GT.yours}: ${own.title}`,GT.size(stepsOf(own).length)):'')
+    +`<h3>${GT.topics}</h3>${GUIDES.list.filter(g=>!g.own&&forMe(g)).map(g=>row(g,'',g.title,g.about)).join('')}<p class="sub" style="text-align:center">${GT.offline} · ${GT.version}</p>`;
+}
+/** @returns {string} HTML of one step. Its picture comes from drawPicture(). */
+function guideStepHtml(){
+  const {g,i}=guide, steps=stepsOf(g), x=steps[i], last=i===steps.length-1;
+  return `${guideTop(x.title,'list')}<div class="gbar"><i style="width:${(i+1)/steps.length*100}%"></i></div><p class="sub">${GT.step(i+1,steps.length)}</p>
+    ${g.film&&!i?`<div id="gf"><button type="button" class="soft" data-g="film" style="width:100%">▶ ${GT.film} <span class="sub">(${GT.needsNet})</span></button></div>`:''}
+    <div class="gpic" id="gp" aria-hidden="true"></div>
+    <div class="gsay"><p>${esc(x.say).replace(/[«»]/g,c=>c==='«'?'<b>':'</b>')}</p><div class="gnav"><button type="button" data-g="back" ${i?'':'disabled'}>${GT.back}</button><button type="button" class="primary" data-g="${last?'done':'next'}">${last?GT.done:GT.next}</button></div></div>`;
+}
+/**
+ * Draws the picture of a step: a copy of the app's own screen, in a root of its own, so that nothing in the app finds its buttons and fields.
+ * @param {{id: string, picture?: string}} x - A step.
+ * Side effects: fills the place of the picture.
+ */
+function drawPicture(x){
+  const root=$('#gp').attachShadow({mode:'open'});
+  root.innerHTML=`<style>${$('style').textContent}</style><div inert>${GUIDE_PICS[x.picture||x.id]||''}</div>`;
+}
+/** Plays the film of the open guide, or says that it needs reception. Side effects: network. */
+function playFilm(){
+  const box=$('#gf'), fail=()=>{ box.innerHTML=`<div class="note" role="status">${GT.noFilm}</div>`; }; if(!navigator.onLine) return fail();
+  box.innerHTML=`<video class="gfilm" controls autoplay playsinline src="${esc(guide.g.film)}"></video>`; $('video',box).onerror=fail;
+}
+/** Does what a button in the guides says. @param {string} to - A key of a guide, or `close`, `done`, `list`, `back`, `next` or `film`. Side effects: as openGuides() and closeGuides(). */
+function guideTo(to){
+  if(to==='close'){ closeGuides(); return $('#hlp').focus({preventScroll:true}); }
+  if(to==='done'){ closeGuides(); $('#main').inert=true; return setTimeout(()=>{ if(!guide) $('#main').inert=false; },SETTLE_MS); }
+  if(to==='film') return playFilm();
+  if(to==='list') return openGuides({at:'list'});
+  if(to==='next'||to==='back') return openGuides({...guide,i:guide.i+(to==='next'?1:-1)});
+  openGuides({at:'step',g:GUIDES.list.find(g=>g.key===to),i:0});
+}
+$('#help').onclick=e=>{ const b=e.target.closest('[data-g]'); if(b) guideTo(b.dataset.g); };
+$('#help').onkeydown=e=>{ if(e.key==='Escape') guideTo('close'); };
+$('#hlp').onclick=()=>guide?guideTo('close'):openGuides({at:'list'});
+// The top bar grows with a long title, a large font or a turned phone, and the guide starts under it.
+new ResizeObserver(()=>{ $('#help').style.paddingTop=$('header').offsetHeight+'px'; }).observe($('header'));
+document.addEventListener('DOMContentLoaded',showHelp);
 
 /* ============ LOGO ============ */
 /**
@@ -686,9 +801,10 @@ async function saveSettings(me=false){
     const j=await askHold(b,who,want,auto,me); if(!j) return;
     told=true; if(auto){ no=String(j.no); want.push({k:'medic',no,part:'drugs'}); }
   }
+  const first=!S.role&&!admin;
   keepSettings(who,want,told);
-  if(no){ vNumber(no); refreshHolds(); return; }
-  go(receives?'receive':'count'); refreshHolds();
+  if(no){ vNumber(no,first); refreshHolds(); return; }
+  go(receives?'receive':'count'); if(first) welcome(); refreshHolds();
 }
 /**
  * Keeps settings on the phone.
@@ -712,12 +828,12 @@ function keepSettings({r,name,site,unit},want,told){
   cameBack(want.map(w=>goneKey(w.part,w.k)));
   save();
 }
-/** Shows a medic the number that the kit just got. @param {string} no Side effects: replaces the screen. */
-function vNumber(no){
+/** Shows a medic the number that the kit just got. @param {string} no @param {boolean} first - True on a new phone, where the guides are offered next. Side effects: replaces the screen. */
+function vNumber(no,first){
   go('count');
   main.innerHTML=`<div class="card shut" id="sst"><h2>${RT.yours}</h2><div class="bigno">${esc(no)}</div><p>${RT.remember}</p><p>${RT.write(esc(no))}</p><p class="sub">${esc(RT.keptFor(S.name))}</p>
     <button type="button" class="primary" id="ok">${RT.wrote}</button></div>`;
-  $('#ok').onclick=()=>go('count'); scrollTo(0,0);
+  $('#ok').onclick=()=>{ go('count'); if(first) welcome(); }; scrollTo(0,0);
 }
 
 /* ============ COUNT ============ */

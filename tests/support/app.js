@@ -1,6 +1,7 @@
 const base = require('@playwright/test');
 const { startApp, startReceiver } = require('./servers');
 const { CODE, LEAD_CODE } = require('./kits');
+const { skipWelcome } = require('./welcome');
 const { expect } = base;
 
 const STORE = 'sfira.v3';
@@ -10,8 +11,8 @@ class Phone {
   /** @param {object} context - Browser context, i.e. the phone's storage. @param {object} app - App server. @param {object} receiver - Stand-in receiver. */
   constructor(context, app, receiver) { Object.assign(this, { context, app, receiver }); }
 
-  /** Opens the app in a new page and stores it in `page`. Side effects: loads the app, which may send waiting reports. */
-  async open() { this.page = await this.context.newPage(); await this.page.goto(this.app.url); }
+  /** Opens the app in a new page and stores it in `page`. Set `keepWelcome` first to see the guide that is offered after the first settings. Side effects: loads the app, which may send waiting reports. */
+  async open() { this.page = await this.context.newPage(); if (!this.keepWelcome) await skipWelcome(this.page); await this.page.goto(this.app.url); }
   /**
    * Closes the app. Phone storage is kept.
    * Chromium lifts the offline state for a moment while a page closes, and the closing app would get its

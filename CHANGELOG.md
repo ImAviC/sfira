@@ -2,6 +2,12 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 47
+
+- The guides are in the app. A new button, "?", at the top of every screen opens them: the guide of your role first, and then short ones by subject. Each goes step by step, with a picture of the real screen.
+- Whoever fills in settings for the first time is offered the guide of their role. One tap skips it.
+- The guides work with no reception and never touch a count or a check that was started: closing them returns to the same place.
+
 ## Version 46
 
 - "דף לשליחה" of "חוסרים ותקפים" has a column "לבנה ומיקום", so each shortage says where to bring the item, also when it is in a personal vest. In the list, a personal vest says its platoon and place too.
