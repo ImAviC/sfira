@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14532d">
+<meta name="theme-color" content="#f7f9ff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#06151f" media="(prefers-color-scheme:dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ספירה">
@@ -12,26 +13,34 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>ספירת ציוד</title>
 <style>
-:root{--bg:#f4f6f3;--card:#fff;--ink:#111;--muted:#5b6560;--line:#dfe4e0;--ok:#15803d;--okbg:#dcfce7;--bad:#b91c1c;--badbg:#fee2e2;--warn:#92400e;--warnbg:#fef3c7;--pri:#14532d}
+:root{--bg:#f7f9ff;--card:#fff;--field:#ecf4ff;--ink:#0f1d28;--muted:#3f494a;--line:#bec8ca;--ok:#006d30;--okbg:#95f8a7;--okink:#00210a;--bad:#b91d20;--badbg:#ffdad6;--badink:#93000e;--warn:#9b4500;--warnbg:#ffdbca;--warnink:#331200;--pri:#005158;--onpri:#fff;--soft:#dbeaf9}
+@media (prefers-color-scheme:dark){:root{--bg:#06151f;--card:#13212c;--field:#1e2b37;--ink:#d5e4f4;--muted:#bec8ca;--line:#3f494a;--ok:#79db8d;--okbg:#005323;--okink:#95f8a7;--bad:#ffb4ac;--badbg:#93000e;--badink:#ffdad6;--warn:#ffb68e;--warnbg:#763300;--warnink:#ffdbca;--pri:#87d3db;--onpri:#00363b;--soft:#283642}}
+@font-face{font-family:Heebo;src:url(heebo-hebrew.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
+@font-face{font-family:Heebo;src:url(heebo-latin.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F,U+2190-2193,U+2212}
 *{box-sizing:border-box;min-width:0}
 html{overflow-anchor:none} /* keepPlace() does this, also where the browser cannot */
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
-header{background:var(--pri);color:#fff;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px}
-header h1{font-size:17px;margin:0;flex:1}
-#lg{width:44px;height:44px;margin:-4px 0;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,255,255,.55);flex:none}
+body{margin:0;color-scheme:light dark;font-family:Heebo,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{background:var(--bg);border-bottom:1px solid var(--line);padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px}
+header h1{font-size:17px;line-height:22px;margin:0;flex:1}
+header h1 small{display:block;font-size:13px;line-height:18px;font-weight:500;color:var(--muted)}
+.round{flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-radius:50%}
+.i{flex:none;width:20px;height:20px;fill:currentColor;vertical-align:-4px}
+#lg{width:38px;height:38px;border-radius:50%;flex:none}
 .biglogo{display:block;width:120px;height:120px;margin:6px auto 14px}
-.pill{font-size:12px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.18);white-space:nowrap}
-.pill.off{background:#fbbf24;color:#111}
-main{padding:12px;max-width:640px;margin:0 auto}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
-.kit{border-inline-start:5px solid var(--pri)}
+.pill{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:13px;line-height:18px;font-weight:600;padding:4px 12px;border-radius:99px;background:var(--okbg);color:var(--okink);white-space:nowrap}
+.pill .i{width:16px;height:16px}
+.pill.off,.pill.w{background:var(--warnbg);color:var(--warnink)}
+.pill.n{background:var(--badbg);color:var(--badink)}
+.pill.o{background:var(--soft);color:var(--ink)}
+main{padding:16px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
 h2{font-size:17px;margin:0 0 6px}
 h3{font-size:15px;margin:14px 0 6px;color:var(--muted)}
 .sub{font-size:13px;color:var(--muted)}
-button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 14px;min-height:44px}
-button.primary{background:var(--pri);color:#fff;border-color:var(--pri);width:100%;font-weight:600;font-size:17px}
-button.soft{background:#ecfdf3;border-color:#86efac;color:var(--pri);font-weight:600}
-input,select,textarea{font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;width:100%;background:#fff;color:var(--ink)}
+button{font:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px;min-height:44px}
+button.primary{background:var(--pri);color:var(--onpri);border-color:var(--pri);width:100%;font-weight:600;min-height:52px}
+button.soft{background:var(--card);border-color:var(--pri);color:var(--pri);font-weight:600}
+input,select,textarea{font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:12px;width:100%;min-height:44px;background:var(--field);color:var(--ink)}
 label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 .row{padding:10px 0;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
@@ -49,22 +58,22 @@ label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 .lot{border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:8px}
 .lotdel{border:0;background:none;color:var(--muted);text-decoration:underline;padding:0;font-size:14px;min-height:44px}
 .lotadd{margin-top:8px}
-.fromlast{background:#eff6ff;border-radius:8px;padding:8px 10px;margin-top:8px}
+.fromlast{background:var(--soft);border-radius:8px;padding:8px 10px;margin-top:8px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{padding:8px 12px;min-height:42px}
-.seg button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.seg button.on{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
 .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:6px}
 .chips button{padding:6px 0;min-height:48px;font-weight:600;position:relative}
-.chips button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.chips button.on{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
 .chips button small{display:block;font-size:10px;font-weight:400;opacity:.8}
-.sealbox{background:#f8faf9;border:1px dashed #a7b3ad;border-radius:10px;padding:10px;margin-top:8px}
-.tabs{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-.tabs button{border:0;border-radius:0;background:#fff;font-size:13px;padding:6px 2px;min-height:58px;color:var(--muted)}
-.tabs button b{display:block;font-size:19px}
-.tabs button.act{color:var(--pri);font-weight:700;background:#ecfdf3}
-.badge{display:inline-block;min-width:20px;padding:1px 6px;border-radius:99px;background:var(--bad);color:#fff;font-size:12px;margin-inline-start:4px}
-.note{background:var(--warnbg);color:#713f12;border-radius:8px;padding:10px;font-size:14px;margin:8px 0}
-.okmsg{background:var(--okbg);color:#14532d;border-radius:8px;padding:10px;font-size:14px;margin:8px 0}
+.sealbox{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px}
+.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs button{border:0;border-radius:12px;margin:4px;background:var(--card);font-size:13px;padding:4px 2px;min-height:52px;color:var(--muted)}
+.tabs button .i{display:block;width:24px;height:24px;margin:auto}
+.tabs button.act{color:var(--pri);font-weight:600;background:var(--field)}
+.badge{display:inline-block;min-width:20px;padding:1px 6px;border-radius:99px;background:var(--bad);color:var(--onpri);font-size:12px;margin-inline-start:4px}
+.note{background:var(--warnbg);color:var(--warnink);border-radius:8px;padding:10px;font-size:14px;margin:8px 0}
+.okmsg{background:var(--okbg);color:var(--okink);border-radius:8px;padding:10px;font-size:14px;margin:8px 0}
 .bad{color:var(--bad)} .ok{color:var(--ok)}
 .others:empty{display:none}
 .alerts{max-width:640px;margin:0 auto;padding:0 12px}
@@ -73,24 +82,24 @@ label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
 .rec{font-size:14px;padding:8px 0;border-bottom:1px solid var(--line)}
 .grid2>*{min-width:0;max-width:100%}
 input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;width:100%;box-sizing:border-box}
-.errbox{background:#fdecea;border:2px solid #b3261e;color:#8c1d18;border-radius:10px;padding:12px;margin-top:10px;font-weight:700}
-.miss{outline:3px solid #b3261e;outline-offset:3px;border-radius:8px}
-.draft{background:#fff6dd;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-.toast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:12px;right:12px;z-index:9;background:#111;color:#fff;border-radius:10px;padding:12px;text-align:center;font-size:15px}
+.errbox{background:var(--badbg);border:2px solid var(--bad);color:var(--badink);border-radius:10px;padding:12px;margin-top:10px;font-weight:700}
+.miss{outline:3px solid var(--bad);outline-offset:3px;border-radius:8px}
+.draft{background:var(--warnbg);color:var(--warnink);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.toast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:12px;right:12px;z-index:9;background:var(--ink);color:var(--bg);border-radius:10px;padding:12px;text-align:center;font-size:15px}
 .tabs.four{grid-template-columns:repeat(4,1fr)}
 .tabs.five{grid-template-columns:repeat(5,1fr)}
 .tabs.six{grid-template-columns:repeat(6,1fr)}
 .shut{text-align:center;padding:28px 16px}
 .shut h2{font-size:21px}
 .switch{flex:none;width:58px;height:44px;padding:0;border:0;background:none}
-.switch i{display:block;position:relative;width:54px;height:32px;margin:auto;border-radius:99px;background:#6b7772}
-.switch i::after{content:'';position:absolute;top:3px;right:3px;width:26px;height:26px;border-radius:50%;background:#fff}
+.switch i{display:block;position:relative;width:54px;height:32px;margin:auto;border-radius:99px;background:#6f797a}
+.switch i::after{content:'';position:absolute;top:3px;right:3px;width:26px;height:26px;border-radius:50%;background:var(--card)}
 .switch[aria-checked=true] i{background:var(--ok)}
 .switch[aria-checked=true] i::after{right:auto;left:3px}
 .week{grid-template-columns:repeat(7,1fr)}
 .slot+.slot{border-top:1px solid var(--line);margin-top:12px}
 .menu{display:grid;gap:8px;margin-top:10px}
-.menu .on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.menu .on{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
 .menu .on .sub{color:inherit}
 .line{padding:6px 0}
 .line input[type=number]{width:76px;flex:none;text-align:center}
@@ -105,19 +114,19 @@ summary{cursor:pointer;min-height:32px}
 .fold.in{border-top:1px solid var(--line)}
 .fold .from{margin:8px 0 0;font-weight:700}
 .st{min-height:38px;padding:4px 14px;font-size:14px;font-weight:700;border-radius:19px}
-.st.new,.tiles .new{background:#fff;color:var(--bad);border-color:var(--bad)}
+.st.new,.tiles .new{background:var(--card);color:var(--bad);border-color:var(--bad)}
 .st.ordered,.tiles .ordered{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
-.st.ready,.tiles .ready{background:#dbeafe;color:#1e3a8a;border-color:#1e3a8a}
-.st.done,.tiles .done{background:var(--okbg);color:var(--pri);border-color:var(--ok)}
+.st.ready,.tiles .ready{background:var(--soft);color:var(--ink);border-color:var(--muted)}
+.st.done,.tiles .done{background:var(--okbg);color:var(--okink);border-color:var(--ok)}
 .lack .low{align-items:center;margin-top:6px}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 12px}
 .tiles div{border:1px solid;border-radius:10px;padding:6px 12px}
 .tiles b{font-size:20px;margin-inline-end:8px}
-.past{background:var(--badbg);color:var(--bad);border-radius:10px;padding:8px 12px;font-weight:700}
+.past{background:var(--badbg);color:var(--badink);border-radius:10px;padding:8px 12px;font-weight:700}
 .card.alarm{border:2px solid var(--bad)}
 .pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .pick button{min-height:38px;padding:4px 12px;font-size:14px;border-radius:19px}
-.pick .on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.pick .on{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
 .way{display:block;width:100%;text-align:start;margin-top:8px;padding:10px 14px}
 .way small{display:block;font-size:13px;color:var(--muted)}
 .way.on{border:2px solid var(--pri);background:var(--okbg)}
@@ -125,25 +134,25 @@ summary{cursor:pointer;min-height:32px}
 .hidden{display:none!important}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:16px;color:var(--ink)}
 .chk input{width:22px;height:22px;flex:none}
-.seg button.lost{background:var(--bad);color:#fff;border-color:var(--bad)}
+.seg button.lost{background:var(--bad);color:var(--onpri);border-color:var(--bad)}
 .menu button{text-align:start;padding:14px}
-.snap{display:block;text-align:center;border:1px dashed #a7b3ad;border-radius:10px;padding:14px;color:var(--pri);font-weight:600;font-size:16px;cursor:pointer}
+.snap{display:block;text-align:center;border:1px dashed var(--line);border-radius:10px;padding:14px;color:var(--pri);font-weight:600;font-size:16px;cursor:pointer}
 .snap input{position:absolute;width:1px;height:1px;opacity:0}
 .shots{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .shots div{position:relative}
 .shots img{width:92px;height:92px;object-fit:cover;border-radius:8px;display:block}
 .shots button{position:absolute;top:0;inset-inline-end:0;width:44px;padding:0;background:rgba(255,255,255,.85)}
-.sign{display:block;width:100%;aspect-ratio:3/1;border:2px solid #a7b3ad;border-radius:8px;background:#fff;touch-action:none}
+.sign{background:#fff!important;display:block;width:100%;aspect-ratio:3/1;border:2px solid var(--line);border-radius:8px;background:var(--card);touch-action:none}
 .toolbar{display:flex;gap:8px;margin:8px 0}
 .toolbar button{flex:1}
 .amb{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .amb button{font-weight:700;font-size:22px;padding:12px}
 .amb small{display:block;font-size:13px;font-weight:400}
-.amb .on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.amb .on{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
 .yn{display:flex;gap:6px;flex:none}
 .yn button{min-width:58px;padding:8px 10px}
-.yn .y{background:var(--okbg);border-color:var(--ok);color:var(--pri);font-weight:700}
-.yn .n{background:var(--badbg);border-color:var(--bad);color:var(--bad);font-weight:700}
+.yn .y{background:var(--okbg);border-color:var(--ok);color:var(--okink);font-weight:700}
+.yn .n{background:var(--badbg);border-color:var(--bad);color:var(--badink);font-weight:700}
 .ask{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--bg);border-radius:8px;padding:6px 10px;margin-top:8px;font-size:15px}
 .crews{grid-template-columns:repeat(4,1fr)}
 .crews button{padding:6px 2px;font-weight:600}
@@ -156,11 +165,11 @@ summary{cursor:pointer;min-height:32px}
 .yn .w{background:var(--warnbg);border-color:var(--warn);font-weight:700}
 .half{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
 .half button{font-weight:600}
-.half .on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.half .on{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
 .box3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
-.box3 .y{background:var(--okbg);border-color:var(--ok);color:var(--pri);font-weight:700}
+.box3 .y{background:var(--okbg);border-color:var(--ok);color:var(--okink);font-weight:700}
 .box3 .w{background:var(--warnbg);border-color:var(--warn);font-weight:700}
-.box3 .n{background:var(--badbg);border-color:var(--bad);color:var(--bad);font-weight:700}
+.box3 .n{background:var(--badbg);border-color:var(--bad);color:var(--badink);font-weight:700}
 .bigno{font-size:84px;font-weight:800;color:var(--pri);line-height:1.15}
 .link{border:0;background:none;padding:0 4px;color:var(--pri);text-decoration:underline}
 .link:disabled{color:var(--muted);text-decoration:none}
@@ -168,8 +177,8 @@ summary{cursor:pointer;min-height:32px}
 .did.n{color:var(--bad)}
 .row label.name{margin:0;font-size:16px;color:var(--ink)}
 .nos{margin-top:8px}
-.nos .y{background:var(--okbg);border-color:var(--ok);color:var(--pri)}
-.nos .n{background:var(--badbg);border-color:var(--bad);color:var(--bad)}
+.nos .y{background:var(--okbg);border-color:var(--ok);color:var(--okink)}
+.nos .n{background:var(--badbg);border-color:var(--bad);color:var(--badink)}
 .where{margin-top:12px}
 .where .yn{margin-top:6px}
 .where input{margin-top:8px}
@@ -182,8 +191,8 @@ summary{cursor:pointer;min-height:32px}
 .weeks th{font-size:11px;font-weight:600;padding:2px 0}
 .weeks td{height:32px;border-radius:6px;font-weight:700;font-size:14px}
 .weeks small{display:block;font-size:10px;font-weight:400}
-.weeks .y{background:var(--okbg);color:var(--pri)}
-.weeks .n{background:var(--badbg);color:var(--bad)}
+.weeks .y{background:var(--okbg);color:var(--okink)}
+.weeks .n{background:var(--badbg);color:var(--badink)}
 .weeks .o{background:var(--bg);color:var(--muted)}
 .weeks .grp{text-align:start;font-size:13px;color:var(--muted);padding-top:8px}
 .weeks .car{font-size:12px;overflow-wrap:anywhere}
@@ -194,7 +203,7 @@ summary{cursor:pointer;min-height:32px}
 .spot .two,.amb.three{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .amb.three{grid-template-columns:repeat(3,1fr)}
 .note .stack{display:grid;gap:8px;margin-top:8px}
-.alarm{background:#fdecea;border:2px solid #b3261e;color:#8c1d18;border-radius:10px;padding:12px;margin-bottom:12px}
+.alarm{background:var(--badbg);border:2px solid var(--bad);color:var(--badink);border-radius:10px;padding:12px;margin-bottom:12px}
 .amrow{display:grid;grid-template-columns:1.5fr 1fr .8fr;gap:8px}
 .amrow.boxed{grid-template-columns:1fr 1fr}
 .amrow label{font-size:12px}
@@ -222,22 +231,65 @@ summary{cursor:pointer;min-height:32px}
 .paper img{display:block;width:800px;max-width:none}
 .paper.tall img{width:100%}
 .stick{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom))}
+/* ---- the home screen ---- */
+.task{display:flex;flex-direction:column;gap:12px}
+.task h2,.task p{margin:0}
+.task h2{font-size:18px;line-height:24px}
+.task.main{border:2px solid var(--pri)}
+.task.main h2{font-size:21px;line-height:28px}
+.task .wide{width:100%;min-height:48px;font-weight:600}
+.list{padding:0;overflow:hidden}
+.go{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:14px 16px;border:0;border-radius:0;background:none;text-align:start}
+.go+.go{border-top:1px solid var(--line)}
+.go .name{flex:1;line-height:1.35;font-weight:600}
+.go .name .sub{font-weight:500}
+.list.wait{background:var(--warnbg);border-color:var(--warn)}
+.list.wait .go{color:var(--warnink)}
+.list.calm{background:var(--field)}
+/* ---- a count or a check ---- */
+.inner .tabs{display:none}
+.inner #go{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:3;box-shadow:0 0 0 12px var(--bg)}
+body.inner{padding-bottom:env(safe-area-inset-bottom)}
+.inner .toolbar:has(#bk){display:none}
+.kit,#wp{background:none;border:0;padding:0}
+.kit .row,#wp .row{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px}
+.kit .row.short,#wp .row.short{border:2px solid var(--bad)}
+.opened .row{background:var(--field)}
+.std{flex:none;font-size:13px;font-weight:600;color:var(--muted)}
+.row.short .std{color:var(--bad)}
+.lots .name{font-weight:600}
+.trio .step,.trio .step>div,.trio .step input{width:100%}
+.trio.grid2{grid-template-columns:1fr 1fr}
+.trio{display:grid;grid-template-columns:.8fr 1fr 1.25fr;gap:6px;margin-top:8px}
+.trio label{font-size:13px;font-weight:600;margin:0 0 4px}
+.trio input{text-align:center;padding:8px 4px}
+.trio input[type=number]{font-weight:700}
+.trio ::placeholder{color:var(--muted);opacity:.8}
+.trio ::-webkit-date-and-time-value{text-align:center}
+.trio ::-webkit-calendar-picker-indicator{width:14px;margin:0;padding:0}
+.below{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:13px;font-weight:500;color:var(--muted)}
+.below button{flex:none;font-size:14px;font-weight:600}
+.all{width:100%;color:var(--pri)!important;border-color:var(--pri)!important;font-weight:700}
+.fromlast:empty{visibility:hidden}
+.two2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.two2 .on{background:var(--okbg);border-color:var(--ok);color:var(--okink);font-weight:600}
+.two2 .sn.on{background:var(--warnbg);border-color:var(--warn);color:var(--warnink)}
+#wp .row.now{outline:3px solid var(--pri);outline-offset:1px}
+.nextup{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));z-index:4;display:flex;align-items:center;gap:6px;width:max-content;margin:0 auto 12px;border-radius:99px;border-color:var(--pri);color:var(--pri);background:var(--card);font-weight:600;box-shadow:0 2px 10px rgba(15,29,40,.25)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header><img id="lg" class="hidden" alt=""><h1 id="hdr">ספירת ציוד</h1><span id="net" class="pill">מחובר</span></header>
+<header><button type="button" id="up" class="round hidden" aria-label="חזרה"></button><img id="lg" class="hidden" alt=""><h1 id="hdr">ספירת ציוד</h1><span id="net" class="pill">מחובר</span><button type="button" id="gear" class="round hidden" aria-label="הגדרות"></button></header>
 <div id="codebar" class="alerts"></div>
 <div id="alerts" class="alerts"></div>
 <main id="main"></main>
 <nav class="tabs" id="tabs">
-  <button type="button" data-v="count"><b>℞</b>ספירה</button>
-  <button type="button" data-v="platoon" class="hidden"><b>⚑</b>הלבנה שלי</button>
-  <button type="button" data-v="daily" class="hidden"><b>☑</b>בדיקות</button>
-  <button type="button" data-v="outbox"><b>⇪</b>שליחה<span id="obc"></span></button>
-  <button type="button" data-v="company" class="hidden"><b>⚑</b>הפלוגה</button>
-  <button type="button" data-v="setup"><b>⚙︎</b>הגדרות</button>
-  <button type="button" data-v="admin" class="hidden"><b>✎</b>ניהול</button>
+  <button type="button" data-v="home" data-i="today">היום</button>
+  <button type="button" data-v="platoon" data-i="group" class="hidden">הלבנה שלי</button>
+  <button type="button" data-v="company" data-i="group" class="hidden">הפלוגה</button>
+  <button type="button" data-v="admin" data-i="edit" class="hidden">ניהול</button>
+  <button type="button" data-v="outbox" data-i="send">שליחה<span id="obc"></span></button>
 </nav>
 <script src="config.js"></script>
 <script>
@@ -399,7 +451,7 @@ const merged=(async()=>{ // bring back anything the second copy has and the firs
   const t=await within(idbRead(),3000); if(!t) return; let o; try{ o=JSON.parse(t); }catch(e){ return; }
   const have=new Set(S.records.map(r=>r.id)), lost=(o.records||[]).filter(r=>!have.has(r.id)&&!r.sent);
   const {company,phone,...rest}=o;
-  if(!S.cfg&&o.cfg){ S=upgraded(rest); keepPhoneId(phone); if(company&&C.company===null){ C=company; storeCompany(); } KITS=S.cfg.kits; LOCS=S.cfg.locs; saveLocal(); badge(); go(S.role?'count':'setup'); trySync(); refreshCompany(); refreshKits(); }
+  if(!S.cfg&&o.cfg){ S=upgraded(rest); keepPhoneId(phone); if(company&&C.company===null){ C=company; storeCompany(); } KITS=S.cfg.kits; LOCS=S.cfg.locs; saveLocal(); badge(); go(S.role?'home':'setup'); trySync(); refreshCompany(); refreshKits(); }
   else if(lost.length){ S.records.push(...lost); saveLocal(); badge(); if(view==='outbox') vOutbox(); trySync(); }
 })().catch(()=>{});
 // true only when at least one copy is confirmed on the phone
@@ -424,12 +476,49 @@ function toast(m,ms=2600){ $$('.toast').forEach(x=>x.remove()); const d=document
 function monthsTo(ym){ if(!ym) return 99; const [y,m]=ym.split('-').map(Number); const n=new Date(); return (y-n.getFullYear())*12+(m-1-n.getMonth()); }
 const lkey=(k,no,sub,drug)=>[k,no,sub,drug].join('|');
 function badge(){ const n=S.records.filter(r=>!r.sent).length; $('#obc').innerHTML=n?'<span class="badge">'+n+'</span>':''; }
-function net(){ const on=navigator.onLine, el=$('#net'); el.textContent=on?'מחובר':'ללא קליטה, נשמר במכשיר'; el.classList.toggle('off',!on); }
+function net(){ const on=navigator.onLine, el=$('#net'); el.innerHTML=on?icon('cloud_done')+'מחובר':icon('cloud_off')+'ללא קליטה'; el.classList.toggle('off',!on); }
 addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refreshKits();refreshCompany();refreshLast();refreshExps();}); addEventListener('offline',()=>{net();reached=false;redrawShut();});
 
 /* ============ NAV ============ */
+/* Drawn here and not loaded, so that they show with no reception. From Material Symbols by Google, Apache License 2.0. */
+const ICONS={
+  today:'M284-338.18q-28-28.19-28-69Q256-448 284.18-476q28.19-28 69-28Q394-504 422-475.82q28 28.19 28 69Q450-366 421.82-338q-28.19 28-69 28Q312-310 284-338.18ZM180-80q-24 0-42-18t-18-42v-620q0-24 18-42t42-18h65v-60h65v60h340v-60h65v60h65q24 0 42 18t18 42v620q0 24-18 42t-42 18H180Zm0-60h600v-430H180v430Zm0-490h600v-130H180v130Zm0 0v-130 130Z',
+  send:'M120-160v-640l760 320-760 320Zm60-93 544-227-544-230v168l242 62-242 60v167Zm0 0v-457 457Z',
+  group:'M38-160v-94q0-35 18-63.5t50-42.5q73-32 131.5-46T358-420q62 0 120 14t131 46q32 14 50.5 42.5T678-254v94H38Zm700 0v-94q0-63-32-103.5T622-423q69 8 130 23.5t99 35.5q33 19 52 47t19 63v94H738ZM250-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42Zm426 0q-42 42-108 42-11 0-24.5-1.5T519-488q24-25 36.5-61.5T568-631q0-45-12.5-79.5T519-774q11-3 24.5-5t24.5-2q66 0 108 42t42 108q0 66-42 108ZM98-220h520v-34q0-16-9.5-31T585-306q-72-32-121-43t-106-11q-57 0-106.5 11T130-306q-14 6-23 21t-9 31v34Zm324.5-346.5Q448-592 448-631t-25.5-64.5Q397-721 358-721t-64.5 25.5Q268-670 268-631t25.5 64.5Q319-541 358-541t64.5-25.5ZM358-220Zm0-411Z',
+  settings:'m388-80-20-126q-19-7-40-19t-37-25l-118 54-93-164 108-79q-2-9-2.5-20.5T185-480q0-9 .5-20.5T188-521L80-600l93-164 118 54q16-13 37-25t40-18l20-127h184l20 126q19 7 40.5 18.5T669-710l118-54 93 164-108 77q2 10 2.5 21.5t.5 21.5q0 10-.5 21t-2.5 21l108 78-93 164-118-54q-16 13-36.5 25.5T592-206L572-80H388Zm48-60h88l14-112q33-8 62.5-25t53.5-41l106 46 40-72-94-69q4-17 6.5-33.5T715-480q0-17-2-33.5t-7-33.5l94-69-40-72-106 46q-23-26-52-43.5T538-708l-14-112h-88l-14 112q-34 7-63.5 24T306-642l-106-46-40 72 94 69q-4 17-6.5 33.5T245-480q0 17 2.5 33.5T254-413l-94 69 40 72 106-46q24 24 53.5 41t62.5 25l14 112Zm44-210q54 0 92-38t38-92q0-54-38-92t-92-38q-54 0-92 38t-38 92q0 54 38 92t92 38Zm0-130Z',
+  arrow_forward:'M686-450H160v-60h526L438-758l42-42 320 320-320 320-42-42 248-248Z',
+  arrow_back:'m274-450 248 248-42 42-320-320 320-320 42 42-248 248h526v60H274Z',
+  edit_note:'M160-410v-60h300v60H160Zm0-165v-60h470v60H160Zm0-165v-60h470v60H160Zm360 580v-123l221-220q9-9 20-13t22-4q12 0 23 4.5t20 13.5l37 37q9 9 13 20t4 22q0 11-4.5 22.5T862.09-380L643-160H520Zm300-263-37-37 37 37ZM580-220h38l121-122-18-19-19-18-122 121v38Zm141-141-19-18 37 37-18-19Z',
+  schedule:'m627-287 45-45-159-160v-201h-60v225l174 181ZM480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-82 31.5-155t86-127.5Q252-817 325-848.5T480-880q82 0 155 31.5t127.5 86Q817-708 848.5-635T880-480q0 82-31.5 155t-86 127.5Q708-143 635-111.5T480-80Zm0-400Zm0 340q140 0 240-100t100-240q0-140-100-240T480-820q-140 0-240 100T140-480q0 140 100 240t240 100Z',
+  check_circle:'m421-298 283-283-46-45-237 237-120-120-45 45 165 166Zm59 218q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-83 31.5-156t86-127Q252-817 325-848.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 82-31.5 155T763-197.5q-54 54.5-127 86T480-80Zm0-60q142 0 241-99.5T820-480q0-142-99-241t-241-99q-141 0-240.5 99T140-480q0 141 99.5 240.5T480-140Zm0-340Z',
+  lock:'M220-80q-24.75 0-42.37-17.63Q160-115.25 160-140v-434q0-24.75 17.63-42.38Q195.25-634 220-634h70v-96q0-78.85 55.61-134.42Q401.21-920 480.11-920q78.89 0 134.39 55.58Q670-808.85 670-730v96h70q24.75 0 42.38 17.62Q800-598.75 800-574v434q0 24.75-17.62 42.37Q764.75-80 740-80H220Zm0-60h520v-434H220v434Zm314.5-162.03Q557-324.06 557-355q0-30-22.67-54.5t-54.5-24.5q-31.83 0-54.33 24.5t-22.5 55q0 30.5 22.67 52.5t54.5 22q31.83 0 54.33-22.03ZM350-634h260v-96q0-54.17-37.88-92.08-37.88-37.92-92-37.92T388-822.08q-38 37.91-38 92.08v96ZM220-140v-434 434Z',
+  swap_horiz:'M273-160 80-353l193-193 42 42-121 121h316v60H194l121 121-42 42Zm414-254-42-42 121-121H450v-60h316L645-758l42-42 193 193-193 193Z',
+  cloud_upload:'M250-160q-86 0-148-62T40-370q0-78 49.5-137.5T217-579q20-97 94-158.5T482-799q113 0 189.5 81.5T748-522v24q72-2 122 46.5T920-329q0 69-50 119t-119 50H510q-24 0-42-18t-18-42v-258l-83 83-43-43 156-156 156 156-43 43-83-83v258h241q45 0 77-32t32-77q0-45-32-77t-77-32h-63v-84q0-89-60.5-153T478-739q-89 0-150 64t-61 153h-19q-62 0-105 43.5T100-371q0 62 43.93 106.5T250-220h140v60H250Zm230-290Z',
+  cloud_done:'m412-279 230-230-40-40-189 189-100-100-41 41 140 140ZM251-160q-88 0-149.5-61.5T40-371q0-78 50-137t127-71q20-97 94-158.5T482-799q112 0 189 81.5T748-522v24q72-2 122 46.5T920-329q0 69-50 119t-119 50H251Zm0-60h500q45 0 77-32t32-77q0-45-32-77t-77-32h-63v-84q0-91-61-154t-149-63q-88 0-149.5 63T267-522h-19q-62 0-105 43.5T100-371q0 63 44 107t107 44Zm229-260Z',
+  cloud_off:'M818-56 703-171H248q-88 0-148-59T40-377q0-80 50.5-134T217-577q2-14 6.5-31.5T236-640L70-806l42-42L861-99l-43 43ZM248-231h397L285-591q-11 15-14.5 34t-3.5 37h-19q-62 0-105 39.5t-43 101q0 61.5 43 105T248-231Zm216-181Zm390 210-47-47q25-17 39-38t14-50q0-43-31-73.5T755-441h-67v-81q0-88-61-147.5T478.47-729q-28.47 0-60.97 9T358-691l-42-42q36-29 77.5-42.5T478-789q111 0 190.5 79T748-520v21q72-1 122 45t50 117q0 35-16.5 73.5T854-202ZM583-470Z',
+  error:'M503.5-289.48q9.5-9.48 9.5-23.5t-9.48-23.52q-9.48-9.5-23.5-9.5t-23.52 9.48q-9.5 9.48-9.5 23.5t9.48 23.52q9.48 9.5 23.5 9.5t23.52-9.48ZM453-433h60v-253h-60v253Zm27.27 353q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Zm.23-60Q622-140 721-239.5t99-241Q820-622 721.19-721T480-820q-141 0-240.5 98.81T140-480q0 141 99.5 240.5t241 99.5Zm-.5-340Z',
+  play_arrow:'M320-203v-560l440 280-440 280Zm60-280Zm0 171 269-171-269-171v342Z',
+  done_all:'M294-242 70-466l43-43 181 181 43 43-43 43Zm170 0L240-466l43-43 181 181 384-384 43 43-427 427Zm0-170-43-43 257-257 43 43-257 257Z',
+  edit:'M180-180h44l472-471-44-44-472 471v44Zm-60 60v-128l575-574q8-8 19-12.5t23-4.5q11 0 22 4.5t20 12.5l44 44q9 9 13 20t4 22q0 11-4.5 22.5T823-694L248-120H120Zm659-617-41-41 41 41Zm-105 64-22-22 44 44-22-22Z',
+};
+/** @param {string} name - A key of ICONS. @returns {string} HTML of a small picture. The words beside it say the same, so it is hidden from screen readers. */
+const icon=name=>`<svg class="i" viewBox="0 -960 960 960" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
 let view='count';
-$$('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+$$('#tabs button').forEach(b=>{ b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)); b.onclick=()=>go(b.dataset.v); });
+$('#gear').innerHTML=icon('settings'); $('#gear').onclick=()=>go('setup');
+$('#up').innerHTML=icon('arrow_forward'); $('#up').onclick=()=>{ const inside=$('#bk')||$('#bk2'); if(inside) inside.click(); else go('home'); };
+/* The screens with a tab of their own. Every other one is opened from them, and leads back. */
+const ROOTS=['home','platoon','company','outbox','admin','join'];
+const TITLES={home:'היום',count:'ספירת סמים',receive:'קבלת ציוד',daily:'בדיקה יומית',outbox:'שליחה',platoon:'הלבנה שלי',company:'הפלוגה',setup:'הגדרות',admin:'ניהול',join:'ספירת ציוד',code:'קוד כניסה'};
+/** Shows the title of the screen, who this phone belongs to, and the way back. Side effects: changes the top bar, and hides the tabs inside a count or a check. */
+function drawTop(){
+  const root=ROOTS.includes(view), deep=!!($('#bk')||$('#bk2')), check=view==='daily'&&S.weekly.on?WT.title:TITLES[view];
+  const car=view==='daily'&&crewNow(), who=!S.cfg||!isSetUp()?'':car?whose(car):[S.unit&&byUnits()&&!admin?UT.unit(S.unit):'',admin?'מנהל':isLead()||isCommander()?shortRole(S.role):carried().map(([k,no])=>`${KITS[k]?.label||''} ${no}`).join(', ')||shortRole(S.role)].filter(Boolean).join(' · ');
+  $('#hdr').innerHTML=esc(check)+(who?`<small>${esc(who)}</small>`:'');
+  $('#up').classList.toggle('hidden',root&&!deep||(view==='setup'&&!isSetUp())); $('#gear').classList.toggle('hidden',!['home','company','platoon'].includes(view)||deep);
+  document.body.classList.toggle('inner',!root||(deep&&view!=='company'));
+}
+new MutationObserver(drawTop).observe(main,{childList:true});
 /**
  * Whether settings hold what this person needs. The admin sees every kit and carries none, so a name is enough.
  * @returns {boolean}
@@ -437,16 +526,15 @@ $$('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 const isSetUp=()=>!!S.name&&(!!admin||(!!S.role&&!!S.site));
 /**
  * Opens a screen, or the first step still missing: the access code, then settings.
- * @param {'count'|'platoon'|'receive'|'daily'|'outbox'|'setup'|'company'|'admin'|'code'} v
+ * @param {'home'|'count'|'platoon'|'receive'|'daily'|'outbox'|'setup'|'company'|'admin'|'code'} v
  */
 function go(v){
   if(!S.cfg) v='join'; else if(!isSetUp()&&v!=='admin'&&v!=='code') v='setup';
-  if(v==='count'&&isCommander()) v='platoon'; // a commander counts nothing
+  if(v==='count'&&isCommander()) v='home'; // a commander counts nothing
   if(v==='platoon'&&(!seesPlatoon()||(isCommander()&&!(S.platoonCode&&S.unit)))) v='setup';
   view=v; if(v!=='company'&&v!=='platoon') unfolded.clear(); if(v!=='company'){ lackPage=null; lacks.checks=null; lacks.error=''; lacks.find=''; lacks.show='all'; dayLook.back=false; dayLook.crew=0; } showTabs(); showLogo();
-  $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===({receive:'count',code:'outbox'}[v]||v)));
-  $('#hdr').textContent = S.cfg&&(admin||S.role)? 'ספירה '+S.cfg.unit+' · '+(admin?'מנהל':shortRole(S.role)) : 'ספירת ציוד';
-  ({join:vJoin, count:vCount, platoon:vPlatoon, receive:vReceive, daily:vDaily, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
+  $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===v));
+  ({join:vJoin, home:vHome, count:vCount, platoon:vPlatoon, receive:vReceive, daily:vDaily, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
   scrollTo(0,0);
 }
 
@@ -688,7 +776,7 @@ async function saveSettings(me=false){
   }
   keepSettings(who,want,told);
   if(no){ vNumber(no); refreshHolds(); return; }
-  go(receives?'receive':'count'); refreshHolds();
+  go(receives?'receive':'home'); refreshHolds();
 }
 /**
  * Keeps settings on the phone.
@@ -717,7 +805,102 @@ function vNumber(no){
   go('count');
   main.innerHTML=`<div class="card shut" id="sst"><h2>${RT.yours}</h2><div class="bigno">${esc(no)}</div><p>${RT.remember}</p><p>${RT.write(esc(no))}</p><p class="sub">${esc(RT.keptFor(S.name))}</p>
     <button type="button" class="primary" id="ok">${RT.wrote}</button></div>`;
-  $('#ok').onclick=()=>go('count'); scrollTo(0,0);
+  $('#ok').onclick=()=>go('home'); scrollTo(0,0);
+}
+
+/* ============ TODAY ============ */
+/* The first screen: what this person has to do today, and what is already done. It only leads to the other screens. */
+const TODAY={
+  todo:'לביצוע', done:'הושלם', draft:'טיוטה', going:'בתהליך', shut:'סגור', fix:n=>`${n} להשלמה`,
+  open:'ספירת סמים פתוחה', start:'להתחיל ספירה', resume:'להמשיך ספירה', counted:at=>`נספר היום ב-${at}`, count:'ספירת סמים', closed:'ספירת הסמים עוד לא נפתחה', unknown:'אין קליטה, לא ידוע אם הספירה נפתחה',
+  off:'לא בכוננות', offAbout:'אין עליך ערכה כרגע', pick:'לבחור אמבולנס', kits:(n,all)=>`${n} מתוך ${all} ערכות`, by:(at,by)=>`היום ${at} · נבדק ע״י ${by}`, notToday:'עוד לא נבדק היום', notWeek:'עוד לא נבדק השבוע', vest:(label,no)=>`${label} ${no} · אישי`,
+  waiting:n=>n===1?'דיווח אחד שמור בטלפון, עוד לא נשלח':`${n} שמורים בטלפון, עוד לא נשלחו`, sent:'הדיווחים שלי: הכול נשלח ✓',
+  day:'בדיקה יומית', week:'בדיקה שבועית', weekOf:text=>`שבועית: ${text}`, platoon:'ספירת סמים בלבנה', look:'צפייה בלבד',
+  company:'ספירת סמים פלוגתית', isOpen:at=>`פתוחה מ-${at}`, close:'סגירת הספירה', counts:(n,all)=>`${n} מתוך ${all} נספרו`, room:'ערכות במחסן פלוגתי', roomGo:'ספירת ערכות במחסן', gear:'ציוד פלוגתי', gearGo:'לבדיקת הציוד', anyNet:'עובד גם ללא קליטה',
+  cars:'אמבולנסים שלא נבדקו היום', allCars:'כולם נבדקו ✓', lacks:'חוסרים ותקפים', lacksAbout:'מה חסר ומה פג תוקף', asking:'בודק…', noNet:'צריך קליטה כדי לראות',
+};
+/** @param {'y'|'w'|'n'|'o'} look @param {string} name - Of an icon. @param {string} text @returns {string} HTML of a state. Always a picture and words, never only a color. */
+const chip=(look,name,text)=>`<span class="pill ${look}">${icon(name)}${text}</span>`;
+const CHIP={todo:()=>chip('w','schedule',TODAY.todo),done:()=>chip('y','check_circle',TODAY.done),going:()=>chip('w','edit_note',TODAY.going),fix:n=>chip('n','error',TODAY.fix(n))};
+/** @param {string} id - What it opens, see wireHome(). @param {string} name @param {string} sub @param {string} right - HTML. @param {string} [left] - HTML of a picture before the name. @returns {string} HTML of a line that is one large button. */
+const goRow=(id,name,sub,right,left='')=>`<button type="button" class="go" data-h="${esc(id)}">${left}<span class="name">${esc(name)}${sub?`<div class="sub">${esc(sub)}</div>`:''}</span>${right}</button>`;
+/** @param {string[]} rows @param {string} [look] @returns {string} HTML of a card of lines, or ''. */
+const goList=(rows,look='')=>rows.length?`<div class="card list ${look}">${rows.join('')}</div>`:'';
+/** @returns {string|undefined} When all the drugs this person carries were counted today, from this phone. */
+function countedAt(){
+  const today=S.records.filter(r=>!r.took&&ofDrugs(r)&&dayOf(r.ts)===dayOf(Date.now()));
+  const times=carried().map(([k,no])=>today.filter(r=>r.kit===KITS[k].name&&String(r.no)===String(no)).map(r=>r.ts).sort().pop());
+  return times.length&&times.every(Boolean)?times.sort()[0]:undefined;
+}
+/** @returns {string} HTML of the drug count of someone who carries kits. */
+function homeCount(){
+  const big=(title,state,text)=>`<div class="card task main"><div class="rtop"><h2>${title}</h2>${state}</div><button type="button" class="primary" data-h="count">${icon('play_arrow')} ${text}</button></div>`;
+  if(hasDraft()) return big(TODAY.open,chip('w','edit_note',TODAY.draft),TODAY.resume);
+  if(!carried().length) return goList([goRow('setup',TODAY.off,TODAY.offAbout,icon('arrow_back'))]);
+  const at=countedAt(); if(at) return goList([goRow('count',TODAY.count,TODAY.counted(hourOf(at)),CHIP.done())]);
+  if(mayCount()) return big(TODAY.open,CHIP.todo(),TODAY.start);
+  const known=reached&&navigator.onLine; return goList([goRow('count',known||askingCompany?TODAY.closed:TODAY.unknown,'',known?chip('o','lock',TODAY.shut):icon('arrow_back'),icon('lock'))],'calm');
+}
+/** @param {object|undefined} c - The newest daily check of an ambulance. @returns {{sub: string, chip: string}} What to say about it. */
+const dayState=c=>({sub:c?TODAY.by(hourOf(c.at),c.by):TODAY.notToday,chip:!c?checkNow()?.step>=0?CHIP.going():CHIP.todo():openItems(c)?CHIP.fix(openItems(c)):CHIP.done()});
+/** @param {object} crew - An ambulance or a team. @returns {{n: number, all: number, todo: number}} How many of its weekly kits were checked this week. */
+function weekState(crew){
+  const checks=[...weekChecks(crew.team).values()], kits=S.cfg.weekly.kits.filter(k=>!k.personal&&!k.optional&&(!k.als||crew.type==='ALS'));
+  return {n:kits.reduce((n,k)=>n+checks.filter(c=>c.kit===k.key).length,0),all:kits.reduce((n,k)=>n+k.n,0),todo:checks.reduce((n,c)=>n+weekTodo(c),0)};
+}
+/** @returns {string[]} HTML of the checks of a medic: the ambulance, and the kit that is their own. */
+function homeChecks(){
+  if(!S.cfg.daily) return [];
+  const crew=crewNow(), name=t=>crew?`${t} · ${whose(crew)}`:t, day=dayState(crew&&lastCheck(crew.team)), rows=[goRow('daily',name(TODAY.day),crew?day.sub:TODAY.pick,crew?day.chip:CHIP.todo())];
+  if(!S.cfg.weekly) return rows;
+  const w=crew&&weekState(crew); rows.push(goRow('weekly',name(TODAY.week),w?TODAY.kits(w.n,w.all):TODAY.pick,w&&w.n>=w.all?w.todo?CHIP.fix(w.todo):CHIP.done():w?.n?CHIP.going():CHIP.todo()));
+  myVests().filter(v=>v.no).forEach(({kit,no})=>{ const c=vestCheck(kit.key,no,S.name,myChecks()); rows.push(goRow(`vest|${kit.key}|${no}`,TODAY.vest(kit.label,no),c?WT.when(c.at):TODAY.notWeek,c?weekTodo(c)?CHIP.fix(weekTodo(c)):CHIP.done():CHIP.todo())); });
+  return rows;
+}
+/** @returns {string} HTML of each ambulance of a commander's platoon, with the check that comes next, and the way to its drug count. */
+function homePlatoon(){
+  const cars=byName(ownCars()), j=platoon.reply, left=j&&j.kits.filter(k=>!(k.at&&dayOf(k.at)>=openedOn(C.company,companyNow())));
+  return (cars.length?cars.map(a=>{
+    const day=lastCheck(a.n), state=dayState(day), w=S.cfg.weekly?weekState(crewFrom(a)):null, full=w&&w.n>=w.all, next=!day?'daily':w&&!full?'weekly':'';
+    return `<div class="card task"><div class="rtop"><h2><bdi>${esc(carName(a))}</bdi> · ${esc(a.type)}</h2>${day?chip(openItems(day)?'n':'y',openItems(day)?'error':'check_circle',openItems(day)?TODAY.fix(openItems(day)):'יומית בוצעה'):chip('w','schedule','יומית טרם בוצעה')}</div>${w?`<p>${TODAY.weekOf(TODAY.kits(w.n,w.all))}</p>`:''}
+      ${next?`<button type="button" class="${next==='daily'?'primary':'wide'}" data-h="car|${next}|${a.n}">${next==='daily'?TODAY.day:TODAY.week} ${esc(carName(a))}</button>`:''}</div>`;
+  }).join(''):`<div class="note">${offText(S.unit,siteOf(S.unit)?.now)}</div>`)+goList([goRow('platoon',TODAY.platoon,j?TODAY.counts(j.kits.length-left.length,j.kits.length):TODAY.look,icon('arrow_back'))]);
+}
+/** @returns {string} HTML of the day of the equipment lead: the count of the company, the storage room, the company's equipment, and what is open. */
+function homeLead(){
+  const at=openSince(C.company||{opened:0,closed:0,auto:[]},companyNow()), kits=tally.kits, done=kits?.filter(isIn).length, free=Object.keys(KITS).filter(k=>looseNos(k).length).length;
+  const cars=byPlace()?byName(carList()).filter(a=>!lastCheck(a.n)).map(a=>carName(a)):[], told=!!sheetChecks.daily;
+  return `<div class="card task ${at?'':'main'}"><div class="rtop"><h2>${TODAY.company}</h2>${at?chip('y','check_circle',TODAY.isOpen(at)):chip('o','lock',TODAY.shut)}</div>${at&&kits?`<p>${TODAY.counts(done,kits.length)}</p>`:''}${at?`<button type="button" class="wide" id="cl">${TODAY.close}</button>`:`<button type="button" class="primary" id="op">${CT.open}</button>`}</div>
+    ${free?`<div class="card task"><div class="rtop"><h2>${TODAY.room}</h2><span class="sub">${TODAY.anyNet}</span></div><button type="button" class="wide" data-h="count">${TODAY.roomGo}</button></div>`:''}
+    ${S.cfg.weekly?.company?`<div class="card task"><div class="rtop"><h2>${TODAY.gear}</h2><span class="sub">${TODAY.anyNet}</span></div><button type="button" class="wide" data-h="depot">${TODAY.gearGo}</button></div>`:''}`
+    +goList([byPlace()?goRow('company',TODAY.cars,told?cars.join(', ')||TODAY.allCars:navigator.onLine?TODAY.asking:TODAY.noNet,icon('arrow_back')):'',S.cfg.weekly?goRow('lacks',TODAY.lacks,TODAY.lacksAbout,icon('arrow_back')):''].filter(Boolean));
+}
+/** The first screen. Side effects: replaces the screen, and asks the sheet who already checked. */
+function vHome(){
+  const n=S.records.filter(r=>!r.sent).length, lead=isLead()&&!admin;
+  main.innerHTML=countNotes()+(admin?goList([goRow('count',TODAY.count,'',icon('arrow_back')),goRow('daily',TODAY.day,'',icon('arrow_back'))]):lead?homeLead():isCommander()?homePlatoon():homeCount()+goList(homeChecks()))
+    +(!admin&&passes()?goList([goRow('receive',receiving()?PT.resume:isMedic(S.role)?RT.start:PT.start,'',icon('arrow_back'),icon('swap_horiz'))]):'')
+    +(n?goList([goRow('outbox',TODAY.waiting(n),'',icon('arrow_back'),icon('cloud_upload'))],'wait'):lead||isCommander()?goList([goRow('outbox',TODAY.sent,'','',icon('check_circle'))],'calm'):'');
+  wireHome(); wireUnitNote(); askHome();
+}
+/** Wires the buttons of the first screen. */
+function wireHome(){
+  const check=(weekly,a)=>{ if(a) takeCrew(crewFrom(a)); S.weekly.on=weekly; S.weekly.at=''; saveLocal(); go('daily'); };
+  $$('[data-h]').forEach(b=>b.onclick=()=>{
+    const [to,x,no]=b.dataset.h.split('|');
+    if(to==='daily'||to==='weekly') return check(to==='weekly'); if(to==='car') return check(x==='weekly',carOf(+no));
+    if(to==='vest'){ S.weekly.on=true; openKit(weekKit(x),+no,crewOf(S.name)); return go('daily'); }
+    if(to==='lacks'||to==='depot'){ go('company'); return $(to==='lacks'?'#lk':'#dp')?.scrollIntoView(); }
+    go(to);
+  });
+  if($('#cl')) $('#cl').onclick=e=>askClose(e.currentTarget); if($('#op')) $('#op').onclick=e=>setCompany(e.currentTarget,{open:true});
+}
+let homeAsked=0;
+/** Asks the sheet what the first screen shows, at most once a minute. Side effects: network, and draws the screen again while it is open and no question is on it. */
+async function askHome(){
+  if(Date.now()-homeAsked<60e3||!SYNC()||!navigator.onLine||!S.cfg?.daily) return; homeAsked=Date.now();
+  const crew=crewNow(), jobs=[askChecks('daily')]; if(S.cfg.weekly) jobs.push(askChecks('weekly',crew?.team)); if(isLead()) jobs.push(showTally());
+  await Promise.all(jobs); if(view==='home'&&!busy&&!$('#cl-y')) keepPlace(main,vHome);
 }
 
 /* ============ COUNT ============ */
@@ -743,11 +926,11 @@ function drawCount(){
   }
   const top=holds?mineCard(take):take;
   if(!kits.length){ main.innerHTML=countNotes()+top; $('#rc').onclick=()=>go('receive'); askOthers(); return; }
-  main.innerHTML=countNotes()+(holds?top:'')+`<div class="card"><h2>ספירה</h2><p class="sub">"הכל בתקן" ממלא את הכמויות. שנה/י רק מה שחסר. אצווה ותוקף נשמרים מהספירה הקודמת.</p>${holds?'':top}</div>`+
+  main.innerHTML=countNotes()+
     kits.map(([k,no])=>kitCard(k,no)).join('')+
-    `${S.role==='mtb'&&!S.mine.tisp&&carList().some(a=>boxIn({amb:a.n}))?`<div class="okmsg" style="margin-bottom:12px">${BT.inDaily}</div>`:''}<div class="card"><button type="button" class="primary" id="go">שליחת ספירה</button></div>`;
+    `${S.role==='mtb'&&!S.mine.tisp&&carList().some(a=>boxIn({amb:a.n}))?`<div class="okmsg" style="margin-bottom:12px">${BT.inDaily}</div>`:''}${holds?top:''}<button type="button" class="primary" id="go">${icon('send')} שליחת ספירה</button>`;
   kits.forEach(([k,no])=>wireKit(k,no));
-  $('#go').onclick=()=>submitKits(kits); if(take) $('#rc').onclick=()=>go('receive'); askOthers(); refreshLast();
+  $('#go').onclick=()=>submitKits(kits); if(holds) $('#rc').onclick=()=>go('receive'); askOthers(); refreshLast();
 }
 
 /** @param {string} k - Kit key. @returns {boolean} True on the screens of a senior medic, where a bag's card is only about its drugs. */
@@ -814,24 +997,25 @@ const lacksReason=flag=>flag.classList.contains('unexplained')&&!reasonIn(flag);
 /* ---- several batches of one drug, or of one set of sealed packs ---- */
 /** The fields of a batch: class names, what is asked, and the title of a sealed set's quantity. */
 const LOT={
-  drug:{cnt:'cnt',batch:'batch',exp:'exp',hint:'אצווה',expName:'תוקף',numeric:'inputmode="numeric"'},
-  pack:{cnt:'units',batch:'sealno',exp:'sexp',hint:'מס׳ פלומבה / אצווה',expName:'תוקף הערכה',numeric:''},
+  drug:{cnt:'cnt',batch:'batch',exp:'exp',short:'אצווה',hint:'אצווה',expName:'תוקף',numeric:'inputmode="numeric"'},
+  pack:{cnt:'units',batch:'sealno',exp:'sexp',short:'פלומבה',hint:'מס׳ פלומבה / אצווה',expName:'תוקף הערכה',numeric:''},
 };
-/* Said once in a card, above the first batch that was filled in. Without a batch number only the expiry was. */
-const FROM_LAST={both:'האצווה והתוקף מולאו מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.',exp:'התוקף מולא מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.'};
+const FROM_LAST={both:'תוקף ואצווה מהספירה הקודמת',exp:'תוקף מהספירה הקודמת'};
 /**
  * The quantity, batch and expiry fields of a drug or a sealed set: one group of fields for each batch.
  * @param {'drug'|'pack'} kind - See LOT.
  * @param {string} title - HTML of what is counted.
  * @param {{count?: string|number, batch?: string, exp?: string}[]} lots - At least one.
- * @returns {string} HTML. With one batch the fields stand beside the title. With more, each has its own frame.
+ * @param {number} [std] - The standard.
+ * @returns {string} HTML. With several batches each has its own frame.
  */
-function lotsHtml(kind,title,lots){
-  const c=LOT[kind], many=lots.length>1, note='<div class="sub fromlast hidden"></div>';
-  const step=l=>`<div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" class="${c.cnt}" value="${esc(l.count??'')}"><button type="button" class="pl">+</button></div>`;
-  const rest=l=>`<div class="grid2"><input class="${c.batch}" dir="ltr" placeholder="${c.hint}" ${c.numeric} value="${esc(l.batch||'')}"><input class="${c.exp}" type="month" value="${esc(l.exp||'')}" aria-label="${c.expName}"></div>`;
-  const one=(l,i)=>`<div class="${many?'lot':'only'}" data-lot><div class="rtop"><div class="name">${many?`אצווה ${i+1}<div><button type="button" class="lotdel" aria-label="הסרת אצווה ${i+1}">הסרה</button></div>`:title}</div>${step(l)}</div>${many?'':note}${rest(l)}</div>`;
-  return `${many?`<div class="rtop"><div class="name">${title}</div><b class="lotsum"></b></div>${note}`:''}${lots.map(one).join('')}<button type="button" class="soft lotadd">+ אצווה נוספת</button>`;
+function lotsHtml(kind,title,lots,std){
+  const c=LOT[kind], many=lots.length>1;
+  const field=(label,html)=>`<div><label>${label}</label>${html}</div>`;
+  // The order of the fields is how an unfinished count is kept on phones, so it never changes.
+  const trio=l=>`<div class="trio"><div class="step">${field('כמות',`<input type="number" inputmode="numeric" min="0" class="${c.cnt}" placeholder="?" aria-label="כמות" value="${esc(l.count??'')}">`)}</div>${field(c.short,`<input class="${c.batch}" dir="ltr" placeholder="לא חובה" ${c.numeric} aria-label="${c.hint}" value="${esc(l.batch||'')}">`)}${field('תוקף',`<input class="${c.exp}" type="month" value="${esc(l.exp||'')}" aria-label="${c.expName}">`)}</div>`;
+  const one=(l,i)=>`<div class="${many?'lot':'only'}" data-lot>${many?`<div class="rtop"><div>אצווה ${i+1}</div><button type="button" class="lotdel" aria-label="הסרת אצווה ${i+1}">הסרה</button></div>`:''}${trio(l)}</div>`;
+  return `<div class="rtop"><div class="name">${title}</div>${std===undefined?'':`<span class="std">${many?'<b class="lotsum"></b> · ':''}תקן ${std}</span>`}</div>${lots.map(one).join('')}<div class="below"><span class="fromlast"></span><button type="button" class="lotadd">+ אצווה</button></div>`;
 }
 /**
  * The batches as they are on the screen.
@@ -848,23 +1032,19 @@ const firstExp=box=>lotsIn(box).map(l=>l.exp).filter(Boolean).sort()[0]||'';
  * @param {HTMLElement} box - As in lotsIn().
  * @param {object[]} lots - As for lotsHtml().
  */
-function drawLots(box,lots){ box.innerHTML=lotsHtml(box.dataset.kind,box._title,lots); box._wire(); }
+function drawLots(box,lots){ box.innerHTML=lotsHtml(box.dataset.kind,box._title,lots,box.dataset.std); box._wire(); }
 /**
  * Wires the buttons and fields of the batches.
  * @param {HTMLElement} box - As in lotsIn().
  * @param {Function} changed - Runs after every change, to update the warnings.
- * @param {number} std - The standard, which "+" and "−" start from while the only quantity is empty.
  * Side effects: adding or removing a batch keeps the open count on the phone.
  */
-function wireLots(box,changed,std){
+function wireLots(box,changed){
   const c=LOT[box.dataset.kind]; box._title ??= $('.name',box).innerHTML; box._from=lotsText(lotsIn(box));
   const redraw=lots=>{ drawLots(box,lots); keepDraft({target:box}); };
   box._wire=()=>{
-    const all=$$('[data-lot]',box), start=all.length>1?0:std;
+    const all=$$('[data-lot]',box);
     all.forEach((el,i)=>{ const n=$('.'+c.cnt,el);
-      // An empty sealed set starts from the standard and goes down. An empty drug has always started from 0.
-      $('.mn',el).onclick=()=>{ n.value=Math.max(0,(n.value===''&&c.cnt==='units'?start:+n.value||0)-1); update(); };
-      $('.pl',el).onclick=()=>{ n.value=n.value===''?start||1:+n.value+1; update(); };
       n.oninput=$('.'+c.batch,el).onchange=$('.'+c.exp,el).onchange=update;
       if(all.length>1) $('.lotdel',el).onclick=()=>redraw(lotsIn(box).filter((_,at)=>at!==i));
     });
@@ -882,18 +1062,13 @@ function lastKey(box){
 /** @param {object[]} lots @returns {string} Their batch numbers and expiries, to compare. */
 const lotsText=lots=>JSON.stringify(lots.map(l=>[l.batch||'',l.exp||'']));
 /**
- * Says that batches were filled in from the last count, so that nobody takes them for new ones or sends them unchecked.
- * Once shown, the line keeps its place while the card is filled in, also after the batches were changed and its text is gone:
- * if the buttons below moved when a field loses focus, the tap that took the focus would miss them.
+ * Says beside each drug that its batches were filled in from the last count, so that nobody takes them for new ones. Its place is
+ * always kept, so that no button moves under a finger.
  * @param {HTMLElement} card - A kit card. Each `.lots` in it has `_from`: the batches it was filled in from, as lotsText().
- * Side effects: shows the line above the first batches on the screen that are still as filled in.
  */
 function showFromLast(card){
-  const boxes=$$('.lots',card).filter(box=>!box.closest('.hidden')), line=box=>$('.fromlast',box), now=box=>lotsText(lotsIn(box));
-  const filled=box=>now(box)!==lotsText([{}])&&now(box)===box._from;
-  const box=boxes.find(b=>!line(b).classList.contains('hidden'))||boxes.find(filled); if(!box) return;
-  line(box).classList.remove('hidden'); line(box).style.visibility=filled(box)?'':'hidden';
-  if(filled(box)) line(box).textContent=FROM_LAST[lotsIn(box).some(l=>l.batch)?'both':'exp'];
+  $$('.lots',card).forEach(box=>{ const now=lotsText(lotsIn(box)), same=now!==lotsText([{}])&&now===box._from;
+    $('.fromlast',box).textContent=same?FROM_LAST[lotsIn(box).some(l=>l.batch)?'both':'exp']:''; });
 }
 /**
  * Reads and checks the batches of a drug or a sealed set.
@@ -955,12 +1130,12 @@ const lotsLine=x=>x.lots?x.lots.map(l=>`<div class="sub">${l.batch?'אצווה '
  */
 function rowHtml(k,no,g,r,gi,ri,t){
   return `<div class="row" data-g="${gi}" data-r="${ri}" data-t="${t}">
-    <div class="lots" data-kind="drug">${lotsHtml('drug',`${esc(r.drug)}<div class="sub">תקן: ${t}</div>`,lastLots(S.last[lkey(k,no,g.sub,r.drug)]))}</div>
+    <div class="lots" data-kind="drug" data-std="${t}">${lotsHtml('drug',esc(r.drug),lastLots(S.last[lkey(k,no,g.sub,r.drug)]),t)}</div>
     ${flagBox()}
   </div>`;
 }
 function openGroup(k,no,g,gi){
-  return `${g.sub?`<h3>${esc(g.label||g.sub)}</h3>`:''}<div class="toolbar"><button type="button" class="soft all" data-g="${gi}">✓ הכל בתקן</button></div>
+  return `${g.sub?`<h3>${esc(g.label||g.sub)}</h3>`:''}<div class="toolbar"><button type="button" class="all" data-g="${gi}">${icon('done_all')} הכול לפי התקן</button></div>
     ${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk)).join('')}`;
 }
 /**
@@ -987,10 +1162,10 @@ function sealedGroup(k,no,g,gi){
   const last=S.last[lkey(k,no,g.sub,'#seal')], L=last||{};
   const multi=g.units>1;
   return `<div class="sealbox" data-sg="${gi}">
-    <h3 style="margin-top:0">${esc(g.label||g.sub)} <span class="sub">(${SEAL.by}, לא לפתוח)</span></h3>
-    ${multi?`<div class="lots" data-kind="pack">${lotsHtml('pack',`${esc(g.unitName)} סגורים ${SEAL.by}, מתוך ${g.units}`,lastLots(last))}</div>`
-    :`<div class="rtop"><div class="name">${SEAL.ask}</div><div class="seg"><button type="button" class="sy">כן</button><button type="button" class="sn">לא / נפתח</button></div></div>
-    <div class="grid2"><input class="sealno" dir="ltr" placeholder="מס׳ פלומבה / אצווה" value="${esc(L.batch||'')}"><input class="sexp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף הערכה"></div>`}
+    <div class="rtop"><b class="name">${esc(g.label||g.sub)}</b><span class="std">לא לפתוח</span></div>
+    ${multi?`<div class="lots" data-kind="pack" data-std="${g.units}">${lotsHtml('pack',`${esc(g.unitName)} סגורים ${SEAL.by}`,lastLots(last),g.units)}</div>`
+    :`<div class="seg two2"><button type="button" class="sy">סגור ${SEAL.by}</button><button type="button" class="sn">נפתח (לספירה)</button></div>
+    <div class="grid2 trio"><div><label>מס׳ פלומבה / אצווה</label><input class="sealno" dir="ltr" placeholder="לא חובה" aria-label="מס׳ פלומבה / אצווה" value="${esc(L.batch||'')}"></div><div><label>תוקף</label><input class="sexp" type="month" value="${esc(L.exp||'')}" aria-label="תוקף הערכה"></div></div>`}
     ${flagBox('sflag')}${multi?looseBox(g):''}
     <div class="opened hidden"><p class="sub">הערכה נפתחה: ספור/י את התוכן.</p>${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk*g.units)).join('')}</div>
   </div>`;
@@ -1074,7 +1249,7 @@ function wireLoose(sb){
   $$('.loose .line',sb).forEach(l=>{ const e=$('.left',l); $('.mn',l).onclick=()=>{ e.value=Math.max(0,+e.value-1); }; $('.pl',l).onclick=()=>{ e.value=+e.value+1; }; });
 }
 /**
- * Fills one drug at its standard, for "הכל בתקן".
+ * Fills one drug at its standard, for the button of its group, unless a quantity was already typed.
  * @param {string} k - Kit key.
  * @param {string|number} no - Kit number.
  * @param {HTMLElement} row - The drug's line.
@@ -1085,6 +1260,7 @@ function fillStandard(k,no,row){
   const g=KITS[k].groups[+row.dataset.g], box=$('.lots',row), now=lotsIn(box), std=+row.dataset.t;
   const last=S.last[lkey(k,no,g.sub,g.rows[+row.dataset.r].drug)]?.lots||[];
   const same=last.length===now.length&&last.every((l,i)=>l.batch===now[i].batch)&&last.reduce((n,l)=>n+l.count,0)===std;
+  if(now.some(l=>String(l.count??'')!=='')) return; // what was typed is what was seen
   if(now.length===1) drawLots(box,[{...now[0],count:std}]);
   else if(same) drawLots(box,now.map((l,i)=>({...l,count:last[i].count})));
 }
@@ -1101,7 +1277,7 @@ function wireKit(k,no,opts={}){
     const msgs=[]; if(n!==null&&n<t) msgs.push('חסר '+(t-n)); if(n!==null&&n>t) msgs.push('עודף '+(n-t));
     row.classList.toggle('short',n!==null&&n<t); showFlag($('.flag',row),msgs,firstExp(box));
   };
-  $$('.row',card).forEach(row=>wireLots($('.lots',row),()=>upd(row),+row.dataset.t));
+  $$('.row',card).forEach(row=>wireLots($('.lots',row),()=>upd(row)));
   $$('.all',card).forEach(b=>b.onclick=()=>{ $$(`.row[data-g="${b.dataset.g}"]`,card).forEach(row=>fillStandard(k,no,row)); });
   $$('.sealbox',card).forEach(sb=>{
     const g=KITS[k].groups[+sb.dataset.sg]; if(g.closed) return wireClosed(sb);
@@ -1111,7 +1287,7 @@ function wireKit(k,no,opts={}){
       showFlag($('.sflag',sb),msgs,g.units>1?firstExp($('.lots',sb)):$('.sexp',sb).value);
       $('.opened',sb).classList.toggle('hidden',!open); showFromLast(card);
     };
-    if(g.units>1){ wireLots($('.lots',sb),supd,g.units); wireLoose(sb); }
+    if(g.units>1){ wireLots($('.lots',sb),supd); wireLoose(sb); }
     else { $('.sy',sb).onclick=()=>{sb.dataset.seal='yes';$('.sy',sb).classList.add('on');$('.sn',sb).classList.remove('on');supd();};
            $('.sn',sb).onclick=()=>{sb.dataset.seal='no';$('.sn',sb).classList.add('on');$('.sy',sb).classList.remove('on');supd();};
            $('.sexp',sb).onchange=supd; }
@@ -1120,7 +1296,7 @@ function wireKit(k,no,opts={}){
   const id=`${k}-${no}`, D=S.draft[id], f=D&&(D.cv||'')===(S.cfgV||'')&&Date.now()-D.ts<12*3600e3?draftFields(card,D):null;
   if(f){
     const place=$('.loc',card).value; f.forEach((x,i)=>x.value=D.v[i]); if(opts.pick||(ownKits()&&D.ts<S.siteAt)) $('.loc',card).value=place;
-    $$('.lots',card).forEach((b,i)=>{ b._from=D.b?.[i]??lotsText(lastLots(D.f?.[lastKey(b)])); $('.fromlast',b).classList.add('hidden'); });
+    $$('.lots',card).forEach((b,i)=>{ b._from=D.b?.[i]??lotsText(lastLots(D.f?.[lastKey(b)])); });
     $$('.sealbox',card).forEach((sb,i)=>{ const b=D.s[i]&&($(`.bst[data-s="${D.s[i]}"]`,sb)||$(D.s[i]==='yes'?'.sy':'.sn',sb)); if(b) b.click(); else sb._u(); });
     $$('.lots',card).forEach(b=>b._wire());
     fillCard(k,no,D.f||{}); // the sheet may have answered while this card was not on the screen
@@ -1298,7 +1474,7 @@ function notSaved(btn){ btn.disabled=false; btn.textContent='נסה/י שוב'; 
  * @returns {Promise<void>}
  * Side effects: may send to the sheet.
  */
-async function showSaved(out,ids,fine='הכל תקין.',back={text:'חזרה',view:S.role==='q'||admin?'count':'outbox'}){
+async function showSaved(out,ids,fine='הכל תקין.',back={text:'חזרה להיום',view:'home'}){
   allowSending(ids);
   const issues=out.flatMap(r=>r.rows.filter(x=>x.status!=='תקין').map(x=>`${KITS[r.k].label} ${r.no} · ${x.drug}: ${x.status}${x.reason?' ('+x.reason+')':''}`));
   main.innerHTML=`<div class="card"><h2>נשמר ✓</h2>${issues.length?`<p class="bad">${issues.length} חריגים:</p>${issues.map(i=>`<div class="rec">${esc(i)}</div>`).join('')}`:`<p class="ok">${esc(fine)}</p>`}
@@ -2288,9 +2464,8 @@ const CORE_KITS=['vest','aran','medic','tisp'];
 
 /** Shows the יומית tab once the receiver sent the equipment list, the הפלוגה tab to whoever entered the lead's code, and that and the ניהול tab to the admin. A commander has הלבנה שלי in place of the count, and whoever a commander let in has both. */
 function showTabs(){
-  $('#tabs [data-v=daily]').classList.toggle('hidden',!S.cfg?.daily); $('#tabs [data-v=admin]').classList.toggle('hidden',!admin); $('#tabs [data-v=company]').classList.toggle('hidden',!isLead());
-  $('#tabs [data-v=count]').classList.toggle('hidden',isCommander()); $('#tabs [data-v=platoon]').classList.toggle('hidden',!seesPlatoon());
-  const n=$$('#tabs button:not(.hidden)').length; $('#tabs').classList.toggle('four',n===4); $('#tabs').classList.toggle('five',n===5); $('#tabs').classList.toggle('six',n===6);
+  $('#tabs [data-v=admin]').classList.toggle('hidden',!admin); $('#tabs [data-v=company]').classList.toggle('hidden',!isLead()); $('#tabs [data-v=platoon]').classList.toggle('hidden',!seesPlatoon());
+  $('#tabs').style.gridTemplateColumns=`repeat(${$$('#tabs button:not(.hidden)').length},1fr)`;
 }
 
 /**
@@ -2568,6 +2743,7 @@ const CT={
   auto:'פתיחה אוטומטית של ספירת הסמים', autoOff:'<b>כבויה.</b> פותחים את ספירת הסמים בלחיצה.', days:'באילו ימים?', hour:'באיזו שעה?',
   autoSays:(days,at)=>`ספירת הסמים תיפתח בימים ${days} ב-${at}, לכל היום.`, more:'+ שעה אחרת לימים אחרים', less:'הסרה', noDays:'בחר/י לפחות יום אחד', noHour:'בחר/י שעה',
   hand:'קבלת תיק באפליקציה', handOn:'<b>פועלת.</b> מי שמקבל תיק או ערכה מצלם, סופר, ושני הצדדים חותמים בטלפון.', handOff:'<b>כבויה.</b> בלי צילום, ספירה וחתימות. מי שמקבל תיק או ערכה רק מסמן שקיבל, וחותמים על הדף.',
+  sure:'לסגור את ספירת הסמים לכל הפלוגה?', sureAbout:'מי שכבר התחיל לספור יוכל לסיים. אפשר לפתוח שוב בכל רגע.', sureYes:'כן, לסגור', sureNo:'לא, להשאיר פתוחה',
   noNet:'אין חיבור לגיליון. צריך קליטה כדי לשנות.', noCode:'הזן/י את קוד אחראי/ת צר״פ', newCode:'קוד אחראי/ת צר״פ השתנה. צריך להזין אותו שוב.', saved:'נשמר ✓',
 };
 const WEEK=['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'];
@@ -2641,6 +2817,7 @@ const isIdle=()=>!busy&&!qType&&!hasDraft()&&!$('#sst');
  * Side effects: may replace the screen.
  */
 function redrawShut(){
+  if(view==='home') return go('home');
   if(view!=='count') return;
   const idle=isIdle(), full=$('#rc')?.dataset.full, changed=!!full&&full!==String(!!inFull());
   if($('#shut')||(idle&&(!mayCount()||changed))) go('count');
@@ -2703,9 +2880,15 @@ async function leadSend(btn,o){
 async function setCompany(btn,change){
   const j=await leadSend(btn,{action:'leadSet',...change}); if(!j) return;
   if('auto' in change) plan=null;
-  reached=true; keepCompany(j.company||false,j.now); toast(CT.saved); if(view==='company') go('company');
+  reached=true; keepCompany(j.company||false,j.now); toast(CT.saved); if(['company','home'].includes(view)) go(view);
 }
 
+/** Asks before the count is closed, because one tap would stop the whole company. @param {HTMLButtonElement} btn - Replaced by the question. Side effects: after "yes", as setCompany(). */
+function askClose(btn){
+  const box=document.createElement('div'); box.className='alarm'; box.style.margin='0'; box.setAttribute('role','alertdialog');
+  box.innerHTML=`<b>${CT.sure}</b><p>${CT.sureAbout}</p><div class="two2"><button type="button" id="cl-n">${CT.sureNo}</button><button type="button" id="cl-y" style="background:var(--bad);color:var(--onpri);border-color:var(--bad)">${CT.sureYes}</button></div>`;
+  btn.replaceWith(box); $('#cl-n').onclick=()=>box.replaceWith(btn); $('#cl-y').onclick=e=>setCompany(e.currentTarget,{open:false}); $('#cl-n').focus();
+}
 /** The lead's screen: opening counts, planned openings and the handover. Side effects: replaces the screen. */
 function vCompany(){
   if(!isLead()) return go('setup');
@@ -2730,7 +2913,7 @@ function vCompany(){
   if(S.cfg.weekly?.company) drawDepot();
   if(S.cfg.weekly){ $('#st').onclick=vStandards; $('#wk').onclick=e=>{ const b=e.target.closest('[data-crew]'); if(b) openLack({name:'crew',n:+b.dataset.crew}); }; showWeek(); showLacks(); }
   if($('#ns')) $('#ns').onclick=e=>openStart(e.currentTarget);
-  if(at) $('#cl').onclick=e=>setCompany(e.currentTarget,{open:false}); else $('#op').onclick=e=>setCompany(e.currentTarget,{open:true});
+  if(at) $('#cl').onclick=e=>askClose(e.currentTarget); else $('#op').onclick=e=>setCompany(e.currentTarget,{open:true});
   $('#ha').onclick=e=>setCompany(e.currentTarget,{handover:!c.handover});
   $('#au').onclick=e=>{
     if(!(plan||c.auto).length){ plan=[{days:[],at:'08:00'}]; return vCompany(); }
@@ -3544,7 +3727,7 @@ const WT={
   step:(kit,n,all,c)=>`${kit} · שלב ${n} מתוך ${all}${c.team?` · ${whose(c)}`:''}`, already:c=>`כבר נבדק השבוע: ${WT.when(c.at,c.own?'מהטלפון הזה':c.by)}${fromUnit(c)}. בדיקה נוספת תחליף אותה.`,
   sealedAbout:'סגורה בפלומבה או בשקית, ושלמה? לא סופרים מה שבפנים.', closed:'סגורה', open:'פתוחה', gone:'חסרה', later:'כשהיא פתוחה, האפליקציה תשאל בהמשך על כל פריט שבה.', reseal:'פתוחה, צריך לסגור בפלומבה או בשקית',
   gearAbout:'לא מתכלה, ואם הוא אובד משלמים עליו. לכן אין כאן "הכול נמצא".', why:'מה קרה? (חובה)', whys:['לא נמצא, מחפשים','אבד','נשבר / נפגם','בתיקון','הועבר לערכה אחרת','אחר'],
-  fill:'✓ השאר לפי התקן', std:n=>`תקן ${n}`, or:i=>`אפשר במקומו עוד "${i}"`, exp:'תוקף', noExp:'לא כתוב', expAbout:'תוקף: של מה שיפוג ראשון. אם לא כתוב תוקף על הפריט, לסמן "לא כתוב".', past:'פג תוקף', near:'יפוג בקרוב',
+  next:n=>n===1?'לפריט האחרון שנשאר':`לפריט הבא · נשארו ${n}`, fill:'השאר לפי התקן', std:n=>`תקן ${n}`, or:i=>`אפשר במקומו עוד "${i}"`, exp:'תוקף', noExp:'לא כתוב', expAbout:'תוקף: של מה שיפוג ראשון. אם לא כתוב תוקף על הפריט, לסמן "לא כתוב".', past:'פג תוקף', near:'יפוג בקרוב',
   fromLast:'התוקף מולא מהבדיקה הקודמת. לבדוק שהוא עדיין נכון, ולשנות רק מה שהשתנה.', broken:'מה לא תקין? (לא חובה)',
   noState:i=>`לסמן "סגורה", "פתוחה" או "חסרה": ${i}`, noWhy:i=>`לבחור מה קרה: ${i}`, noCount:i=>`לכתוב כמה יש: ${i}`, noDate:i=>`לכתוב תוקף, או לסמן "לא כתוב": ${i}`, noAnswer:q=>`לענות על השאלה: ${q}`,
   gearGone:n=>`ציוד קבוע שחסר (${n})`, expiring:n=>`תוקף קרוב או שעבר (${n})`, fine:'הכול תקין.', saved:n=>`${WT.todo(n)}. אחראי/ת הצר״פ יראו במסך הפלוגה.`, toKits:'לערכה הבאה',
@@ -3834,20 +4017,23 @@ function vWeekPart(c,steps){
   const step=steps[c.step], part=PARTS_OF[step.kind], lines=part.lines(step), look=c.kit===S.cfg.weekly.company?.look.key||step.kind==='room', done=c.fix||c.step||!ofSoldiers(c)?null:sentCheck(weekKit(c.kit),c.copy,c);
   if(step.kind==='room') dropTaken(c,step);
   const filled=()=>lines.some(u=>c.last?.[`${step.box||''}|${u.name}`]);
-  const mark=u=>lineMarks(c,step,u.name), set=(u,o)=>{ if(weekEnded()) return; c.marks[step.id]={...c.marks[step.id],[u.name]:{...c.marks[step.id]?.[u.name],...o}}; keepWeek(); clearErr(); rows.forEach(row=>row.recheck?.()); }; // one item can stand in for another
+  const mark=u=>lineMarks(c,step,u.name), set=(u,o)=>{ if(weekEnded()) return; c.marks[step.id]={...c.marks[step.id],[u.name]:{...c.marks[step.id]?.[u.name],...o}}; keepWeek(); clearErr(); rows.forEach(row=>row.recheck?.()); showNext(); }; // one item can stand in for another
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div>${done?`<div class="note">${esc(WT.already(done))}</div>`:''}${c.fix?`<div class="note">${esc(FT.note(c.fix))}</div>`:''}
     <div class="card" id="wp">${look?'':`<div class="sub">${esc(WT.step(kitName(c),c.step+1,steps.length,c))}</div>`}<h2>${esc(step.title)}</h2>${look?`<p class="sub">${step.kind==='room'?RM.look:HT.look}</p>`:part.about?`<p class="sub">${part.about}</p>`:''}${!look&&!ofSoldiers(c)&&!c.step?`<p class="sub">${HT.pause}</p>`:''}
     ${step.kind==='boxes'||step.items?.some(g=>g.exp)?`<p class="sub">${WT.expAbout}</p>`:''}<div class="sub fromlast ${filled()?'':'hidden'}">${WT.fromLast}</div>
     ${step.kind==='stock'?`<div class="toolbar"><button type="button" class="soft" id="wf">${WT.fill}</button></div>`:''}${step.kind==='room'?`<div class="toolbar"><button type="button" class="soft" id="wa">${RM.all}</button></div>`:''}${lines.map((u,i)=>`<div class="row" data-i="${i}">${part.html(u,mark(u),i)}</div>`).join('')}</div>
-    <button type="button" class="primary" id="go">${look?DT.send:c.step+1<steps.length?DT.next:DT.sum}</button>${c.fix&&c.step+1<steps.length?`<button type="button" id="ws" style="width:100%;margin-top:8px">${DT.sum}</button>`:''}`;
+    <button type="button" class="nextup hidden" id="nx"></button><button type="button" class="primary" id="go">${look?DT.send:c.step+1<steps.length?DT.next:DT.sum}</button>${c.fix&&c.step+1<steps.length?`<button type="button" id="ws" style="width:100%;margin-top:8px">${DT.sum}</button>`:''}`;
   const rows=$$('#wp .row'), wire=(row,i)=>part.wire(row,lines[i],()=>mark(lines[i]),o=>set(lines[i],o),()=>draw(row,i)), draw=(row,i)=>{ row.innerHTML=part.html(lines[i],mark(lines[i]),i); wire(row,i); };
-  rows.forEach(wire); refillStep=()=>{ $('#wp .fromlast')?.classList.toggle('hidden',!filled()); rows.forEach((row,i)=>{ if($('.bexp',row)&&c.marks[step.id]?.[lines[i].name]?.exp===undefined){ const {exp}=mark(lines[i]); $('.bexp',row).value=exp||''; showExp(row,exp); } }); };
+  const open=()=>lines.map((u,i)=>part.todo(u,mark(u))?i:-1).filter(i=>i>=0);
+  const showNext=()=>{ const n=open().length, b=$('#nx'); b.classList.toggle('hidden',!n||lines.length<5); b.textContent=WT.next(n); };
+  $('#nx').onclick=()=>{ const row=rows[open()[0]]; if(!row) return; row.scrollIntoView({block:'center',behavior:'smooth'}); rows.forEach(x=>x.classList.toggle('now',x===row)); $('input:placeholder-shown,input',row)?.focus({preventScroll:true}); };
+  rows.forEach(wire); showNext(); refillStep=()=>{ $('#wp .fromlast')?.classList.toggle('hidden',!filled()); rows.forEach((row,i)=>{ if($('.bexp',row)&&c.marks[step.id]?.[lines[i].name]?.exp===undefined){ const {exp}=mark(lines[i]); $('.bexp',row).value=exp||''; showExp(row,exp); } }); };
   if($('#wf')) $('#wf').onclick=()=>{
     if(weekEnded()) return;
     const left=lines.filter(u=>!u.g.optional&&!u.g.gear&&!mark(u)?.n).map(u=>[u.name,{...c.marks[step.id]?.[u.name],n:String(u.g.n)}]);
-    c.marks[step.id]={...c.marks[step.id],...Object.fromEntries(left)}; keepWeek(); clearErr(); rows.forEach(draw);
+    c.marks[step.id]={...c.marks[step.id],...Object.fromEntries(left)}; keepWeek(); clearErr(); rows.forEach(draw); showNext();
   };
-  if($('#wa')) $('#wa').onclick=()=>{ if(weekEnded()) return; lines.forEach(({g,name})=>{ c.marks[step.id]={...c.marks[step.id],[name]:allHere(g,mark({name}))}; }); keepWeek(); clearErr(); rows.forEach(draw); };
+  if($('#wa')) $('#wa').onclick=()=>{ if(weekEnded()) return; lines.forEach(({g,name})=>{ c.marks[step.id]={...c.marks[step.id],[name]:allHere(g,mark({name}))}; }); keepWeek(); clearErr(); rows.forEach(draw); showNext(); };
   $('#bk').onclick=()=>weekStep(c.step-1); if($('#ws')) $('#ws').onclick=()=>weekStep(steps.length);
   $('#go').onclick=()=>{ clearErr(); if(step.kind==='room'&&JSON.stringify(weekSteps(c)[0])!==JSON.stringify(step)){ vWeekly(); return errAt($('#go'),RM.changed); } const i=lines.findIndex(u=>part.todo(u,mark(u))); if(i>=0) return errAt($('#go'),part.todo(lines[i],mark(lines[i])),rows[i]); keepSeen(c,step); if(look) return submitWeek(); weekStep(c.step+1); };
 }
@@ -5578,7 +5764,7 @@ setInterval(()=>{ trySync().then(askOthers); if($('#shut')) refreshCompany(); },
 addEventListener('storage',e=>{ if(e.key===KEY&&!busy) mergeChecks(e.newValue); });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ takeStored(); trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); dayTurned(); if(view==='platoon') showPlatoon(); } });
 
-net(); badge(); go(S.role?'count':'setup'); trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); refreshExps();
+net(); badge(); go(S.role?'home':'setup'); trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); refreshExps();
 }
 </script>
 </body>
