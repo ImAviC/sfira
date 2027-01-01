@@ -2,11 +2,30 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
-## Version 47
+## Version 50
 
 - The guides are in the app. A new button, "?", at the top of every screen opens them: the guide of your role first, and then short ones by subject. Each goes step by step, with a picture of the real screen.
-- Whoever fills in settings for the first time is offered the guide of their role. One tap skips it.
+- Everyone is offered the guide of their role once, at the first opening of this version, also on a phone that already used the app. One tap skips it.
 - The guides work with no reception and never touch a count or a check that was started: closing them returns to the same place.
+
+## Version 49
+
+- A new look for the whole app, with larger buttons and text, icons beside every state, and a dark mode that follows the phone, or the choice under "תצוגה" in הגדרות.
+- The app opens on a new screen, היום: what there is to do today, what is done, and whether every report was sent. Each role has its own: medics, the platoon commander and the equipment lead. הגדרות is behind the gear at the top.
+- Drug count: each drug has the fields כמות, אצווה and תוקף with their names above them. "הכול לפי התקן" fills only quantities that are empty and never changes one that was typed, and the screen says so.
+- The daily check is one screen in place of several steps. What has to be looked at closely comes first, and "יש הכול בשאר הציוד" marks the rest.
+- Optional equipment is asked about at the top of the daily check, "יש" or "אין", and has to be answered. "אין" is not a shortage.
+- A daily or weekly check that was begun is on היום with "להמשיך בדיקה", also after the app was closed.
+- The checks offer the ambulances of your own platoon first. Choosing another one asks whether you moved there, and then your equipment moves with you.
+- The text about a new kit number says that it goes along with the kit when another medic receives it.
+- In the daily and weekly checks, a button leads to the next item with no answer and says how many are left.
+- Closing the drug count for the company asks "are you sure?" first.
+- For the lead, "חוסרים ותקפים" has its own tab, and what is rarely changed moved to "הגדרות הפלוגה" at the bottom of הפלוגה.
+- Fixed: by platoons, an ambulance that was already checked today did not say so when the answer came after the screen was opened.
+
+## Version 48
+
+- A new role, such as "מפקד/ת לבנה", appears in הגדרות as soon as it exists, also when the screen is already open.
 
 ## Version 46
 

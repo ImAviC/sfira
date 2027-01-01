@@ -59,7 +59,7 @@ test('someone with no number is sent to settings', async ({ phone }) => {
 test('the check is kept and sent later with no reception, also after the app is closed', async ({ phone, receiver }) => {
   await phone.start(); await weekly(phone); await phone.readyForOffline(); await phone.airplane(true);
   await mine(phone).locator('[data-k]').click(); await phone.page.fill('#wp .left', '2');
-  await phone.reopen(); await phone.tab('daily');
+  await phone.reopen(); await phone.page.click('[data-h^="vest|"]');
   await expect(phone.page.locator('#wp .left')).toHaveValue('2');
   await count(phone, '2', month(12)); await phone.page.click('#go');
   await expect(phone.saved()).toBeVisible();
@@ -127,7 +127,7 @@ test('the lead sees who has not checked, what is missing and who is done', async
   await expect(card).not.toContainText('לא מחזיק');
   await expect(week.locator('th')).not.toContainText(['ווסט']);
   await expect(phone.page.locator('#rm')).not.toContainText('ווסט דמה');
-  await phone.page.click('#lk [data-go="list"]');
+  await phone.tab('lacks'); await phone.page.click('#lk [data-go="list"]');
   await expect(phone.page.locator('#lkl h3')).toHaveText(['צוות 1 (1)', 'ווסט דמה ב, מספר 2 · דנה (2)']);
 });
 
@@ -135,15 +135,15 @@ test('a name with quotes or markup is only text in the list of what is missing, 
   const lack = [{ item: 'מלאי ו', box: '', n: 1, std: 2, why: '', gear: false }], name = 'רס"ן <img src=x onerror="window.hacked=1">';
   receiver.holds = [held(MEDIC, 1, name)];
   receiver.log.push(own(name, 'medic', 1, { missing: lack }));
-  await phone.start(LEAD); await phone.tab('company');
-  await phone.page.click('#lk [data-go="list"]');
+  await phone.start(LEAD); await phone.tab('lacks');
+  await phone.tab('lacks'); await phone.page.click('#lk [data-go="list"]');
   const list = phone.page.locator('#lkl'), item = list.getByText('מלאי ו');
   await expect(list.locator('h3')).toHaveText(`ווסט דמה ב, מספר 1 · ${name} (1)`);
   await list.locator('summary').click();
   await expect(item).toBeVisible();
   await list.locator('.st').click();
   await expect(phone.page.locator('main')).toContainText(name);
-  await phone.page.click('#bk'); // draws the list again
+  await phone.page.click('#up'); // draws the list again
   await expect(item).toBeVisible();
   expect(await phone.page.evaluate(() => window.hacked)).toBeUndefined();
 });
@@ -160,8 +160,8 @@ test('a check by its owner replaces the one from the ambulance', async ({ phone,
 test('what someone checked for others in an ambulance stays on the lead\'s list', async ({ phone, receiver }) => {
   const lack = [{ item: 'מלאי ו', box: '', n: 0, std: 2, why: '', gear: false }];
   receiver.log.push(report('גיל', { kit: 'medic', team: 1, type: 'BLS' }), { ...report('גיל', { kit: 'medic', team: 1, type: 'BLS', copy: 2, missing: lack }), id: 'two' }, own('גיל', 'medic', 3));
-  await phone.start(LEAD); await phone.tab('company');
-  await phone.page.click('#lk [data-go="list"]');
+  await phone.start(LEAD); await phone.tab('lacks');
+  await phone.tab('lacks'); await phone.page.click('#lk [data-go="list"]');
   await phone.page.locator('#lkl summary').first().click();
   await expect(phone.page.locator('#lkl .fold').first()).toContainText('חסרים 2');
 });
@@ -187,7 +187,7 @@ test('anyone can check the kit of someone else, and the report says whose it is 
   await expect(phone.page.locator('#wp')).toContainText('ווסט דמה ב, מספר 5, של <b>יעל</b>');
   await phone.page.fill('#wp .left', '2');
   await expect(phone.page.locator('#wp .bexp')).toHaveValue(month(7));
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await phone.airplane(true);
   await mine(phone).locator('[data-n="5"]').click(); // begun here, so it goes on with no reception too
   await phone.page.click('#go'); await phone.page.click('#go');
@@ -220,7 +220,7 @@ test('a check begun in an ambulance before the update can be finished', async ({
   await phone.start({ name: 'דנה' }); await weekly(phone);
   await phone.page.click('#dt [data-t="BLS"]'); await phone.page.click('#dm [data-n="1"]'); await phone.page.fill('#dc', '1'); await phone.page.click('#go');
   const medic = () => phone.page.locator('#wr [data-kit="medic"] button');
-  await medic().click(); await phone.page.click('#wn [data-n="2"]'); await phone.page.fill('#wp .left', '1'); await phone.page.click('#bk');
+  await medic().click(); await phone.page.click('#wn [data-n="2"]'); await phone.page.fill('#wp .left', '1'); await phone.page.click('#up');
   receiver.config.weekly.kits.filter(k => ['vest', 'medic'].includes(k.key)).forEach(k => { k.personal = true; });
   await phone.reopen(); await phone.tab('daily');
   await expect(mine(phone)).toBeVisible();

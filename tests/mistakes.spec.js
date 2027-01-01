@@ -91,7 +91,7 @@ test('settings are not saved without a name', async ({ phone }) => {
   await expect(phone.error()).toContainText('מלא/י שם');
   await expect(phone.page.locator('#nm')).toHaveClass(/miss/);
   await phone.page.fill('#nm', 'בודק');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.page.locator('#go')).toBeVisible();
 });
 
@@ -133,7 +133,7 @@ for (const [title, offset, status, note] of [['a past', -1, 'פג תוקף', 'פ
 }
 
 /** Changes the main place in settings. @param {object} phone @param {string} site */
-async function moveTo(phone, site) { await phone.tab('setup'); await phone.page.click(`#st button[data-s="${site}"]`); await phone.page.click('#sv'); }
+async function moveTo(phone, site) { await phone.tab('setup'); await phone.page.click(`#st button[data-s="${site}"]`); await phone.save(); }
 
 test('a new main place applies to kits already reported', async ({ phone }) => {
   await phone.start();
@@ -186,7 +186,7 @@ test('a place just chosen wins over an unfinished count, also after starting aga
 
 test('starting a single kit again keeps the storage place', async ({ phone }) => {
   await openPacks(phone);
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await phone.page.click('.tbtn[data-k="box"]');
   await phone.page.click('.draft button');
   await expect(phone.page.locator('.loc')).toHaveValue('מחסן פלוגתי');

@@ -11,7 +11,7 @@ async function medic(phone, own, name = 'איתי') {
   await phone.page.click('#rl button[data-r="medic"]');
   await phone.page.click('#st button[data-s="אתר א"]');
   await phone.page.click(`[data-own="${own}"]`);
-  await phone.page.click('#sv');
+  await phone.save();
 }
 /** What happens when the person returns to the app. */
 const comeBack = phone => phone.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -38,7 +38,7 @@ test('a senior medic picks a team, and both bags and the exchange box get its nu
   await expect(phone.page.locator('#ma')).toHaveValue('3');
   await expect(phone.page.locator('#mt')).toHaveValue('3');
   await expect(phone.page.locator('[data-t="3"]')).toHaveClass('on');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.page.locator('#minecard')).toContainText('מס׳ 3');
   expect(names(receiver)).toEqual([`${VEST}|3|bag|נועה`, `${VEST}|3|drugs|נועה`, `${BAG}|3|bag|נועה`, `${BAG}|3|drugs|נועה`, `${receiver.config.kits.tisp.name}|3|drugs|נועה`].sort());
 });
@@ -75,6 +75,7 @@ test('medics get different numbers without choosing, and the screen says what to
   await medic(phone, 'auto');
   await expect(phone.page.locator('.bigno')).toHaveText('1');
   await phone.page.click('#ok');
+  await phone.openCount();
   await expect(phone.page.locator('.kit')).toHaveAttribute('data-no', '1');
   const other = await otherPhone(browser, phone);
   await medic(other, 'auto', 'שירה');
@@ -88,7 +89,7 @@ test('a reply that is lost leaves nothing saved, and the next try gets the same 
   await expect(phone.error()).toContainText('אי אפשר לבדוק אם המספר פנוי');
   expect((await phone.stored()).mine.medic).toBe('');
   receiver.mode = 'ok';
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.page.locator('.bigno')).toHaveText('1');
 });
 
@@ -99,7 +100,7 @@ test('numbers of a lost reply are given back when another one is chosen', async 
   expect(receiver.holds.filter(h => h.by)).toHaveLength(2);
   receiver.mode = 'ok';
   await phone.page.selectOption('#mv', '2');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.page.locator('#minecard')).toBeVisible();
   expect(receiver.holds.filter(h => h.by).map(h => h.no)).toEqual([2, 2]);
   expect((await phone.stored()).free).toEqual([]);
@@ -111,7 +112,7 @@ test('the same name on another phone is asked about, and is never taken for the 
   await expect(phone.page.locator('#tk')).toContainText('זה את/ה, בטלפון חדש?');
   await phone.page.click('#notme');
   await expect(phone.error()).toContainText('להוסיף שם משפחה');
-  await phone.page.click('#sv');
+  await phone.save();
   await phone.page.click('#me');
   await expect(phone.page.locator('.bigno')).toHaveText('4');
 });
@@ -122,8 +123,8 @@ test('a number given up with no reception is free for others after reception ret
   await phone.airplane(true);
   await phone.tab('setup');
   await phone.page.check('#off');
-  await phone.page.click('#sv');
-  await expect(phone.page.getByRole('heading', { name: 'אין עליך ערכה כרגע' })).toBeVisible();
+  await phone.save();
+  await expect(phone.page.locator('main')).toContainText('אין עליך ערכה כרגע');
   expect(names(receiver)).toEqual([`${MEDIC}|2|drugs|בודק`]);
   await phone.airplane(false);
   await expect.poll(() => names(receiver)).toEqual([`${MEDIC}|2|drugs|`]);
@@ -175,7 +176,7 @@ test('what was received and not sent yet does not leave the phone', async ({ pho
   receiver.holds = both(VEST, 3, 'נועה');
   receiver.company.handover = false;
   await phone.start({ role: 'mtb', kits: { mv: '1' } });
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.selectOption('#t-vest', '3');
   receiver.mode = 'reject';
   await phone.page.click('#go');
@@ -192,6 +193,7 @@ test('what was received and not sent yet does not leave the phone', async ({ pho
 test('a medic receives a kit by the giver\'s name, with a photo, a count and both signatures', async ({ browser, phone, receiver }) => {
   await medic(phone, 'auto');
   await phone.page.click('#ok');
+  await phone.openCount();
   await expect(phone.page.locator('#minecard')).toContainText('מסרת את הערכה?');
   const other = await otherPhone(browser, phone);
   await medic(other, 'recv', 'שירה');
@@ -230,12 +232,13 @@ test('with no reception a medic receives a kit by its number', async ({ phone, r
   await phone.start({ kits: { mm: '2' } });
   await phone.readyForOffline();
   await phone.airplane(true);
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.selectOption('#fm', '5');
   await expect(phone.page.locator('#tw')).toContainText('רשומה עליך כבר דמה 4 מס׳ 2');
   await phone.page.click('#go');
   await expect(phone.saved()).toBeVisible();
   await phone.reopen();
+  await phone.openCount();
   await expect(phone.page.locator('.kit')).toHaveAttribute('data-no', '5');
   await phone.airplane(false);
   await expect.poll(() => names(receiver)).toContain(`${MEDIC}|5|drugs|בודק`);
@@ -337,7 +340,7 @@ test('a kit that was received and given up before its report arrived does not st
   await expect(phone.saved()).toBeVisible();
   await phone.tab('setup');
   await phone.page.check('#off');
-  await phone.page.click('#sv');
+  await phone.save();
   await comeBack(phone);
   await phone.page.waitForTimeout(300);
   expect((await phone.stored()).free).toHaveLength(1);
@@ -379,7 +382,7 @@ test('a number whose reply was lost is given back when the medic takes none', as
   expect(names(receiver)).toEqual([`${MEDIC}|1|drugs|איתי`]);
   receiver.mode = 'ok';
   await phone.page.check('#off');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect.poll(() => names(receiver)).toEqual([`${MEDIC}|1|drugs|`]);
 });
 
@@ -402,7 +405,7 @@ test('a medic who changes to another kit with no number gets a new number', asyn
   await phone.tab('setup');
   await phone.page.click('#chg');
   await phone.page.click('[data-own="auto"]');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.page.locator('.bigno')).toHaveText('2');
   expect(names(receiver)).toEqual([`${MEDIC}|1|drugs|`, `${MEDIC}|2|drugs|בודק`]);
 });
@@ -413,7 +416,7 @@ test('a number with an open count cannot be given up before the count is finishe
   await phone.tab('setup');
   await phone.page.click('#chg');
   await phone.page.check('#off');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toContainText('יש ספירה פתוחה של דמה 4 מס׳ 2');
   expect((await phone.stored()).mine.medic).toBe('2');
 });
@@ -434,13 +437,13 @@ test('settings can be changed and a number given up after the clock was moved ba
   await phone.page.clock.setFixedTime(new Date());
   await phone.tab('setup');
   await phone.page.fill('#nm', 'גל');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.page.locator('.kit')).toBeVisible();
   expect((await phone.stored()).name).toBe('גל');
   receiver.mode = 'loseReply';
   await phone.tab('setup');
   await phone.page.check('#off');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect.poll(async () => (await phone.stored()).mine.medic).toBe('');
   receiver.mode = 'ok';
   await comeBack(phone);
@@ -455,7 +458,7 @@ test('a kit just received stays, also when an earlier free number is given back'
   await expect(phone.error()).toBeVisible();
   receiver.mode = 'ok';
   await phone.page.click('[data-own="recv"]');
-  await phone.page.click('#sv');
+  await phone.save();
   await phone.page.selectOption('#fs', '5');
   receiver.mode = 'loseReply';
   await phone.page.click('#go');
@@ -478,12 +481,12 @@ test('settings open in one copy do not undo a number changed in the other', asyn
   await expect(other.page.locator('#mv')).toHaveValue('2');
   await phone.tab('setup');
   await phone.page.selectOption('#mv', '3');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.page.locator('.kit').first()).toHaveAttribute('data-no', '3');
   await comeBack(other);
   await expect(other.page.locator('#mv')).toHaveValue('3');
   await other.page.click('#st button[data-s="אתר ב"]');
-  await other.page.click('#sv');
+  await other.save();
   await expect(other.page.locator('.kit').first()).toHaveAttribute('data-no', '3');
   expect((await other.stored()).site).toBe('אתר ב');
   expect(receiver.holds.filter(h => h.by).map(h => h.no)).toEqual([3, 3]);
@@ -496,7 +499,7 @@ test('another open copy does not give back a number that is being asked for', as
   await phone.tab('setup');
   await phone.page.click('#chg');
   await phone.page.click('[data-own="auto"]');
-  await phone.page.click('#sv');
+  await phone.page.click('#sv'); // the answer never comes
   await expect.poll(() => names(receiver)).toContain(`${MEDIC}|1|drugs|בודק`);
   await comeBack(other);
   await other.page.waitForTimeout(400);
@@ -513,9 +516,9 @@ test('a new activation during a handover says to finish it before saving another
   await phone.tab('setup');
   await phone.page.uncheck('#off');
   await phone.page.click('[data-own="auto"]');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toBeVisible();
   await phone.page.waitForTimeout(300);
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toContainText('קודם לסיים או לבטל');
 });

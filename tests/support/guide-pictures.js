@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const { startApp, startReceiver } = require('./servers');
 const { skipWelcome } = require('./welcome');
 const { personal, CODE, LEAD_CODE, PLATOON_CODE } = require('./kits');
@@ -20,7 +22,7 @@ function nameKits(c) {
   drug('vest', 0, ['תרופה א']); drug('medic', 0, ['תרופה א']); drug('aran', 0, ['תרופה ב']);
   c.kits.tisp.groups[0].closed = 'לבקש ארגז חדש.';
   c.daily.parts[0].title = 'ציוד לדוגמה';
-  c.daily.parts[0].items = [{ item: 'פריט ראשון', n: 3 }, { item: 'פריט שני', n: 1, asks: [{ q: 'מלא?', bad: 'לא מלא' }] }];
+  c.daily.parts[0].items = [{ item: 'פריט ראשון', n: 3 }, { item: 'פריט שני', n: 1, asks: [{ q: 'מלא?', bad: 'לא מלא' }] }, { item: 'פריט שאין תמיד', n: 1, optional: true }];
   c.daily.parts.splice(1);
   const [bag, device] = c.weekly.kits;
   Object.assign(bag, { label: 'תיק גדול', short: 'תיק', parts: [
@@ -44,38 +46,37 @@ const checked = (part, n, more, ago = HOUR) => ({ id: `${part}${n}${more.kit || 
   [part]: { team: n, amb: n, type: CARS[n - 1].type, car: CARS[n - 1].car, of: 6, missing: [], faults: [], note: '', ...(part === 'daily' ? { also: [], box: { state: 'yes', exp: '2031-05' } } : { copy: 1, expiring: [], exps: [] }), ...more } });
 const low = (item, n, std, more) => ({ item, box: '', n, std, why: '', gear: false, ...more });
 
+/** The app's icons by their shape, so that a picture holds only the name of each. */
+const ICONS = new Map([...fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8').matchAll(/^ {2}(\w+):'(M?m?[\d-][^']+Z)',$/gm)].map(m => [m[2], m[1]]));
 /**
- * Copies parts of the open screen as a picture: the real markup, with what was typed in it, and nothing that the app could find or press.
+ * Copies parts of the open screen as a picture: the real markup with what was typed in it, inside the boxes that it stands in. Everything else is left out.
  * @param {object} page - The app. @param {string[]} parts - Selectors, or [selector, text] for the one with that text. @param {Array} [rings] - What to mark, in the same form.
  * @returns {Promise<string>} HTML. Throws when a part is not on the screen, because then the guide shows something that the app no longer has.
  */
-function copy(page, parts, rings = []) {
-  return page.evaluate(([want, marks]) => {
+async function copy(page, parts, rings = []) {
+  const html = await page.evaluate(([want, marks]) => {
     const find = x => {
       const [sel, text] = [x].flat(), el = [...document.querySelectorAll(sel)].find(e => e.offsetParent && (!text || e.textContent.includes(text)));
       if (!el) throw new Error(`not on the screen: ${[x].flat().join(' ')}`); return el;
     };
-    const ringed = marks.map(find); ringed.forEach(e => e.setAttribute('data-ring', ''));
-    const clean = el => {
-      const c = el.cloneNode(true), live = [el, ...el.querySelectorAll('*')];
-      [c, ...c.querySelectorAll('*')].forEach((e, i) => {
-        const was = live[i]; e._gone = was !== el && !was.offsetParent && was.tagName !== 'OPTION' || was.tagName === 'OPTION' && !was.selected;
-        if (was.tagName === 'INPUT') { if (was.type === 'checkbox') e.toggleAttribute('checked', was.checked); else if (was.value) e.setAttribute('value', was.value); }
-        if (e.hasAttribute('data-ring')) e.classList.add('gring');
-        for (const { name } of [...e.attributes]) if (!['class', 'style', 'type', 'value', 'checked', 'placeholder', 'aria-checked', 'open', 'dir', 'disabled'].includes(name)) e.removeAttribute(name);
-        if (!e.className) e.removeAttribute('class');
-      });
-      [...c.querySelectorAll('*')].filter(e => e._gone).forEach(e => e.remove());
-      return c.outerHTML.replace(/\s*\n\s*/g, '');
+    const KEEP = ['class', 'id', 'style', 'type', 'value', 'checked', 'placeholder', 'aria-checked', 'open', 'dir', 'disabled', 'viewBox', 'd'];
+    const main = document.querySelector('main'), wanted = want.flatMap(x => (x === '#main > *' ? [...main.children] : x === '.task' ? [...document.querySelectorAll(x)] : [find(x)])), ringed = marks.map(find), shown = el => el.offsetParent || el.closest('svg');
+    /** Copies one element with all that is in it, or only the boxes on the way to what is wanted. */
+    const take = (el, whole) => {
+      whole ||= wanted.includes(el);
+      if (!whole && !wanted.some(w => el.contains(w))) return null;
+      if (el.tagName === 'OPTION' ? !el.selected : !shown(el) && el !== main) return null;
+      const c = el.cloneNode(false);
+      if (el.tagName === 'INPUT') { if (el.type === 'checkbox') c.toggleAttribute('checked', el.checked); else if (el.value) c.setAttribute('value', el.value); }
+      if (ringed.includes(el)) c.classList.add('gring');
+      for (const { name } of [...c.attributes]) if (!KEEP.includes(name) && !/^data-(part|of|look)$/.test(name)) c.removeAttribute(name);
+      if (!c.className) c.removeAttribute('class');
+      for (const x of el.childNodes) { const y = x.nodeType === 1 ? take(x, whole) : whole && x.nodeType === 3 ? x.cloneNode() : null; if (y) c.append(y); }
+      return c;
     };
-    let html = '', open = false;
-    for (const el of want.map(find)) {
-      const own = el.matches('.card,.note,.alarm'); if (own === open) { html += own ? '</div>' : '<div class="card">'; open = !own; }
-      html += clean(el);
-    }
-    ringed.forEach(e => e.removeAttribute('data-ring'));
-    return html + (open ? '</div>' : '');
+    return take(main).outerHTML.replace(/\s*\n\s*/g, '');
   }, [parts, rings]);
+  return html.replace(/<svg[^>]*><path d="([^"]+)"[^>]*><\/path><\/svg>/g, (all, d) => { if (!ICONS.has(d)) throw new Error(`an icon that is not in ICONS: ${d.slice(0, 40)}`); return `{icon:${ICONS.get(d)}}`; });
 }
 
 /** A phone in the invented company. `page` is its screen, and `shot` keeps a picture. */
@@ -102,8 +103,14 @@ class GuidePhone {
   async tap(sel, text) { const all = this.page.locator(sel); await (text ? all.filter({ hasText: text }) : all).first().click(); }
   /** @param {string} sel @param {string} [text] Waits until it is on the screen. */
   async see(sel, text) { const all = this.page.locator(sel); await (text ? all.filter({ hasText: text }) : all).first().waitFor(); }
-  /** Opens a tab. @param {string} name */
-  async tab(name) { await this.tap(`#tabs [data-v="${name}"]`); }
+  /** Opens a tab, from any screen. @param {string} name */
+  async tab(name) {
+    const tab = this.page.locator(`#tabs [data-v="${name}"]`), out = this.page.locator('#gear[data-to="home"]:visible, #up:visible').last();
+    while (!await tab.isVisible()) await out.click({ timeout: 300 }).catch(() => {}); // what was just saved may have opened another screen
+    await tab.click();
+  }
+  /** Opens something from היום. @param {string} what - The start of its `data-h`. */
+  async open(what) { await this.tab('home'); await this.tap(`[data-h^="${what}"]`); }
   /** Keeps a picture. @param {string} name @param {Array} parts - As for copy(). @param {Array} [rings] */
   async shot(name, parts, rings) { this.pictures[name] = await copy(this.page, parts, rings); }
   /** Fills in the settings of a role, without saving. @param {string} role @param {string} name */
@@ -114,7 +121,7 @@ class GuidePhone {
   async offline(on) { this.app.unreachable = this.receiver.unreachable = on; await this.context.setOffline(on); }
 }
 
-/** A medic: settings, the count, receiving a kit, no reception. @param {GuidePhone} p */
+/** A medic: settings, היום, the count, receiving a kit, no reception. @param {GuidePhone} p */
 async function medic(p) {
   await p.start(r => { r.company.opened = 0; });
   await p.choose('medic', 'ישראל ישראלי');
@@ -123,31 +130,34 @@ async function medic(p) {
   await p.shot('own', ['#ways'], ['[data-own="auto"]']);
   await p.tap('#sv'); await p.see('.bigno');
   await p.shot('number', ['#sst'], ['.bigno']);
-  await p.tap('#ok'); await p.see('#shut', 'עוד לא נפתחה');
-  await p.shot('shut', ['#shut']);
-  await p.offline(true); await p.see('#wd');
+  await p.tap('#ok'); await p.see('.go', 'עוד לא נפתחה');
+  await p.shot('shut', [['.go', 'עוד לא נפתחה']]);
+  await p.offline(true); await p.open('count'); await p.see('#wd');
   await p.shot('word', ['#shut'], ['#wd']);
   p.receiver.company.opened = NOW - 2 * HOUR;
-  await p.offline(false); await p.see('.all');
-  await p.tap('.all');
-  await p.shot('std', ['.all', '.row'], ['.all', '.cnt']);
-  await p.page.fill('.exp', '2031-05'); await p.page.fill('.batch', 'A100');
-  await p.shot('exp', ['.row'], ['.batch', '.exp']);
-  await p.tap('.mn'); await p.page.selectOption('.why', 'נצרך בטיפול');
-  await p.shot('short', ['.row'], ['.mn', '.flag.show']);
-  await p.tap('.lotadd'); await p.page.locator('.cnt').nth(0).fill('5');
+  await p.offline(false); await p.tab('home'); await p.see('.task.main', 'ספירת סמים פתוחה'); await p.see('.pill', 'לביצוע');
+  await p.shot('home', ['#main > *'], ['.task.main']);
+  await p.shot('receive', [['.go', 'קבלת ערכה']], [['.go', 'קבלת ערכה']]);
+  await p.open('count'); await p.tap('.all');
+  await p.shot('std', ['.all', '.kit .row'], ['.all', '.cnt']);
+  await p.page.fill('.batch', 'A100'); await p.page.fill('.exp', '2031-05');
+  await p.shot('exp', ['.kit .row'], ['.batch', '.exp']);
+  await p.page.fill('.cnt', '8'); await p.page.selectOption('.why', 'נצרך בטיפול');
+  await p.shot('short', ['.kit .row'], ['.cnt', '.flag.show']);
+  await p.tab('home'); await p.see('.task.main', 'טיוטה');
+  await p.shot('resume', ['.task.main'], ['.task.main .primary']);
+  await p.open('count'); await p.tap('.lotadd'); await p.page.locator('.cnt').nth(0).fill('5');
   await p.page.locator('.cnt').nth(1).fill('3'); await p.page.locator('.exp').nth(1).fill('2030-11');
-  await p.shot('lots', ['.row'], ['.lotsum']);
+  await p.shot('lots', ['.kit .row'], ['.lotsum']);
   await p.shot('send', ['#go'], ['#go']);
   await p.send();
   await p.shot('sent', ['#main .card'], ['#sst']);
-  await p.tab('count'); await p.see('.lots');
-  await p.shot('again', ['.row'], ['.fromlast']);
-  await p.shot('receive', ['#minecard'], ['#rc']);
-  await p.tap('#rc'); await p.see('#fs'); await p.page.selectOption('#fs', { index: 1 });
+  await p.open('count'); await p.see('.lots');
+  await p.shot('again', ['.kit .row'], ['.fromlast']);
+  await p.open('receive'); await p.see('#fs'); await p.page.selectOption('#fs', { index: 1 });
   await p.shot('from', ['#fs', '#go'], ['#fs', '#go']);
   await p.tap('#bk'); await p.offline(true);
-  await p.page.locator('.cnt').nth(0).fill('5'); await p.page.locator('.cnt').nth(1).fill('4'); await p.tap('#go'); await p.see('#sst', 'שמור בטלפון');
+  await p.open('count'); await p.page.locator('.cnt').nth(0).fill('5'); await p.page.locator('.cnt').nth(1).fill('4'); await p.tap('#go'); await p.see('#sst', 'שמור בטלפון');
   await p.shot('kept', ['#main .card'], ['#sst']);
   await p.tab('outbox'); await p.see('#sn');
   await p.shot('waiting', ['#main .card'], ['#sn']);
@@ -171,12 +181,12 @@ async function senior(p) {
   await p.start(r => { r.holds = r.holds.filter(h => h.by !== 'נועה'); });
   await p.choose('mtb', 'ישראל ישראלי'); await p.tap('#tm [data-n="1"]');
   await p.shot('car', ['#tm', '#ownNo'], ['#tm .on', '#ownNo']);
-  await p.tap('#sv'); await p.see('#minecard');
+  await p.tap('#sv'); await p.open('count'); await p.see('#minecard');
   await p.shot('mine', ['#minecard'], ['#minecard .rec']);
   await p.tap('.sealbox .sy'); await p.page.locator('.sexp:visible').first().fill('2031-05');
   await p.shot('seal', ['.sealbox'], ['.sealbox .seg', '.sexp']);
   p.receiver.holds.push({ kit: p.receiver.config.kits.vest.name, no: 2, part: 'drugs', by: 'נועה', phone: 'p-2', loc: PLACES[0], at: 1 });
-  await p.tap('#rc'); await p.page.selectOption('#t-vest', '2');
+  await p.open('receive'); await p.page.selectOption('#t-vest', '2');
   await p.shot('took', ['#tb', '#go'], ['#t-vest', '#t-vest-parts', '#go']);
   await p.end();
 }
@@ -184,24 +194,27 @@ async function senior(p) {
 /** The daily and the weekly check of an ambulance. @param {GuidePhone} p */
 async function checks(p) {
   await p.start(r => r.log.push(checked('weekly', 1, { kit: 'device', missing: [], faults: [] })));
-  await p.choose('medic', 'ישראל ישראלי'); await p.tap('[data-own="auto"]'); await p.tap('#sv'); await p.tap('#ok');
-  await p.tab('daily'); await p.tap('#cp [data-n="1"]');
-  await p.shot('pick', ['#hf', '#cp', '#go'], ['#hf .on', '#cp .on', '#go']);
-  await p.tap('#go'); await p.see('#dl'); await p.tap('#da');
-  await p.shot('all', ['#da', '#dl .row'], ['#da']);
-  await p.tap('#dl .row .have [data-v=""]'); await p.page.fill('.left', '2');
-  await p.shot('lacking', ['#dl .row'], ['.have .n', '.flag.show']);
-  await p.tap('#dl .asks:not(.hidden) .ask [data-v="1"]');
-  await p.shot('asked', [['#dl .row', 'מלא?']], ['.ask']);
-  await p.tap('#go'); await p.see('#bx'); await p.tap('.bst[data-s="yes"]'); await p.page.fill('#bxe', '2031-05');
+  await p.choose('medic', 'ישראל ישראלי'); await p.tap('[data-own="auto"]'); await p.tap('#sv'); await p.tap('#ok'); await p.see('.go', 'בדיקה יומית');
+  await p.shot('today', ['[data-h="daily"]', '[data-h="weekly"]'], ['[data-h="daily"]']);
+  await p.open('daily'); await p.tap('#cp [data-n="1"]');
+  await p.shot('pick', ['#hf', '#cp', '#go'], ['#cp .on', '#go']);
+  await p.tap('#go'); await p.see('#dl');
+  const asked = ['.must .row', 'מלא?'], extra = ['.must .row', 'פריט שאין תמיד'];
+  await p.page.locator('.must .row').filter({ hasText: 'פריט שני' }).locator('.have [data-v="1"]').click();
+  await p.page.locator('.must .ask:visible [data-v="1"]').first().click();
+  await p.page.locator('.must .row').filter({ hasText: extra[1] }).locator('.have [data-v=""]').click();
+  await p.shot('asked', ['.must h2', asked, extra], ['.must .ask', '.must .row .have .on']);
+  await p.tap('.bst[data-s="yes"]'); await p.page.fill('#bxe', '2031-05');
   await p.shot('box', ['#bx'], ['.bst[data-s="yes"]', '#bxe']);
+  await p.tap('#da');
+  await p.shot('all', ['#da', ['#dl .card:not(.must)', 'פריט ראשון']], ['#da']);
+  await p.page.locator('#dl .card:not(.must) .have [data-v=""]').first().click(); await p.page.fill('.left', '2');
+  await p.shot('lacking', ['#dl .card:not(.must) .row'], ['#dl .card:not(.must) .have .n', '#dl .flag.show']);
   await p.tap('#go'); await p.see('#ds');
   await p.shot('sum', ['#ds', '#go'], ['#go']);
-  await p.send().catch(() => {}); await p.see('#back'); await p.tab('daily'); await p.tap('#hf [data-v="1"]'); await p.see('#wl,#cp');
-  if (await p.page.locator('#cp').count()) { await p.tap('#cp [data-n="1"]'); await p.tap('#go'); }
-  await p.see('#wr .did');
-  await p.shot('vest', ['#mv'], ['#mv [data-k]']);
+  await p.tap('#go'); await p.see('#back'); await p.open('weekly'); await p.see('#wr .did');
   await p.shot('kits', ['#wr'], ['#wr [data-k]']);
+  await p.shot('vest', ['#mv'], ['#mv [data-k]']);
   await p.tap('#wr [data-k="bag"]'); await p.see('#wp'); await p.tap('#wp [data-v="closed"]'); await p.page.fill('#wp .bexp', '2031-05');
   await p.shot('closed', ['#wp .row'], ['#wp .row .y', '#wp .bexp']);
   await p.tap('#go'); await p.see('#wp', 'מכשיר לדוגמה'); await p.tap('#wp .have [data-v=""]');
@@ -211,8 +224,11 @@ async function checks(p) {
   await p.shot('fill', ['#wf', '#wp .row'], ['#wp .left', '#wf']);
   await p.tap('#wp .row button', 'לא כתוב');
   await p.shot('noexp', ['#wp .row'], [['#wp .row button', 'לא כתוב']]);
+  await p.tab('home'); await p.see('[data-h="begun"]');
+  await p.shot('begun', [['.task.main', 'בתהליך']], ['[data-h="begun"]']);
+  await p.tap('[data-h="begun"]'); await p.see('#wf');
   await p.tap('#go'); await p.see('#ds'); await p.tap('#go'); await p.see('#sst', 'הגיע לגיליון');
-  await p.tab('daily'); await p.see('#wr'); await p.tap('#wr [data-k="bag"]'); await p.see('#fx');
+  await p.open('weekly'); await p.see('#wr'); await p.tap('#wr [data-k="bag"]'); await p.see('#fx');
   await p.shot('fix', ['#se', '#fx'], ['#fx']);
   await p.end();
 }
@@ -226,38 +242,41 @@ async function lead(p) {
       checked('weekly', 1, { kit: 'bag', missing: [low('מתכלה לדוגמה', 1, 4)], exps: [{ item: 'מתכלה נוסף', box: '', exp: '2029-12' }], expiring: [{ item: 'מתכלה נוסף', box: '', exp: '2029-12' }] }), checked('weekly', 1, { kit: 'device' }), checked('weekly', 3, { kit: 'bag' }));
   });
   await p.choose('q', 'ישראל ישראלי'); await p.page.fill('#lc', LEAD_CODE); await p.tap(`#st [data-s="${PLACES[0]}"]`); await p.tap('#sv');
-  await p.see('#tc'); await p.tab('company'); await p.see('#op');
-  await p.shot('open', [['.card', 'ספירת הסמים סגורה']], ['#op']);
-  await p.tap('#au'); await p.tap('#pl [data-d="0"]'); await p.tap('#pl [data-d="3"]');
-  await p.shot('auto', [['.card', 'פתיחה אוטומטית']], ['#au', '#ps']);
+  await p.see('#op'); await p.see('.go', '3B');
+  await p.shot('open', [['.task', 'ספירת סמים פלוגתית']], ['#op']);
   await p.tap('#op'); await p.see('#cl');
-  await p.tab('count'); await p.tap('.tbtn', 'ערכה'); await p.tap('#ch [data-i="4"]'); await p.tap('#ch [data-i="5"]'); await p.page.fill('#be', '2031-05');
+  await p.tab('home'); await p.see('.task', 'נספרו');
+  await p.shot('leadHome', ['#main > *']);
+  await p.tap('#cl'); await p.see('#cl-y');
+  await p.shot('close', [['.task', 'ספירת סמים פלוגתית']], ['#cl-y']);
+  await p.tap('#cl-n');
+  await p.open('count'); await p.tap('.tbtn', 'ערכה'); await p.tap('#ch [data-i="4"]'); await p.tap('#ch [data-i="5"]'); await p.page.fill('#be', '2031-05');
   await p.shot('store', ['#ch', '#be', '#bulk'], ['#ch', '#be', '#bulk']);
-  await p.tab('company'); await p.see('#cl');
-  await p.shot('close', [['.card', 'ספירת הסמים פתוחה']], ['#cl']);
-  await p.see('#tl-s'); await p.see('#bxr .alarm');
+  await p.tab('company'); await p.see('#tl-s'); await p.see('#bxr .alarm');
   await p.shot('alarm', ['#bxr .alarm']);
   await p.shot('tally', ['#tl .tally', '#tl .part'], ['#tl .tally']);
   await p.shot('uncounted', ['#tl .box3', '#tl-v'], ['[data-tv="left"]']);
   await p.shot('sheet', ['#tl .tally', '#tl-s'], ['#tl-s']);
   await p.see('#dy .n'); await p.tap('#dy .n');
-  await p.shot('today', ['#dy .card'], ['#dy .open']);
+  await p.shot('day', ['#dy .card'], ['#dy .open']);
   await p.see('#wk .n');
   await p.shot('week', ['#wk .card'], ['#wk .n']);
-  await p.see('#lk .tiles');
-  await p.shot('lacks', ['#lk .card'], ['[data-go="list"]']);
   await p.see('#rmk'); await p.see('#dp .row');
   await p.shot('room', ['#rm .card'], ['#rm [data-k]', '#rmk']);
   await p.shot('company', ['#dp .card'], ['#dp [data-k]']);
-  await p.shot('begin', [['.card', 'הפעלה חדשה']], ['#ns']);
+  await p.see('#hr .rec'); await p.tap('[data-hv="no"]');
+  await p.shot('holders', ['#hl .box3', ['#hl .line', 'נועה']], ['[data-hv="no"]', '#hl [data-free]']);
   await p.see('#cr [data-sw]');
   await p.shot('swap', ['#cr'], ['#cr [data-sw]']);
-  await p.see('#hr .rec');
-  await p.tap('[data-hv="no"]');
-  await p.shot('holders', ['#hl .box3', ['#hl .line', 'נועה']], ['[data-hv="no"]', '#hl [data-free]']);
   await p.tap('#cr [data-sw]'); await p.see('#swh .note');
   await p.shot('swapping', ['#main .card'], ['#nx']);
-  await p.tap('#bk'); await p.see('#lk .tiles'); await p.tap('[data-go="list"]'); await p.see('#lkl summary'); await p.tap('#lkl summary'); await p.see('#lkl .st');
+  await p.tap('#up'); await p.see('#sets'); await p.shot('sets', ['#sets'], ['#sets']);
+  await p.tap('#sets'); await p.tap('#au'); await p.tap('#pl [data-d="0"]'); await p.tap('#pl [data-d="3"]');
+  await p.shot('auto', [['.card', 'פתיחה אוטומטית']], ['#au', '#ps']);
+  await p.shot('begin', [['.card', 'הפעלה חדשה']], ['#ns']);
+  await p.tab('lacks'); await p.see('#lk .tiles');
+  await p.shot('lacks', ['#lk .card'], ['[data-go="list"]']);
+  await p.tap('[data-go="list"]'); await p.see('#lkl summary'); await p.tap('#lkl summary'); await p.see('#lkl .st');
   await p.shot('lack', ['#lkl .alarm', ['#lkl .lack', 'מתכלה לדוגמה']], [['#lkl .st', 'עוד לא טופל']]);
   await p.tap('#lkl .lack .st'); await p.see('.way');
   await p.shot('state', ['.way[data-st="new"]', '.way[data-st="ordered"]', '.way[data-st="ready"]', '.way[data-st="done"]']);
@@ -267,9 +286,10 @@ async function lead(p) {
 /** A platoon commander. @param {GuidePhone} p */
 async function commander(p) {
   await p.start(r => r.log.push(counted(r.config, 'medic', 1, 'דנה'), checked('daily', 1, { missing: [low('פריט ראשון', 2, 3)] }), checked('weekly', 1, { kit: 'bag', missing: [low('מתכלה לדוגמה', 1, 4)] })));
-  await p.choose('platoon', 'ישראל ישראלי'); await p.page.fill('#pc', PLATOON_CODE); await p.tap('#sv'); await p.see('#ls .switch');
+  await p.choose('platoon', 'ישראל ישראלי'); await p.page.fill('#pc', PLATOON_CODE); await p.tap('#sv'); await p.see('.task', 'יומית טרם בוצעה');
+  await p.shot('cars', ['.task']);
+  await p.tab('platoon'); await p.see('#ls .switch');
   await p.shot('platoon', [['#lv .card', 'ספירת סמים']], ['#lv .tally']);
-  await p.shot('cars', [['#lv .card', 'בדיקה יומית'], ['#lv .card', 'בדיקה שבועית']]);
   await p.tap('#lv summary', 'מה חסר');
   await p.shot('missing', [['#lv .card', 'מה חסר']], ['#lv details[open] summary']);
   await p.shot('share', ['#ls'], ['#ls .switch']);

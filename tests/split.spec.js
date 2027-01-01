@@ -13,7 +13,7 @@ async function senior(phone, kits) {
   await phone.setup({ role: null, kits: kits || {}, name: 'מקבל' });
 }
 /** Starts receiving. @param {object} phone @param {'drugs'|'bag'|'both'} what */
-async function receive(phone, what) { await phone.page.click('#rc'); await phone.page.click(`[data-what="${what}"]`); }
+async function receive(phone, what) { await phone.receive(); await phone.page.click(`[data-what="${what}"]`); }
 /** Draws a line in a signature box. @param {object} phone @param {string} id */
 async function sign(phone, id) {
   const box = phone.page.locator(id);
@@ -100,7 +100,7 @@ test('every item is marked, and a missing one says what happened', async ({ phon
   await phone.send();
   await expect(phone.error()).toContainText('חסר שם');
   await signBoth(phone, 'מוסר');
-  await phone.page.click('#bk'); // correcting the list clears the signatures
+  await phone.page.click('#up'); // correcting the list clears the signatures
   await expect(phone.page.locator('.gear .has.on')).toHaveCount(3);
   await phone.send();
   await phone.send();
@@ -159,12 +159,12 @@ test('drugs that someone else received leave this phone, and the bag stays', asy
   await expect(phone.page.locator('#minecard')).toContainText('הסמים אצל מט״ב אחר');
   receiver.moved = [{ kit: 'ערכת דמה 2', no: '2', part: 'bag', to: 'אחר', ts: Date.now() + 1000 }];
   await phone.reopen();
-  await expect(phone.page.getByRole('heading', { name: 'לא בכוננות' })).toBeVisible();
+  await phone.tab('home');
+  await expect(phone.page.locator('main')).toContainText('לא בכוננות');
 });
 
 test('the role of a doctor or a paramedic is named so that both find it', async ({ phone }) => {
   await senior(phone, { ma: '2' });
-  await expect(phone.page.locator('#hdr')).toHaveText(/· מט״ב$/);
   await phone.tab('setup');
   await expect(phone.page.locator('#rl button.on')).toHaveText('מט״ב (רופא/ה או פרמדיק/ית)');
 });
@@ -177,10 +177,10 @@ test('settings ask which parts are on this medic, both ticked at first', async (
   await expect(phone.page.locator('#mv-drugs')).toBeChecked();
   await phone.page.uncheck('#mv-drugs');
   await phone.page.uncheck('#mv-bag');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toContainText('לסמן סמים, תיק וציוד קבוע, או את שניהם');
   await phone.page.check('#mv-bag');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.page.locator('.kit')).toHaveCount(1);
   const { mine, bag } = await phone.stored();
   expect([mine.vest, mine.aran, bag.vest, bag.aran]).toEqual(['', '2', '1', '2']);
@@ -195,7 +195,7 @@ test('saving settings keeps the drugs of one bag beside the equipment of another
   await expect(phone.page.locator('#minecard .rec')).toHaveCount(2);
   await phone.tab('setup');
   await expect(phone.page.locator('#mineBox')).toContainText('הסמים שעליי הם של מס׳ 2, והתיק הוא מס׳ 1.');
-  await phone.page.click('#sv');
+  await phone.save();
   const { mine, bag } = await phone.stored();
   expect([mine.aran, bag.aran]).toEqual(['2', '1']);
 });
@@ -206,7 +206,7 @@ test('a phone from before version 17 keeps its bag with both parts, and a report
   await phone.reopen();
   await expect(phone.page.locator('#minecard')).toContainText('סמים ✓ · תיק וציוד קבוע ✓');
   await phone.tab('setup');
-  await phone.page.click('#sv');
+  await phone.save();
   expect((await phone.stored()).bag.vest).toBe('1');
   expect((await phone.stored()).bagAt.vest).toBe(5);
 });
@@ -219,7 +219,7 @@ test('with no equipment list on the phone the bag cannot be signed, and the drug
   await expect(phone.page.locator('.gear .note')).toContainText('רשימת הציוד עוד לא הגיעה');
   await phone.send();
   await expect(phone.error()).toBeVisible();
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await phone.page.click('[data-what="drugs"]');
   await expect(phone.page.locator('.kit')).toHaveCount(1);
 });
@@ -227,7 +227,7 @@ test('with no equipment list on the phone the bag cannot be signed, and the drug
 test('with the handover off only what was ticked is marked', async ({ phone, receiver }) => {
   receiver.company = { ...receiver.company, handover: false };
   await senior(phone);
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.selectOption('#t-vest', '3');
   await phone.page.uncheck('#t-vest-drugs');
   await phone.send();
@@ -243,16 +243,16 @@ test('going back after the drugs were saved offers only the bag', async ({ phone
   await senior(phone);
   await receive(phone, 'both');
   await receiveDrugs(phone);
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await expect(phone.page.locator('[data-what]')).toHaveCount(1);
   await phone.reopen();
   await phone.page.getByRole('button', { name: 'המשך הקבלה' }).click();
   await expect(phone.page.locator('[data-what]')).toHaveCount(1);
   await phone.page.click('[data-what="bag"]');
   await expect(phone.page.locator('#r-aran')).toHaveValue('2');
-  await phone.page.click('#bk');
-  await phone.page.click('#bk');
-  await expect(phone.page.locator('#rc')).toHaveText('קבלה ממט״ב אחר');
+  await phone.page.click('#up');
+  await phone.page.click('#bk.cancel');
+  await expect(phone.page.locator('[data-h="receive"]')).toHaveText('קבלה ממט״ב אחר');
   expect(receiver.log).toHaveLength(1);
 });
 
@@ -261,9 +261,9 @@ test('a count begun before going back can still be reached after closing the app
   await receive(phone, 'drugs');
   await phone.page.selectOption('#r-aran', '2');
   await phone.countAll();
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await phone.reopen();
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.click('[data-what="drugs"]');
   await expect(phone.row('פריט ב').locator('.cnt')).toHaveValue('19');
 });
@@ -278,7 +278,7 @@ test('drugs that leave while settings are open do not change the number of the b
   await phone.page.evaluate(() => dispatchEvent(new Event('online')));
   await expect(phone.page.locator('.toast')).toContainText('עברו אל אחר');
   await expect(phone.page.locator('#ma')).toHaveValue('1');
-  await phone.page.click('#sv');
+  await phone.save();
   const { mine, bag } = await phone.stored();
   expect([mine.aran, bag.aran]).toEqual(['', '1']);
 });
@@ -287,7 +287,7 @@ test('a bag is not marked while the sheet is from before version 17', async ({ p
   receiver.config = { ...receiver.config, gear: undefined };
   receiver.company = { ...receiver.company, handover: false };
   await senior(phone);
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.selectOption('#t-vest', '3');
   await phone.send();
   await expect(phone.error()).toContainText('רשימת הציוד');

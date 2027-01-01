@@ -12,7 +12,7 @@ const dayText = days => new Date(Date.now() - days * DAY - 1000).toLocaleDateStr
 const card = phone => phone.page.locator('#lk'), list = phone => phone.page.locator('#lkl');
 const rec = (phone, text) => list(phone).locator('.fold .rec').filter({ hasText: text });
 /** Opens the lead's screen, and then the list. @param {object} phone */
-async function openList(phone) { await phone.start(LEAD); await phone.tab('company'); await phone.page.click('#lk [data-go="list"]'); }
+async function openList(phone) { await phone.start(LEAD); await phone.tab('lacks'); await phone.page.click('#lk [data-go="list"]'); }
 /** Opens a group of the list. @param {object} phone @param {string} name */
 const unfold = (phone, name) => list(phone).locator('summary').filter({ hasText: name }).click();
 
@@ -55,7 +55,7 @@ test('the lead says what is being done, and the list stays open where it was', a
   expect(receiver.lead.at(-1)).toMatchObject({ action: 'leadLackSet', state: 'ordered', by: 'בודק', list: [{ check: 'a', key: 'missing||מלאי א|' }] });
   await rec(phone, 'מלאי א').locator('.st').click();
   await expect(phone.page.locator('main')).toContainText('על ידי בודק');
-  await phone.page.click('#bk'); await phone.page.click('#bk');
+  await phone.page.click('#up'); await phone.page.click('#up');
   await expect(card(phone).locator('.tiles .ordered')).toHaveText('1הוזמן');
 });
 
@@ -65,7 +65,7 @@ test('completed stays until the next check, which closes it or brings it back', 
   await unfold(phone, 'צוות 1');
   for (const item of ['מלאי א', 'מלאי ב']) { await rec(phone, item).locator('.st').click(); await phone.page.click('[data-st="done"]'); await expect(rec(phone, item).locator('.st')).toHaveText('הושלם ▾'); }
   receiver.log.push(report('b', { missing: [low('מלאי ב', 0, 2)] }, -1 / 1440)); // a check from before the choice would not count
-  await phone.page.click('#bk'); await expect(card(phone).locator('.tiles .new')).toHaveText('1עוד לא טופל');
+  await phone.page.click('#up'); await expect(card(phone).locator('.tiles .new')).toHaveText('1עוד לא טופל');
   await phone.page.click('#lk [data-go="list"]');
   await expect(rec(phone, 'מלאי א')).toHaveCount(0);
   await expect(rec(phone, 'מלאי ב')).toContainText(`סומן "הושלם" ב-${dayText(0)}, ועדיין חסר בבדיקה של ${dayText(0)}.`);
@@ -123,15 +123,15 @@ test('a tap on a team opens all its results, and a kit that was not checked this
   await rec(phone, 'מלאי א').locator('.st').click();
   await phone.page.click('[data-st="ready"]');
   await expect(rec(phone, 'מלאי א').locator('.st')).toHaveText('מוכן לניפוק ▾');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await expect(phone.page.locator('#wk .weeks')).toBeVisible();
 });
 
 test('the page puts what expired first, and goes on to more pages when it is long', async ({ phone, receiver }) => {
   const past = [{ item: 'מלאי א', box: '', exp: month(-1) }];
   receiver.log.push(report('a', { missing: Array.from({ length: 60 }, (_, i) => low(`פריט ${i}`, 0, 1)), exps: past, faults: [{ item: 'כלי א', text: 'לא חד' }] }));
-  await phone.start(LEAD); await phone.tab('company');
-  await phone.page.click('#lk [data-go="sheet"]');
+  await phone.start(LEAD); await phone.tab('lacks');
+  await phone.tab('lacks'); await phone.page.click('#lk [data-go="sheet"]');
   await expect(phone.page.locator('.paper')).toHaveCount(2);
   const [download] = await Promise.all([phone.page.waitForEvent('download'), phone.page.click('#dl')]);
   const file = require('fs').readFileSync(await download.path(), 'latin1');
@@ -140,22 +140,22 @@ test('the page puts what expired first, and goes on to more pages when it is lon
   const at = file.match(/xref\n0 \d+\n[\s\S]*?trailer/)[0].match(/^\d{10} 00000 n/gm).map(l => +l.slice(0, 10));
   at.forEach((n, i) => expect(file.slice(n, n + 10)).toContain(`${i + 1} 0 obj`));
   expect(await phone.page.evaluate(() => lackParts().map(p => p.title))).toEqual(['פג תוקף, להחליף עכשיו (1)', 'חוסרים (60)', 'לא תקין (1)']);
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await expect(card(phone)).toBeVisible();
 });
 
 test('with no answer, or from an older receiver, nothing old is shown', async ({ phone, receiver }) => {
   receiver.log.push(report('a', { missing: [low('מלאי א', 1, 4)] }));
-  await phone.start(LEAD); await phone.tab('company');
+  await phone.start(LEAD); await phone.tab('lacks');
   await expect(card(phone).locator('.tiles')).toBeVisible();
   await phone.tab('outbox');
   await phone.airplane(true);
-  await phone.tab('company');
+  await phone.tab('lacks');
   await expect(card(phone)).toContainText('אין חיבור לגיליון');
   await expect(card(phone).locator('.tiles')).toHaveCount(0);
   await phone.airplane(false);
   await phone.page.route(url => url.port === new URL(receiver.url).port, route => (/"leadLacks"/.test(route.request().postData() || '') ? route.fulfill({ json: { ok: false, error: 'פעולה לא מוכרת' }, headers: { 'Access-Control-Allow-Origin': '*' } }) : route.continue()));
-  await phone.tab('outbox'); await phone.tab('company');
+  await phone.tab('outbox'); await phone.tab('lacks');
   await expect(card(phone)).toContainText('הגיליון עוד לא מכיר את רשימת החוסרים');
 });
 
@@ -174,7 +174,7 @@ test('a group that was opened stays open while the screen is drawn again, and cl
   const notes = phone.page.locator('[data-fold="notes"]'), note = notes.getByText('הערה לדוגמה');
   await expect(note).toBeHidden();
   await notes.locator('summary').click();
-  await phone.page.click('#cl'); // draws the whole screen again
+  await phone.page.click('#cl'); await phone.page.click('#cl-y'); // draws the whole screen again
   await expect(phone.page.locator('#op')).toBeVisible();
   await expect(note).toBeVisible();
   await phone.tab('outbox'); await phone.tab('company');
@@ -198,17 +198,17 @@ test('the page and the list say where each shortage is, also in a kit of a perso
   await expect(phone.page.locator('#wk .weeks')).toBeVisible();
   await expect(card(phone)).toContainText('בודק…');
   free();
-  await phone.page.click('#lk [data-go="sheet"]');
+  await phone.tab('lacks'); await phone.page.click('#lk [data-go="sheet"]');
   const rows = () => phone.page.evaluate(() => lackParts()[0].rows.map(r => r.slice(1, 3)));
   await expect(phone.page.locator('.paper')).toBeVisible();
   expect(await rows()).toEqual([['לבנה 2 · אתר א', '2A · תיק דמה'], ['לבנה 3 · אתר ב', 'ווסט דמה ב, מספר 1 · נועם'], ['אתר ב', 'ווסט דמה ב, מספר 2 · גיל'], ['—', 'ווסט דמה ב, מספר 3 · לא רשום לאף אחד']]);
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await phone.page.click('#lk [data-go="list"]');
   await unfold(phone, 'נועם');
   await expect(rec(phone, 'לבנה 3 · אתר ב')).toBeVisible();
   // An answer of an earlier visit never says where someone is now.
   Object.assign(receiver.holds[0], { unit: 5, loc: 'אתר ג' });
-  await phone.tab('outbox'); await phone.tab('company');
-  await phone.page.click('#lk [data-go="sheet"]');
+  await phone.tab('outbox'); await phone.tab('lacks');
+  await phone.tab('lacks'); await phone.page.click('#lk [data-go="sheet"]');
   expect((await rows())[1][0]).toBe('לבנה 5 · אתר ג');
 });

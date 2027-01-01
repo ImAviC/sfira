@@ -18,7 +18,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 ## Layout
 
 - `index.html`: the whole app, markup, styles and code. No build step and no dependencies.
-- `config.js`: the address of the receiver. `sw.js`: opens the app with no reception.
+- `config.js`: the address of the receiver. `sw.js`: opens the app with no reception. `heebo-*.woff2`: the font, with its licence in `heebo-LICENSE.txt`. A file the app needs goes into `FILES` in `sw.js` too.
 - `guides.js`: every text of the guides. `guide-pics.js`: their pictures, made from the app by `npm run guides`. Never edit it by hand.
 - `tests/`: Playwright tests. `tests/support/` has the invented kits, the stand-in receiver and the `phone` helper.
 - `.claude/agents/reviewer.md`: checks a diff against the spec.
@@ -39,6 +39,14 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - The same-day notices never block or delay a count or a report, and a failed request for them stays silent.
 - An expiry is only warned about and never asks for a reason. What does ask is passed to `showFlag()` as `odd`, and read through `lacksReason()`.
 - Every typed quantity goes through `isCount()` before it is saved.
+- A button that fills in many answers touches only what is empty, and says so beside it (`FILLS`, `DT.fills`).
+- היום (`vHome()`) only shows what other screens know and leads to them. It never keeps a state of its own, and what no known check covers is "not checked" only when `isTold()`. A line about a check under way goes by that check, never by `crewNow()`.
+- Parts of הפלוגה are shown through `showPart()` (`companyPart`), and the tab חוסרים is one of them. They stay in one drawing of `vCompany()`.
+- The fields of a batch stay in the order quantity, batch, expiry in the page, because a saved draft is read by position.
+- The daily check is one screen (`vItems()`). What `isByHand()` names is never marked by "יש הכול בשאר הציוד". An optional item needs an answer in the daily check (`dailyOpen()`), and "אין" is never a shortage.
+- Checks under way are listed only by `begunChecks()` and go on only through `goOn()`.
+- A person's own platoon is suggested in the checks (`ownCrew()`, `nearCars()`). Choosing another ambulance never moves anyone without their answer (`asksMoved()`).
+- Colors come from the variables, and the night ones from `html.dark`, which only `showLook()` sets. Never use `prefers-color-scheme` in the styles.
 - A drug may have several batches (`lots`). `count` is always their total, and `exp` the earliest. Read quantities through `readLots()` or `lotsTotal()`, never from a single `.cnt` field.
 - Batches and expiries are filled in from the last count (`S.last`), and the sheet's are newer unless a report waits on the phone. Never fill in a quantity, and never replace what a person typed.
 - A closed box (`closed` in the lists) is never counted by its contents. The text of what to do after giving it away comes from the lists, never from this repository.
@@ -58,8 +66,8 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - A screen can stay open overnight, so every change to a check asks `checkEnded()` or `weekEnded()` first.
 - Expiries of the weekly check (`exps`, kept in `S.weekExps`) are filled in from the last check of that kit. Read them through `lineMarks()`: `''` means that none is written on the item, null that a person cleared it. Never fill in a quantity there either.
 - Never write "חתום" about a closed kit or box where soldiers see it. The words are in `SEAL`: "בפלומבה או בשקית".
-- The company's own equipment (`weekly.company`) is a weekly check with team 0. It belongs to the lead in הפלוגה, never to the בדיקות tab, and is kept apart from the teams on the phone and in the receiver.
-- A kit marked `personal` in the weekly list belongs to a person (`crewOf()`, `person: true`, team 0, its number in `copy`). It is in no ambulance's list and never in the lead's table of teams. Tell checks of the בדיקות tab from the lead's with `ofSoldiers()`, never by the team alone. `whose` is the owner and `by` who checked: read the owner through `ownerOf()`.
+- The company's own equipment (`weekly.company`) is a weekly check with team 0. It belongs to the lead in הפלוגה, never to the checks of the ambulances, and is kept apart from the teams on the phone and in the receiver.
+- A kit marked `personal` in the weekly list belongs to a person (`crewOf()`, `person: true`, team 0, its number in `copy`). It is in no ambulance's list and never in the lead's table of teams. Tell checks of soldiers from the lead's with `ofSoldiers()`, never by the team alone. `whose` is the owner and `by` who checked: read the owner through `ownerOf()`.
 - A sent check is never changed. A correction is a new report with `fixes`, timed after the first one, and it needs the first one's `marks`. The receiver returns `marks` only to a phone that asks for that team or number. Write whose check it is through `kitName()` and the summary through `sumHtml()`.
 - The storage room (`weekly.room`) has no fixed list: it is what the company has and nobody is known to hold (`S.room`). A number registered to nobody may still be with someone, so never count one as missing unless the lead chose "לא יודעים", and never fill in how many kits without numbers are there.
 - Every list of what a check found missing starts closed in הפלוגה, except what expired, which is always shown. Make it with `foldCard()` or `foldHtml()`, which show how many entries it has, and never leave out that number.
@@ -84,8 +92,8 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - Handover photos live only in IndexedDB and are stored before their report. A signature must belong to the numbers shown with it, so any way back to the numbers clears it.
 - Never switch to new kit lists during an open count: see "List updates" in the spec.
 - When a screen that a guide shows changes, a test fails. Read the texts of those steps in `guides.js` again, correct them, and then run `npm run guides`. A step is named after its picture, and the scenes are in `tests/support/guide-pictures.js`.
-- The guides lie over the screen (`openGuides()`) and never redraw it, so that nothing that was typed is lost. Never open one through `go()`, and never by itself except `welcome()` after the first settings.
-- A picture of a guide stays in its shadow root, because the app finds its buttons and fields in the whole document.
+- The guides lie over the screen (`openGuides()`) and never redraw it, so that nothing that was typed is lost. Never open one through `go()`, and never by itself except `welcome()`, which offers them over היום once on each phone (`sfira.guided`).
+- A picture of a guide stays in its shadow root, because the app finds its buttons and fields in the whole document. Its icons are kept as `{icon:name}` and drawn by `icon()`.
 - The texts of the guides need the owner's yes, like everything soldiers see. Each role's guide stands alone, and they leave out the full handover with signatures. A film shows real screens too: when its steps change it has to be made again or taken out.
 - If the request or reply changes, update the stand-in in `tests/support/servers.js` and section 7 of the spec.
 

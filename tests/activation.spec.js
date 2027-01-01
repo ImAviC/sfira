@@ -12,7 +12,7 @@ function activate(receiver, change = () => {}) {
 /** Opens the first step on the lead's phone. @param {object} phone */
 async function begin(phone) {
   await phone.start({ role: 'q', kits: {} });
-  await phone.tab('company');
+  await phone.tab('settings');
   await phone.page.click('#ns');
   await expect(phone.page.locator('#sb')).toContainText('המספרים הם מההפעלה הקודמת');
 }
@@ -87,7 +87,8 @@ test('leaving the setup changes nothing, and another tab does not lose it', asyn
   await phone.tab('outbox');
   await phone.tab('company');
   await expect(phone.page.locator('#sb input >> nth=0')).toHaveValue('7');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
+  await phone.tab('settings');
   await expect(phone.page.locator('#ns')).toBeVisible();
   expect(receiver.lead.some(b => b.action === 'leadActivate')).toBe(false);
 });
@@ -95,7 +96,7 @@ test('leaving the setup changes nothing, and another tab does not lose it', asyn
 test('a script from before version 14 offers no new activation', async ({ phone, receiver }) => {
   delete receiver.company.activation;
   await phone.start({ role: 'q', kits: {} });
-  await phone.tab('company');
+  await phone.tab('settings');
   await expect(phone.page.locator('#ha')).toBeVisible();
   await expect(phone.page.locator('#ns')).toHaveCount(0);
 });
@@ -149,7 +150,7 @@ test('a new activation keeps an open count and unsent reports', async ({ phone, 
   await expect.poll(() => receiver.log.length).toBe(2);
   await comeBack(phone);
   await expect.poll(async () => (await phone.stored()).again).toBe(true);
-  await phone.tab('count');
+  await phone.reopen();
   await expect(phone.page.locator('main')).toContainText(NOTE);
 });
 

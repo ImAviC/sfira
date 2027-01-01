@@ -62,7 +62,7 @@ test('another person corrects a check on another phone, with the team and vehicl
   await phone.page.click('#fx'); await phone.page.click('#ws');
   await phone.page.click('#go');
   await expect(phone.error()).toContainText('עוד לא השתנה כלום');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await phone.page.locator('#wp .left').nth(1).fill('2'); await phone.page.click('#go'); await phone.page.click('#go');
   await expect(phone.saved()).toBeVisible();
   await expect.poll(() => receiver.log.length).toBe(2);
@@ -87,7 +87,7 @@ test('a correction waits on the phone with no reception, and goes on after the a
 
 test('leaving a correction that changed nothing keeps the kit as checked, and a new check starts empty', async ({ phone }) => {
   await openTeam(phone); await checkDevice(phone); await phone.page.click('#back');
-  await kit(phone, 'device').click(); await phone.page.click('#fx'); await phone.page.click('#bk');
+  await kit(phone, 'device').click(); await phone.page.click('#fx'); await phone.page.click('#up');
   await expect(kit(phone, 'device')).toHaveText('✓ נבדק');
   await kit(phone, 'device').click(); await phone.page.click('#ag');
   await expect(phone.page.locator('.note')).toContainText('כבר נבדק השבוע');

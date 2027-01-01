@@ -1,6 +1,6 @@
 // Network first, cache as fallback: updates reach phones when online, the app still opens offline.
-const CACHE = 'sfira-v47';
-const FILES = ['./', './index.html', './config.js', './guides.js', './guide-pics.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+const CACHE = 'sfira-v50';
+const FILES = ['./', './index.html', './config.js', './guides.js', './guide-pics.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './heebo-hebrew.woff2', './heebo-latin.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
