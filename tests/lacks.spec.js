@@ -127,6 +127,19 @@ test('a tap on a team opens all its results, and a kit that was not checked this
   await expect(phone.page.locator('#wk .weeks')).toBeVisible();
 });
 
+test('the page says how many kits of ambulances were not checked this week', async ({ phone, receiver }) => {
+  const car = (n, type) => ({ n, loc: 'אתר א', type, car: String(n), no: String(n), box: '' });
+  receiver.company.cars = { on: true, rev: 1, id: 'x', last: 2, list: [car(1, 'ALS'), car(2, 'BLS')], sites: [{ loc: 'אתר א', pair: [1, 2], now: 2 }], turns: [] };
+  receiver.log.push(report('a', { missing: [low('מלאי א', 1, 4)] }));
+  await phone.start(LEAD); await phone.tab('lacks');
+  await phone.page.evaluate(() => { const write = CanvasRenderingContext2D.prototype.fillText; window.written = []; CanvasRenderingContext2D.prototype.fillText = function (text, ...at) { window.written.push(text); return write.call(this, text, ...at); }; });
+  await phone.page.click('#lk [data-go="sheet"]');
+  await expect(phone.page.locator('.paper').first()).toBeVisible();
+  const { written, left } = await phone.page.evaluate(() => ({ written: window.written, left: notChecked() }));
+  expect(left).toBeGreaterThan(1);
+  expect(written.filter(t => t.includes('עוד לא נבדקו השבוע'))).toEqual([`${left} ערכות באמבולנסים עוד לא נבדקו השבוע.`]);
+});
+
 test('the page puts what expired first, and goes on to more pages when it is long', async ({ phone, receiver }) => {
   const past = [{ item: 'מלאי א', box: '', exp: month(-1) }];
   receiver.log.push(report('a', { missing: Array.from({ length: 60 }, (_, i) => low(`פריט ${i}`, 0, 1)), exps: past, faults: [{ item: 'כלי א', text: 'לא חד' }] }));

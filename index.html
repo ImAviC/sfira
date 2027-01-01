@@ -4943,7 +4943,7 @@ function drawLackPages(){
   const say=(text,size,bold,ink='#111')=>{ face(size,bold); g.fillStyle=ink; g.fillText(text,w/2,y+size/2); y+=size+14; };
   const titles=p=>{ face(30,'bold'); g.fillStyle=p.fill; g.fillRect(edge,y,w-2*edge,54); g.fillStyle=p.ink; g.textAlign='right'; g.fillText(p.title,right-16,y+27); g.textAlign='center'; y+=54; face(24,'bold'); p.head.forEach((t,i)=>cellOn(g,left(i),y,cols[i],46,t,'#eef1ef')); y+=46; };
   const tall=(p,row)=>{ face(24,p.strong?'bold':''); return Math.max(46,...row.map((t,i)=>wrapped(g,t,cols[i]-14).length*30+14)); };
-  open(); say(`${LK.title} · ${dateText(dayOf(companyNow()))}`,44,'bold'); say(LK.source,26); const wait=noCheck(); if(wait) say(LK.wait(wait),26,'bold','#b91c1c'); y+=10;
+  open(); say(`${LK.title} · ${dateText(dayOf(companyNow()))}`,44,'bold'); say(LK.source,26); const wait=notChecked(); if(wait) say(LK.wait(wait),26,'bold','#b91c1c'); y+=10;
   lackParts().forEach(p=>{
     if(y+100+tall(p,p.rows[0])>h-edge-40) open(); titles(p);
     p.rows.forEach(row=>{ const high=tall(p,row); if(y+high>h-edge-40){ open(); titles(p); tall(p,row); } row.forEach((t,i)=>cellOn(g,left(i),y,cols[i],high,t,p.strong?'#fee2e2':'')); y+=high; });

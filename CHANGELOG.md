@@ -7,6 +7,7 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 - The guides are in the app. A new button, "?", at the top of every screen opens them: the guide of your role first, and then short ones by subject. Each goes step by step, with a picture of the real screen.
 - Everyone is offered the guide of their role once, at the first opening of this version, also on a phone that already used the app. One tap skips it.
 - The guides work with no reception and never touch a count or a check that was started: closing them returns to the same place.
+- The page of shortages and expiries to send says again how many kits were not checked this week. Since version 49 that line was garbled.
 
 ## Version 49
 
