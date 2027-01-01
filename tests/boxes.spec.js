@@ -212,7 +212,7 @@ test('a count with a box in one open copy keeps the box in the other', async ({ 
 
 test('a new activation keeps the numbers of the boxes while their quantity is corrected, and sends only those it has', async ({ phone, receiver }) => {
   platoons(receiver);
-  await phone.start(LEAD); await phone.tab('company');
+  await phone.start(LEAD); await phone.tab('settings');
   await phone.page.click('#ns');
   const quantity = phone.page.locator('.line', { hasText: 'דמה 3' }).locator('input'), box = phone.page.locator('.fcar[data-i="1"] [data-f="box"]');
   await quantity.fill('1'); await phone.page.click('#nx');

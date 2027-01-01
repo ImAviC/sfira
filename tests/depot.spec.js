@@ -152,7 +152,7 @@ test('a receiver from before version 23 shows nothing about it', async ({ phone,
 
 test('the lead can set its standards, also above 999', async ({ phone, receiver }) => {
   await phone.start(LEAD);
-  await phone.tab('company');
+  await phone.tab('settings');
   await phone.page.click('#st');
   await phone.page.click('#sc [data-v="weekly"]');
   await phone.page.fill('#sq', 'מלאי ה');
@@ -209,7 +209,7 @@ test('cancelling a change of standards works while the sheet is still being aske
   await phone.start(LEAD);
   let release;
   await phone.page.route(url => url.port === new URL(receiver.url).port, async route => { if (/"action":"weekly"/.test(route.request().postData() || '')) await new Promise(go => { release = go; }); await route.continue(); });
-  await phone.tab('company');
+  await phone.tab('settings');
   await phone.page.click('#st');
   await phone.page.locator('#sl .pl').first().click();
   await phone.page.click('#go');

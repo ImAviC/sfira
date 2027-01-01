@@ -65,7 +65,7 @@ test('by teams nothing changes, and a receiver from before version 27 offers not
   delete receiver.company.cars;
   await comeBack(phone);
   await expect.poll(() => phone.page.evaluate(() => 'cars' in JSON.parse(localStorage.getItem('sfira.company')).company)).toBe(false);
-  await phone.tab('company');
+  await phone.tab('settings');
   await expect(phone.page.locator('#dy')).toBeVisible();
   await expect(phone.page.locator('#cr')).toHaveCount(0);
   await phone.page.click('#ns');

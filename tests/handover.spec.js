@@ -13,7 +13,7 @@ async function offDuty(phone) {
   await phone.setup({ role: null, kits: {}, name: 'מקבל' });
 }
 /** Starts receiving drugs only. @param {object} phone */
-async function startDrugs(phone) { await phone.page.click('#rc'); await phone.page.click('[data-what="drugs"]'); }
+async function startDrugs(phone) { await phone.receive(); await phone.page.click('[data-what="drugs"]'); }
 /** Fills in the first screen for one bag with a single open group. @param {object} phone @param {string} [count] */
 async function fillBag(phone, count) {
   await startDrugs(phone);
@@ -250,7 +250,7 @@ test('the chosen place stays when another bag is added and after closing the app
   await phone.page.selectOption('#r-vest', '1');
   await expect(place).toHaveValue('אתר ב');
   await phone.reopen();
-  await phone.page.click('#rc');
+  await phone.receive();
   await expect(phone.page.locator('.kit[data-kit="aran"] .loc')).toHaveValue('אתר ב');
 });
 

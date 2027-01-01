@@ -145,6 +145,13 @@ summary{cursor:pointer;min-height:32px}
 .sign{background:#fff!important;display:block;width:100%;aspect-ratio:3/1;border:2px solid var(--line);border-radius:8px;background:var(--card);touch-action:none}
 .toolbar{display:flex;gap:8px;margin:8px 0}
 .toolbar button{flex:1}
+.toolbar:has(p){flex-direction:column;gap:4px}
+.toolbar p{margin:0;text-align:center}
+.card #go{position:static;box-shadow:none}
+[data-part=day] [data-of]:not([data-of=day]),[data-part=lacks] [data-of]:not([data-of=lacks]),[data-part=settings] [data-of]:not([data-of=settings]){display:none}
+#bx .menu{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#bx .menu button{text-align:center;margin:0}
+.must{border:2px solid var(--pri)}
 .amb{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .amb button{font-weight:700;font-size:22px;padding:12px}
 .amb small{display:block;font-size:13px;font-weight:400}
@@ -274,7 +281,7 @@ body.inner{padding-bottom:env(safe-area-inset-bottom)}
 .two2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
 .two2 .on{background:var(--okbg);border-color:var(--ok);color:var(--okink);font-weight:600}
 .two2 .sn.on{background:var(--warnbg);border-color:var(--warn);color:var(--warnink)}
-#wp .row.now{outline:3px solid var(--pri);outline-offset:1px}
+#wp .row.now,#dl .now{border-radius:12px;outline:3px solid var(--pri);outline-offset:1px}
 .nextup{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));z-index:4;display:flex;align-items:center;gap:6px;width:max-content;margin:0 auto 12px;border-radius:99px;border-color:var(--pri);color:var(--pri);background:var(--card);font-weight:600;box-shadow:0 2px 10px rgba(15,29,40,.25)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -288,6 +295,7 @@ body.inner{padding-bottom:env(safe-area-inset-bottom)}
   <button type="button" data-v="home" data-i="today">היום</button>
   <button type="button" data-v="platoon" data-i="group" class="hidden">הלבנה שלי</button>
   <button type="button" data-v="company" data-i="group" class="hidden">הפלוגה</button>
+  <button type="button" data-v="lacks" data-i="inventory" class="hidden">חוסרים</button>
   <button type="button" data-v="admin" data-i="edit" class="hidden">ניהול</button>
   <button type="button" data-v="outbox" data-i="send">שליחה<span id="obc"></span></button>
 </nav>
@@ -482,6 +490,7 @@ addEventListener('online',()=>{net();trySync().then(askOthers);refreshCfg();refr
 /* ============ NAV ============ */
 /* Drawn here and not loaded, so that they show with no reception. From Material Symbols by Google, Apache License 2.0. */
 const ICONS={
+  inventory:'M180-80q-24.75 0-42.37-17.63Q120-115.25 120-140v-483q-17-6-28.5-21.39T80-680v-140q0-24.75 17.63-42.38Q115.25-880 140-880h680q24.75 0 42.38 17.62Q880-844.75 880-820v140q0 20.22-11.5 35.61T840-623v483q0 24.75-17.62 42.37Q804.75-80 780-80H180Zm0-540v480h600v-480H180Zm-40-60h680v-140H140v140Zm220 260h240v-60H360v60Zm120 40Z',
   today:'M284-338.18q-28-28.19-28-69Q256-448 284.18-476q28.19-28 69-28Q394-504 422-475.82q28 28.19 28 69Q450-366 421.82-338q-28.19 28-69 28Q312-310 284-338.18ZM180-80q-24 0-42-18t-18-42v-620q0-24 18-42t42-18h65v-60h65v60h340v-60h65v60h65q24 0 42 18t18 42v620q0 24-18 42t-42 18H180Zm0-60h600v-430H180v430Zm0-490h600v-130H180v130Zm0 0v-130 130Z',
   send:'M120-160v-640l760 320-760 320Zm60-93 544-227-544-230v168l242 62-242 60v167Zm0 0v-457 457Z',
   group:'M38-160v-94q0-35 18-63.5t50-42.5q73-32 131.5-46T358-420q62 0 120 14t131 46q32 14 50.5 42.5T678-254v94H38Zm700 0v-94q0-63-32-103.5T622-423q69 8 130 23.5t99 35.5q33 19 52 47t19 63v94H738ZM250-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42Zm426 0q-42 42-108 42-11 0-24.5-1.5T519-488q24-25 36.5-61.5T568-631q0-45-12.5-79.5T519-774q11-3 24.5-5t24.5-2q66 0 108 42t42 108q0 66-42 108ZM98-220h520v-34q0-16-9.5-31T585-306q-72-32-121-43t-106-11q-57 0-106.5 11T130-306q-14 6-23 21t-9 31v34Zm324.5-346.5Q448-592 448-631t-25.5-64.5Q397-721 358-721t-64.5 25.5Q268-670 268-631t25.5 64.5Q319-541 358-541t64.5-25.5ZM358-220Zm0-411Z',
@@ -504,19 +513,23 @@ const ICONS={
 /** @param {string} name - A key of ICONS. @returns {string} HTML of a small picture. The words beside it say the same, so it is hidden from screen readers. */
 const icon=name=>`<svg class="i" viewBox="0 -960 960 960" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
 let view='count';
-$$('#tabs button').forEach(b=>{ b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)); b.onclick=()=>go(b.dataset.v); });
+$$('#tabs button').forEach(b=>{ b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)); b.onclick=()=>{ companyPart=''; go(b.dataset.v); }; });
 $('#gear').innerHTML=icon('settings'); $('#gear').onclick=()=>go('setup');
-$('#up').innerHTML=icon('arrow_forward'); $('#up').onclick=()=>{ const inside=$('#bk')||$('#bk2'); if(inside) inside.click(); else go('home'); };
+$('#up').innerHTML=icon('arrow_forward'); $('#up').onclick=()=>{ const inside=$('#bk')||$('#bk2'); if(inside) inside.click(); else if(view==='company'&&companyPart==='settings') showPart(''); else go('home'); };
 /* The screens with a tab of their own. Every other one is opened from them, and leads back. */
 const ROOTS=['home','platoon','company','outbox','admin','join'];
 const TITLES={home:'היום',count:'ספירת סמים',receive:'קבלת ציוד',daily:'בדיקה יומית',outbox:'שליחה',platoon:'הלבנה שלי',company:'הפלוגה',setup:'הגדרות',admin:'ניהול',join:'ספירת ציוד',code:'קוד כניסה'};
+/* Which part of the lead's screen is shown: '' for the day to day, `lacks` for what is missing (a tab of its own), or `settings`. All of it is always drawn, so that whatever fills it does not need to know. */
+let companyPart='';
+const PART_TITLES={lacks:'חוסרים ותקפים',settings:'הגדרות הפלוגה'};
 /** Shows the title of the screen, who this phone belongs to, and the way back. Side effects: changes the top bar, and hides the tabs inside a count or a check. */
 function drawTop(){
-  const root=ROOTS.includes(view), deep=!!($('#bk')||$('#bk2')), check=view==='daily'&&S.weekly.on?WT.title:TITLES[view];
+  main.dataset.part=view==='company'&&$('#co')?companyPart||'day':'';
+  const root=ROOTS.includes(view), deep=!!($('#bk')||$('#bk2'))||companyPart==='settings', check=view==='daily'&&S.weekly.on?WT.title:view==='company'&&PART_TITLES[companyPart]||TITLES[view];
   const car=view==='daily'&&crewNow(), who=!S.cfg||!isSetUp()?'':car?whose(car):[S.unit&&byUnits()&&!admin?UT.unit(S.unit):'',admin?'מנהל':isLead()||isCommander()?shortRole(S.role):carried().map(([k,no])=>`${KITS[k]?.label||''} ${no}`).join(', ')||shortRole(S.role)].filter(Boolean).join(' · ');
   $('#hdr').innerHTML=esc(check)+(who?`<small>${esc(who)}</small>`:'');
   $('#up').classList.toggle('hidden',root&&!deep||(view==='setup'&&!isSetUp())); $('#gear').classList.toggle('hidden',!['home','company','platoon'].includes(view)||deep);
-  document.body.classList.toggle('inner',!root||(deep&&view!=='company'));
+  document.body.classList.toggle('inner',!root||view==='join'||(deep&&view!=='company'));
 }
 new MutationObserver(drawTop).observe(main,{childList:true});
 /**
@@ -530,10 +543,11 @@ const isSetUp=()=>!!S.name&&(!!admin||(!!S.role&&!!S.site));
  */
 function go(v){
   if(!S.cfg) v='join'; else if(!isSetUp()&&v!=='admin'&&v!=='code') v='setup';
+  if(v==='lacks'){ v='company'; companyPart='lacks'; } else if(v!=='company') companyPart='';
   if(v==='count'&&isCommander()) v='home'; // a commander counts nothing
   if(v==='platoon'&&(!seesPlatoon()||(isCommander()&&!(S.platoonCode&&S.unit)))) v='setup';
   view=v; if(v!=='company'&&v!=='platoon') unfolded.clear(); if(v!=='company'){ lackPage=null; lacks.checks=null; lacks.error=''; lacks.find=''; lacks.show='all'; dayLook.back=false; dayLook.crew=0; } showTabs(); showLogo();
-  $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===v));
+  $$('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===(companyPart==='lacks'?'lacks':v)));
   ({join:vJoin, home:vHome, count:vCount, platoon:vPlatoon, receive:vReceive, daily:vDaily, outbox:vOutbox, setup:vSetup, company:vCompany, admin:vAdmin, code:vCode})[v]();
   scrollTo(0,0);
 }
@@ -813,7 +827,7 @@ function vNumber(no){
 const TODAY={
   todo:'לביצוע', done:'הושלם', draft:'טיוטה', going:'בתהליך', shut:'סגור', fix:n=>`${n} להשלמה`,
   open:'ספירת סמים פתוחה', start:'להתחיל ספירה', resume:'להמשיך ספירה', counted:at=>`נספר היום ב-${at}`, count:'ספירת סמים', closed:'ספירת הסמים עוד לא נפתחה', unknown:'אין קליטה, לא ידוע אם הספירה נפתחה',
-  off:'לא בכוננות', offAbout:'אין עליך ערכה כרגע', pick:'לבחור אמבולנס', kits:(n,all)=>`${n} מתוך ${all} ערכות`, by:(at,by)=>`היום ${at} · נבדק ע״י ${by}`, notToday:'עוד לא נבדק היום', notWeek:'עוד לא נבדק השבוע', vest:(label,no)=>`${label} ${no} · אישי`,
+  mine:'מה עליי', bagOnly:'תיק וציוד קבוע, בלי סמים', off:'לא בכוננות', offAbout:'אין עליך ערכה כרגע', pick:'לבחור אמבולנס', kits:(n,all)=>`${n} מתוך ${all} ערכות`, by:(at,by)=>`היום ${at} · נבדק ע״י ${by}`, notToday:'עוד לא נבדק היום', notWeek:'עוד לא נבדק השבוע', vest:(label,no)=>`${label} ${no} · אישי`,
   waiting:n=>n===1?'דיווח אחד שמור בטלפון, עוד לא נשלח':`${n} שמורים בטלפון, עוד לא נשלחו`, sent:'הדיווחים שלי: הכול נשלח ✓',
   day:'בדיקה יומית', week:'בדיקה שבועית', weekOf:text=>`שבועית: ${text}`, platoon:'ספירת סמים בלבנה', look:'צפייה בלבד',
   company:'ספירת סמים פלוגתית', isOpen:at=>`פתוחה מ-${at}`, close:'סגירת הספירה', counts:(n,all)=>`${n} מתוך ${all} נספרו`, room:'ערכות במחסן פלוגתי', roomGo:'ספירת ערכות במחסן', gear:'ציוד פלוגתי', gearGo:'לבדיקת הציוד', anyNet:'עובד גם ללא קליטה',
@@ -836,6 +850,7 @@ function countedAt(){
 function homeCount(){
   const big=(title,state,text)=>`<div class="card task main"><div class="rtop"><h2>${title}</h2>${state}</div><button type="button" class="primary" data-h="count">${icon('play_arrow')} ${text}</button></div>`;
   if(hasDraft()) return big(TODAY.open,chip('w','edit_note',TODAY.draft),TODAY.resume);
+  if(!carried().length&&holdsAny()) return goList([goRow('count',TODAY.mine,TODAY.bagOnly,icon('arrow_back'))]);
   if(!carried().length) return goList([goRow('setup',TODAY.off,TODAY.offAbout,icon('arrow_back'))]);
   const at=countedAt(); if(at) return goList([goRow('count',TODAY.count,TODAY.counted(hourOf(at)),CHIP.done())]);
   if(mayCount()) return big(TODAY.open,CHIP.todo(),TODAY.start);
@@ -885,12 +900,12 @@ function vHome(){
 }
 /** Wires the buttons of the first screen. */
 function wireHome(){
-  const check=(weekly,a)=>{ if(a) takeCrew(crewFrom(a)); S.weekly.on=weekly; S.weekly.at=''; saveLocal(); go('daily'); };
+  const check=(weekly,a)=>{ if(a) takeCrew(crewFrom(a)); S.weekly.on=weekly; const at=weekNow(), crew=crewNow(); if(at&&(at.person||at.team!==crew?.team)) S.weekly.at=''; saveLocal(); go('daily'); }; // a kit under way opens where it stopped
   $$('[data-h]').forEach(b=>b.onclick=()=>{
     const [to,x,no]=b.dataset.h.split('|');
     if(to==='daily'||to==='weekly') return check(to==='weekly'); if(to==='car') return check(x==='weekly',carOf(+no));
     if(to==='vest'){ S.weekly.on=true; openKit(weekKit(x),+no,crewOf(S.name)); return go('daily'); }
-    if(to==='lacks'||to==='depot'){ go('company'); return $(to==='lacks'?'#lk':'#dp')?.scrollIntoView(); }
+    if(to==='depot'){ go('company'); return $('#dp')?.scrollIntoView(); }
     go(to);
   });
   if($('#cl')) $('#cl').onclick=e=>askClose(e.currentTarget); if($('#op')) $('#op').onclick=e=>setCompany(e.currentTarget,{open:true});
@@ -1000,6 +1015,8 @@ const LOT={
   drug:{cnt:'cnt',batch:'batch',exp:'exp',short:'אצווה',hint:'אצווה',expName:'תוקף',numeric:'inputmode="numeric"'},
   pack:{cnt:'units',batch:'sealno',exp:'sexp',short:'פלומבה',hint:'מס׳ פלומבה / אצווה',expName:'תוקף הערכה',numeric:''},
 };
+/* Beside every button that fills in the standard, so that nobody thinks it changes what was typed. */
+const FILLS='ממלא רק כמויות ריקות. מה שהקלדת לא משתנה.';
 const FROM_LAST={both:'תוקף ואצווה מהספירה הקודמת',exp:'תוקף מהספירה הקודמת'};
 /**
  * The quantity, batch and expiry fields of a drug or a sealed set: one group of fields for each batch.
@@ -1135,7 +1152,7 @@ function rowHtml(k,no,g,r,gi,ri,t){
   </div>`;
 }
 function openGroup(k,no,g,gi){
-  return `${g.sub?`<h3>${esc(g.label||g.sub)}</h3>`:''}<div class="toolbar"><button type="button" class="all" data-g="${gi}">${icon('done_all')} הכול לפי התקן</button></div>
+  return `${g.sub?`<h3>${esc(g.label||g.sub)}</h3>`:''}<div class="toolbar"><button type="button" class="all" data-g="${gi}">${icon('done_all')} הכול לפי התקן</button><p class="sub">${FILLS}</p></div>
     ${g.rows.map((r,ri)=>rowHtml(k,no,g,r,gi,ri,r.pk)).join('')}`;
 }
 /**
@@ -2049,8 +2066,8 @@ function vWhat(){
   $('#bk').onclick=cancelRecv;
   $$('[data-what]').forEach(b=>b.onclick=()=>{ recv.what=b.dataset.what; recv.part=recv.what==='bag'?'bag':'drugs'; keepRecv(); vReceive(); scrollTo(0,0); });
 }
-/** Gives up receiving. Side effects: forgets what was filled in, on the phone too, and opens the count screen. */
-function cancelRecv(){ dropRecv(); saveLocal(); go('count'); }
+/** Gives up receiving. Side effects: forgets what was filled in, on the phone too, and opens the first screen. */
+function cancelRecv(){ dropRecv(); saveLocal(); go('home'); }
 /** Forgets a handover that was not finished, with the count that was started in it. Side effects: changes S. The caller saves it. */
 function dropRecv(){ recv ||= S.recv; if(recv) passKinds().forEach(forgetCount); recv=null; S.recv=null; }
 /** Goes back to the first screen. Side effects: the phone remembers it, so that what was filled in stays until it is finished or cancelled. */
@@ -2464,7 +2481,7 @@ const CORE_KITS=['vest','aran','medic','tisp'];
 
 /** Shows the יומית tab once the receiver sent the equipment list, the הפלוגה tab to whoever entered the lead's code, and that and the ניהול tab to the admin. A commander has הלבנה שלי in place of the count, and whoever a commander let in has both. */
 function showTabs(){
-  $('#tabs [data-v=admin]').classList.toggle('hidden',!admin); $('#tabs [data-v=company]').classList.toggle('hidden',!isLead()); $('#tabs [data-v=platoon]').classList.toggle('hidden',!seesPlatoon());
+  $('#tabs [data-v=admin]').classList.toggle('hidden',!admin); $('#tabs [data-v=company]').classList.toggle('hidden',!isLead()); $('#tabs [data-v=lacks]').classList.toggle('hidden',!isLead()||!S.cfg?.weekly); $('#tabs [data-v=platoon]').classList.toggle('hidden',!seesPlatoon());
   $('#tabs').style.gridTemplateColumns=`repeat(${$$('#tabs button:not(.hidden)').length},1fr)`;
 }
 
@@ -2743,7 +2760,7 @@ const CT={
   auto:'פתיחה אוטומטית של ספירת הסמים', autoOff:'<b>כבויה.</b> פותחים את ספירת הסמים בלחיצה.', days:'באילו ימים?', hour:'באיזו שעה?',
   autoSays:(days,at)=>`ספירת הסמים תיפתח בימים ${days} ב-${at}, לכל היום.`, more:'+ שעה אחרת לימים אחרים', less:'הסרה', noDays:'בחר/י לפחות יום אחד', noHour:'בחר/י שעה',
   hand:'קבלת תיק באפליקציה', handOn:'<b>פועלת.</b> מי שמקבל תיק או ערכה מצלם, סופר, ושני הצדדים חותמים בטלפון.', handOff:'<b>כבויה.</b> בלי צילום, ספירה וחתימות. מי שמקבל תיק או ערכה רק מסמן שקיבל, וחותמים על הדף.',
-  sure:'לסגור את ספירת הסמים לכל הפלוגה?', sureAbout:'מי שכבר התחיל לספור יוכל לסיים. אפשר לפתוח שוב בכל רגע.', sureYes:'כן, לסגור', sureNo:'לא, להשאיר פתוחה',
+  settings:'כמויות תקן, ציוד שאין תמיד, פתיחה אוטומטית, קבלת תיק, הפעלה חדשה', sure:'לסגור את ספירת הסמים לכל הפלוגה?', sureAbout:'מי שכבר התחיל לספור יוכל לסיים. אפשר לפתוח שוב בכל רגע.', sureYes:'כן, לסגור', sureNo:'לא, להשאיר פתוחה',
   noNet:'אין חיבור לגיליון. צריך קליטה כדי לשנות.', noCode:'הזן/י את קוד אחראי/ת צר״פ', newCode:'קוד אחראי/ת צר״פ השתנה. צריך להזין אותו שוב.', saved:'נשמר ✓',
 };
 const WEEK=['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'];
@@ -2899,12 +2916,17 @@ function vCompany(){
   if(lackPage&&S.cfg.weekly) return vLackPage();
   const c=C.company||{opened:0,closed:0,auto:[],handover:false}, at=openSince(c,companyNow());
   const sw=(id,on,label)=>`<button type="button" class="switch" id="${id}" role="switch" aria-checked="${on}" aria-label="${label}"><i></i></button>`;
-  main.innerHTML='<div id="bxr"></div>'+(at?`<div class="card"><h2 class="ok">${CT.leadOpenT}</h2><p class="sub">${CT.leadOpen(at)}</p><button type="button" id="cl" style="width:100%">${CT.close}</button><p class="sub">${CT.keeps}</p></div>`
+  main.innerHTML='<div id="co" data-of="day"><div id="bxr"></div>'+(at?`<div class="card"><h2 class="ok">${CT.leadOpenT}</h2><p class="sub">${CT.leadOpen(at)}</p><button type="button" id="cl" style="width:100%">${CT.close}</button><p class="sub">${CT.keeps}</p></div>`
       :`<div class="card"><h2>${CT.leadClosedT}</h2><p class="sub">${CT.leadClosed}</p><button type="button" class="primary" id="op">${CT.open}</button></div>`)
-    +'<div id="bxs"></div>'+(C.company?'<div class="card" id="tl"></div>':'')+(keepsNumbers()?'<div class="card" id="hl"></div>':'')+(S.cfg.weekly?.room?'<div id="rm"></div>':'')+(S.cfg.weekly?.company?'<div id="dp"></div>':'')+(S.cfg.daily?`${carsNow()?'<div class="card" id="cr"></div>':''}<div id="dy"></div>${S.cfg.weekly?'<div id="pv"></div><div id="wk"></div><div id="lk"></div>'+standardsCard():''}${extrasCard()}`:'')
+    +(C.company?'<div class="card" id="tl"></div>':'')+(S.cfg.daily?`<div id="dy"></div>${S.cfg.weekly?'<div id="wk"></div><div id="pv"></div>':''}`:'')+'<div id="bxs"></div>'+(keepsNumbers()?'<div class="card" id="hl"></div>':'')
+    +(S.cfg.daily&&carsNow()?'<div class="card" id="cr"></div>':'')+(S.cfg.weekly?.room?'<div id="rm"></div>':'')+(S.cfg.weekly?.company?'<div id="dp"></div>':'')
+    +`<div class="card list"><button type="button" class="go" id="sets">${icon('settings')}<span class="name">${PART_TITLES.settings}<div class="sub">${CT.settings}</div></span>${icon('arrow_back')}</button></div></div>`
+    +(S.cfg.weekly?'<div data-of="lacks"><div id="lk"></div></div>':'')
+    +`<div data-of="settings">${S.cfg.daily?(S.cfg.weekly?standardsCard():'')+extrasCard():''}`
     +`<div class="card"><div class="rtop"><h2>${CT.auto}</h2>${sw('au',!!(plan||c.auto).length,CT.auto)}</div><div id="pl"></div></div>`
     +`<div class="card"><div class="rtop"><h2>${CT.hand}</h2>${sw('ha',c.handover,CT.hand)}</div><p class="sub">${c.handover?CT.handOn:CT.handOff}</p></div>`
-    +(c.activation?`<div class="card"><h2>${AT.title}</h2><p class="sub">${AT.about}</p><button type="button" id="ns" style="width:100%">${AT.begin}</button></div>`:'');
+    +(c.activation?`<div class="card"><h2>${AT.title}</h2><p class="sub">${AT.about}</p><button type="button" id="ns" style="width:100%">${AT.begin}</button></div>`:'')+'</div>';
+  $('#sets').onclick=()=>showPart('settings');
   drawBoxes();
   if(C.company) showTally();
   lacks.asked.holders=keepsNumbers()?showHolders():null;
@@ -2922,6 +2944,8 @@ function vCompany(){
   };
   drawPlan(plan||structuredClone(c.auto));
 }
+/** Shows another part of the lead's screen. @param {string} part - As companyPart. */
+function showPart(part){ companyPart=part; drawTop(); scrollTo(0,0); }
 /**
  * Draws the planned openings. Changes stay on this screen until they are saved.
  * @param {{days: number[], at: string}[]} slots
@@ -3267,9 +3291,9 @@ const vCountSheet=()=>vPaper({title:tally.title,about:SHT.about,draw:()=>[drawSh
    is closed. The list comes from the receiver, and drugs are only pointed at, because they are counted in the count screen. */
 const DT={
   title:'בדיקה יומית', daily:'יומית', about:'רק רואים שהציוד נמצא. בדיקה אחת לכל אמבולנס, פעם ביום.', which:'איזה אמבולנס?', types:{BLS:'בלי מט״ב',ALS:'עם מט״ב'},
-  team:'צוות', car:'מספר רכב', kept:'הבחירות נשמרות לבדיקה של מחר.', begin:'התחלת הבדיקה', resume:'המשך הבדיקה', next:'המשך', sum:'המשך לסיכום', back:'→ חזרה',
+  team:'צוות', car:'מספר רכב', kept:'הבחירות נשמרות לבדיקה של מחר.', begin:'התחלת הבדיקה', resume:'המשך הבדיקה', next:'המשך', sum:'סיכום ושליחה', back:'→ חזרה',
   drugs:'סמים', counted:at=>`הסמים שלך נספרו היום ב-${at} ✓`, notAgain:'לא סופרים אותם שוב כאן.', notCounted:'הסמים שלך עוד לא נספרו היום.', toCount:'לספירת הסמים',
-  step:(n,all,c)=>`שלב ${n} מתוך ${all} · ${whose(c)} · ${c.type}`, all:'✓ הכול נמצא', has:'יש', lost:'חסר', need:n=>`צריך ${n}`, yes:'כן', no:'לא',
+  byHand:'לבדוק מקרוב', allRest:'יש הכול בשאר הציוד', fills:'מסמן רק מה שעוד לא סומן. מה שסימנת לא משתנה.', all:'הכול נמצא', has:'יש', lost:'חסר', need:n=>`צריך ${n}`, yes:'כן', no:'לא',
   howMany:'כמה יש?', atLeast:n=>`צריך לפחות ${n}. אפשר יותר, לכתוב כמה יש.`, noNumber:(i,max)=>`לכתוב כמה יש, מספר שלם מ-0 עד ${max}: ${i}`, amounts:'כמה יש', thereAre:n=>n===1?'יש אחד':`יש ${n}`, why:'סיבה (לא חובה)', whys:['נשאר בבית החולים','נצרך בטיפול','נשבר / נפגם','בתיקון','לא קיבלנו','הועבר לאמבולנס אחר','אחר'],
   noType:'לבחור BLS או ALS', noTeam:'לבחור צוות', noCar:'למלא מספר רכב', unmarked:i=>`לסמן "יש" או "חסר": ${i}`, unasked:i=>`לענות על השאלה: ${i}`, noCount:(i,n)=>`לכתוב כמה יש, בין 0 ל-${n-1}: ${i}`,
   check:'סיכום לפני שליחה', found:n=>`${n} פריטים נמצאו ✓`, missing:n=>`חסר (${n})`, faults:n=>`לא תקין (${n})`, of:(n,std)=>`יש ${n} מתוך ${std}`, note:'הערה (לא חובה)', send:'שליחת הבדיקה',
@@ -3305,14 +3329,14 @@ const isMarked=(g,m)=>typeof m?.ok==='boolean'&&(m.std===undefined||m.std===g.n)
 /** @param {object} g - An item. @param {object} [m] - Its marks. @returns {boolean} True when at least one is there, so its questions can be answered. */
 const isThere=(g,m)=>!!m&&(m.ok===true||(m.ok===false&&g.n>1&&+m.n>0));
 
-/** The בדיקות tab: the weekly check, or the daily one: the ambulance, then each part of the list, then its exchange box, then a summary. A check under way opens where it stopped. */
+/** The בדיקות tab: the weekly check, or the daily one: the ambulance, then one page with all of the list and the exchange box, then a summary. A check under way opens where it stopped. */
 function vDaily(){
   if(!S.cfg.daily) return go('count');
   if(isDepotKey(S.weekly.at)) S.weekly.at=''; // it goes on from הפלוגה
   if(S.cfg.weekly&&S.weekly.on) return vWeekly();
-  const c=checkNow(), parts=S.cfg.daily.parts;
+  const c=checkNow();
   if(!c||c.step<0) return vCrew();
-  return c.step<parts.length?vPart(c,parts[c.step]):c.step===parts.length&&boxIn(c)?vBox(c):vSummary(c);
+  return c.step<1?vItems(c):vSummary(c); // a check begun before version 48 may have a later step, and its summary leads back to what is open
 }
 /**
  * Ends a check that is too old. Asked before every change, because the screen can stay open overnight and a change makes the check look new.
@@ -3368,7 +3392,7 @@ function vCrew(){
   main.innerHTML=`${halfHtml()}${crewNotes()}<div class="card"><h2>${DT.title}</h2><p class="sub">${DT.about}</p>${crewHtml(pick.car,'<div class="note hidden" id="dd" role="status"></div>')}</div>
     ${drugsCard()}<button type="button" class="primary" id="go">${open?DT.resume:DT.begin}</button>`;
   wireHalf(); wireMoved(); if($('#tc')) $('#tc').onclick=()=>go('count');
-  const drawn=$('#dt'), show=wireCrew(pick,()=>{
+  const drawn=$('#dt')||$('#cp'), show=wireCrew(pick,()=>{
     // What was marked belongs to one ambulance, so another one starts empty.
     const same=checkNow()&&sameCrew(S.check,pick);
     takeCrew(pick); S.check={...(same?underCrew(S.check,pick):{marks:{},note:''}),...pick,extras:{...C.company?.daily}};
@@ -3385,26 +3409,40 @@ function drugsCard(){
     :`<div class="note">${DT.notCounted}</div><button type="button" id="tc" style="width:100%">${DT.toCount}</button>`}</div>`;
 }
 
+/** @param {object} g - An item. @returns {boolean} True when its answer has to be read from the equipment itself, so that no button may fill it in. */
+const isByHand=g=>!g.optional&&(isTyped(g)||!!g.asks?.length);
 /**
- * One part of the list. Every item is marked, and only a missing one or one with a question asks for more.
- * "הכול נמצא" fills only what was not marked, so a missing item stays missing. It leaves the questions open, because their answer
- * has to be read from the equipment itself, a number that has to be written, and an optional item unmarked.
- * @param {object} c - From checkNow().
- * @param {{title: string, note?: string, items: object[]}} part
+ * All of the daily check on one page: first what has to be looked at closely, then the rest, which one button can mark.
+ * "יש הכול בשאר הציוד" fills only what was not marked, so a missing item stays missing, and leaves an optional item unmarked.
+ * @param {object} c - From checkNow(). Side effects: replaces the screen. Each answer is kept on the phone.
  */
-function vPart(c,part){
-  const items=itemsFor(part,c), all=dailySteps(c);
-  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div>
-    <div class="card" id="dl"><div class="sub">${esc(DT.step(c.step+1,all,c))}</div><h2>${esc(part.title)}</h2>${part.note?`<p class="sub">${esc(part.note)}</p>`:''}
-    <div class="toolbar"><button type="button" class="soft" id="da">${DT.all}</button></div>${items.map((g,i)=>`<div class="row" data-i="${i}">${itemHtml(g,c.marks[g.item],i)}</div>`).join('')}</div>
-    <button type="button" class="primary" id="go">${c.step+1<all?DT.next:DT.sum}</button>`;
-  const rows=$$('#dl .row'), mark=g=>c.marks[g.item];
-  const set=(g,o)=>{ if(checkEnded()) return; c.marks[g.item]={...mark(g),...o}; keepCheck(); clearErr(); };
-  const wire=(row,i)=>wireItem(row,items[i],()=>mark(items[i]),o=>set(items[i],o),()=>draw(row,i)), draw=(row,i)=>{ row.innerHTML=itemHtml(items[i],mark(items[i]),i); wire(row,i); };
-  rows.forEach(wire);
-  $('#da').onclick=()=>{ if(checkEnded()) return; items.filter(g=>!g.optional&&!isTyped(g)&&!isMarked(g,c.marks[g.item])).forEach(g=>{ c.marks[g.item]={ok:true,std:g.n}; }); keepCheck(); clearErr(); rows.forEach(draw); };
-  $('#bk').onclick=()=>toStep(c.step-1);
-  $('#go').onclick=()=>{ clearErr(); const bad=firstOpen(items,c); if(bad) return errAt($('#go'),bad.text,rows[bad.i]); toStep(c.step+1); };
+function vItems(c){
+  const parts=S.cfg.daily.parts.map(part=>({...part,items:itemsFor(part,c)})), hand=parts.flatMap(p=>p.items.filter(isByHand)), rest=parts.map(p=>({...p,items:p.items.filter(g=>!isByHand(g))})).filter(p=>p.items.length);
+  const items=[...hand,...rest.flatMap(p=>p.items)], mark=g=>c.marks[g.item], row=g=>{ const i=items.indexOf(g); return `<div class="row" data-i="${i}">${itemHtml(g,mark(g),i)}</div>`; };
+  const alone=parts.filter(p=>p.note&&p.items.length&&!rest.some(x=>x.title===p.title)), box=boxIn(c);
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div><div id="dl">
+    ${hand.length||box?`<div class="card must"><h2>${DT.byHand}</h2>${alone.map(p=>`<p class="sub">${esc(p.title)}: ${esc(p.note)}</p>`).join('')}${hand.map(row).join('')}${box?carBoxHtml(c,box):''}</div>`:''}
+    ${rest.length?`<div class="toolbar"><button type="button" class="all" id="da">${icon('done_all')} ${hand.length||box?DT.allRest:DT.all}</button><p class="sub">${DT.fills}</p></div>`:''}
+    ${rest.map(p=>`<div class="card"><h2>${esc(p.title)}</h2>${p.note?`<p class="sub">${esc(p.note)}</p>`:''}${p.items.map(row).join('')}</div>`).join('')}</div>
+    <button type="button" class="nextup hidden" id="nx"></button><button type="button" class="primary" id="go">${DT.sum}</button>`;
+  const rows=items.map((_,i)=>$(`#dl .row[data-i="${i}"]`)), showNext=wireNext(()=>[...hand.map((g,i)=>itemOpen(g,mark(g))&&rows[i]),boxTodo(c)&&$('#bx'),...items.slice(hand.length).map((g,i)=>itemOpen(g,mark(g))&&rows[hand.length+i])].filter(Boolean));
+  const set=(g,o)=>{ if(checkEnded()) return; c.marks[g.item]={...mark(g),...o}; keepCheck(); clearErr(); showNext(); };
+  const wire=(el,i)=>wireItem(el,items[i],()=>mark(items[i]),o=>set(items[i],o),()=>draw(el,i)), draw=(el,i)=>{ el.innerHTML=itemHtml(items[i],mark(items[i]),i); wire(el,i); };
+  rows.forEach(wire); if(box) wireCarBox(c,showNext); showNext();
+  if($('#da')) $('#da').onclick=()=>{ if(checkEnded()) return; items.forEach((g,i)=>{ if(g.optional||isByHand(g)||isMarked(g,mark(g))) return; c.marks[g.item]={ok:true,std:g.n}; draw(rows[i],i); }); keepCheck(); clearErr(); showNext(); };
+  $('#bk').onclick=()=>toStep(-1);
+  $('#go').onclick=()=>{ clearErr(); const bad=firstOpen(hand,c), todo=boxTodo(c), late=firstOpen(items,c);
+    if(bad) return errAt($('#go'),bad.text,rows[bad.i]); if(todo) return errAt($('#go'),todo,todo===BT.ask?$('#bx .menu'):$('#bxe')); if(late) return errAt($('#go'),late.text,rows[late.i]); toStep(1); };
+}
+/**
+ * Wires the button that jumps to the next line without an answer.
+ * @param {Function} open - Returns those lines, in the order of the screen.
+ * @returns {Function} Shows again how many are left. The button is hidden when none is, or on a list that fits the screen.
+ */
+function wireNext(open){
+  const b=$('#nx'), short=$$('main .row').length<5;
+  b.onclick=()=>{ const el=open()[0]; if(!el) return; $$('main .now').forEach(x=>x.classList.remove('now')); el.classList.add('now'); el.scrollIntoView({block:'center',behavior:'smooth'}); [...$$('input',el)].find(x=>!x.value&&x.offsetParent)?.focus({preventScroll:true}); };
+  return ()=>{ const n=open().length; b.classList.toggle('hidden',!n||short); b.textContent=WT.next(n); };
 }
 /**
  * Two buttons to choose from.
@@ -3420,6 +3458,8 @@ const pair=(cls,on,yes,no,looks=['y','n'])=>`<span class="yn ${cls}"><button typ
 const whyHtml=(id,label,list,why)=>`<label for="${id}">${label}</label><select id="${id}" class="why"><option value="">—</option>${list.map(w=>`<option ${why===w?'selected':''}>${w}</option>`).join('')}</select>`;
 /** @param {number} i - The item's place on the screen. @param {number} max @param {string} n - What was typed so far. @returns {string} HTML of a number with a button on each side. */
 const stepHtml=(i,max,n)=>`<div class="step"><button type="button" class="mn">−</button><input type="number" inputmode="numeric" min="0" max="${max}" id="n-${i}" class="left" value="${esc(n)}"><button type="button" class="pl">+</button></div>`;
+/** @param {object} g - An item. @param {object} [m] - Its marks. @returns {boolean} True when its questions are shown before it is marked, because whoever answers them has the only one in hand. */
+const asksFirst=(g,m)=>g.n===1&&!g.optional&&!isTyped(g)&&!isMarked(g,m);
 /**
  * @param {object} g - An item. @param {object} [m] - Its marks. @param {number} i - Its place on the screen.
  * @param {{why: string, whys: string[]}} [T] - What to ask about a missing item.
@@ -3428,7 +3468,7 @@ const stepHtml=(i,max,n)=>`<div class="step"><button type="button" class="mn">�
 function itemHtml(g,m,i,T=DT){
   const typed=isTyped(g), n=m?.std===g.n&&(m.ok===undefined||isMarked(g,m))?m.n??'':''; // what was typed stays on the screen also while it cannot be right
   if(!isMarked(g,m)) m=undefined;
-  const short=m?.ok===false&&!g.optional, asks=`<div class="asks ${isThere(g,m)?'':'hidden'}">${(g.asks||[]).map((a,n)=>`<div class="ask" data-a="${n}"><span>${esc(a.q)}</span>${pair('',m?.asks?.[a.q],DT.yes,DT.no)}</div>`).join('')}</div>`;
+  const short=m?.ok===false&&!g.optional, asks=`<div class="asks ${isThere(g,m)||asksFirst(g,m)?'':'hidden'}">${(g.asks||[]).map((a,n)=>`<div class="ask" data-a="${n}"><span>${esc(a.q)}</span>${pair('',m?.asks?.[a.q],DT.yes,DT.no)}</div>`).join('')}</div>`;
   if(typed) return `<div class="name">${esc(g.item)}<div class="sub">${DT.atLeast(g.n)}</div></div><div class="rtop"><label for="n-${i}" class="name">${DT.howMany}</label>${stepHtml(i,mostOf(g),n)}</div>
     <div class="flag ${short?'show':''}">${whyHtml(`w-${i}`,T.why,T.whys,m?.why)}</div>${asks}`;
   return `<div class="rtop"><div class="name">${esc(g.item)}${g.optional||g.n>1?`<div class="sub">${g.optional?DT.optional:DT.need(g.n)}</div>`:''}</div>${pair('have',m?.ok,DT.has,g.optional?DT.hasnt:DT.lost)}</div>
@@ -3447,7 +3487,7 @@ function itemHtml(g,m,i,T=DT){
 function wireItem(row,g,mark,set,draw){
   const left=$('.left',row), typed=isTyped(g), count=n=>set(typed?{n,std:g.n,ok:isAmount(g,n)?+n>=g.n:undefined}:{n});
   if(!typed) $('.have',row).onclick=e=>{ const b=e.target.closest('button'); if(b){ set({ok:!!b.dataset.v,std:g.n}); draw(); } };
-  $$('.ask',row).forEach(a=>{ a.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; set({asks:{...mark().asks,[g.asks[a.dataset.a].q]:!!b.dataset.v}}); draw(); }; });
+  $$('.ask',row).forEach(a=>{ a.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; set({...(asksFirst(g,mark())&&{ok:true,std:g.n}),asks:{...mark()?.asks,[g.asks[a.dataset.a].q]:!!b.dataset.v}}); draw(); }; });
   if($('.why',row)) $('.why',row).onchange=e=>set({why:e.target.value});
   if(!left) return;
   // Drawing the line again here would move the button that a finger is already on, and its tap would be lost.
@@ -3485,9 +3525,9 @@ function dailyReport(c){
 /** @param {object} d - From dailyReport(). @returns {number} Items that are missing or not in order, each once. */
 const openItems=d=>new Set([...d.missing,...d.faults].map(x=>x.item)).size+(isBadBox(d.box)?1:0);
 
-/** What is about to be sent. An item with no answer, for example after the list changed, leads back to its part. @param {object} c - From checkNow(). */
+/** What is about to be sent. An item with no answer, for example after the list changed, leads back to the list. @param {object} c - From checkNow(). */
 function vSummary(c){
-  const back=S.cfg.daily.parts.findIndex(p=>firstOpen(itemsFor(p,c),c)); if(back>=0) return toStep(back); if(boxTodo(c)) return toStep(S.cfg.daily.parts.length);
+  const back=S.cfg.daily.parts.findIndex(p=>firstOpen(itemsFor(p,c),c)); if(back>=0||boxTodo(c)) return toStep(0);
   const d=dailyReport(c), rec=(item,text)=>`<div class="rec"><b>${esc(item)}</b><div class="sub">${esc(text)}</div></div>`;
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div>
     <div class="card" id="ds"><div class="sub">${esc(crewText(d))}</div><h2>${DT.check}</h2><div class="okmsg">${DT.found(d.of-openItems({box:d.box,missing:d.missing,faults:d.faults.filter(f=>!d.also.includes(f.item))}))}</div>
@@ -3498,7 +3538,7 @@ function vSummary(c){
     ${d.also.length?`<h3>${DT.also}</h3>${d.also.map(i=>rec(i,'')).join('')}`:''}
     <label for="dn">${DT.note}</label><input id="dn" maxlength="200" value="${esc(c.note)}"></div>
     <button type="button" class="primary" id="go">${DT.send}</button><p class="sub" style="text-align:center">${DT.offline}</p>`;
-  $('#bk').onclick=()=>toStep(c.step-1); $('#dn').oninput=e=>{ if(checkEnded()) return; c.note=e.target.value; keepCheck(); };
+  $('#bk').onclick=()=>toStep(0); $('#dn').oninput=e=>{ if(checkEnded()) return; c.note=e.target.value; keepCheck(); };
   $('#go').onclick=submitDaily;
 }
 /**
@@ -3508,7 +3548,7 @@ function vSummary(c){
  */
 async function submitDaily(){
   if(busy) return; const btn=$('#go'), c=checkNow(); clearErr(); if(!c) return toStep(0);
-  if(boxTodo(c)) return toStep(S.cfg.daily.parts.length); // the lead gave the ambulance a box while the summary was open
+  if(boxTodo(c)) return toStep(0); // the lead gave the ambulance a box while the summary was open
   busy=true; btn.disabled=true; btn.textContent='שומר…';
   const d=dailyReport(c), n=openItems(d), id=addRecord({kit:DT.title,mkt:'',no:d.team,loc:placeOf(c),rows:[],daily:d}); S.check=null;
   const ok=await save(); busy=false;
@@ -3681,22 +3721,16 @@ function lastBox(n){
   const own=S.records.filter(r=>r.daily?.box&&r.daily.amb===n).map(r=>({...r.daily.box,by:r.by,at:r.ts}));
   return [...own,S.boxes[n]].filter(x=>x&&CAR_BOX[x.state]&&new Date(x.at)>=activationAt()).sort((a,b)=>a.at<b.at?-1:1).pop();
 }
-/** @param {object} c - From checkNow(). @returns {number} How many steps its check has before the summary. */
-const dailySteps=c=>S.cfg.daily.parts.length+(boxIn(c)?1:0);
 /** @param {object} c - From checkNow(). @returns {string} What still needs an answer about its box, or ''. */
 const boxTodo=c=>!boxIn(c)?'':!CAR_BOX[c.box?.state]?BT.ask:c.box.state==='yes'&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(c.box.exp)?BT.noExp:'';
-/** The step of the box. Its expiry starts with the one of the last check. @param {object} c - From checkNow(). Side effects: replaces the screen. Each answer is kept on the phone. */
-function vBox(c){
-  const known=lastBox(c.amb)?.exp||'', exp=c.box?.exp??known, all=dailySteps(c);
-  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div>
-    <div class="card"><div class="sub">${esc(DT.step(c.step+1,all,c))}</div><h2>${BT.title}</h2><div class="sealbox" id="bx" data-seal="${esc(c.box?.state||'')}">${boxAsk(CAR_BOX,'bxe',exp,boxIn(c),`<p class="sub" id="bxf">${BT.same}</p>`)}</div></div>
-    <button type="button" class="primary" id="go">${DT.sum}</button>`;
-  const sb=$('#bx'), field=$('#bxe'), note=()=>$('#bxf').classList.toggle('hidden',!known||field.value!==known);
-  const keep=()=>{ if(checkEnded()) return; c.box={state:sb.dataset.seal,exp:field.value}; keepCheck(); clearErr(); note(); };
+/** @param {object} c - From checkNow(). @param {object} part - From boxIn(). @returns {string} HTML of its box. The expiry starts with the one of the last check. */
+const carBoxHtml=(c,part)=>`<h3>${BT.title}</h3><div class="sealbox" id="bx" data-seal="${esc(c.box?.state||'')}">${boxAsk(CAR_BOX,'bxe',c.box?.exp??(lastBox(c.amb)?.exp||''),part,`<p class="sub" id="bxf">${BT.same}</p>`)}</div>`;
+/** Wires carBoxHtml(). @param {object} c - From checkNow(). @param {Function} changed - Called after each answer. Side effects: each answer is kept on the phone. */
+function wireCarBox(c,changed){
+  const known=lastBox(c.amb)?.exp||'', sb=$('#bx'), field=$('#bxe'), note=()=>$('#bxf').classList.toggle('hidden',!known||field.value!==known);
+  const keep=()=>{ if(checkEnded()) return; c.box={state:sb.dataset.seal,exp:field.value}; keepCheck(); clearErr(); note(); changed(); };
   wireClosed(sb); sb._u(); note();
   $$('.bst',sb).forEach(b=>b.addEventListener('click',keep)); field.addEventListener('input',keep); field.addEventListener('change',keep);
-  $('#bk').onclick=()=>toStep(c.step-1);
-  $('#go').onclick=()=>{ clearErr(); const bad=boxTodo(c); if(bad) return errAt($('#go'),bad,bad===BT.ask?$('.menu',sb):field); toStep(c.step+1); };
 }
 /** Draws the boxes in הפלוגה: what is not in order above everything else, and a line for each ambulance. Side effects: fills their places on the lead's screen. */
 function drawBoxes(){
@@ -3727,7 +3761,7 @@ const WT={
   step:(kit,n,all,c)=>`${kit} · שלב ${n} מתוך ${all}${c.team?` · ${whose(c)}`:''}`, already:c=>`כבר נבדק השבוע: ${WT.when(c.at,c.own?'מהטלפון הזה':c.by)}${fromUnit(c)}. בדיקה נוספת תחליף אותה.`,
   sealedAbout:'סגורה בפלומבה או בשקית, ושלמה? לא סופרים מה שבפנים.', closed:'סגורה', open:'פתוחה', gone:'חסרה', later:'כשהיא פתוחה, האפליקציה תשאל בהמשך על כל פריט שבה.', reseal:'פתוחה, צריך לסגור בפלומבה או בשקית',
   gearAbout:'לא מתכלה, ואם הוא אובד משלמים עליו. לכן אין כאן "הכול נמצא".', why:'מה קרה? (חובה)', whys:['לא נמצא, מחפשים','אבד','נשבר / נפגם','בתיקון','הועבר לערכה אחרת','אחר'],
-  next:n=>n===1?'לפריט האחרון שנשאר':`לפריט הבא · נשארו ${n}`, fill:'השאר לפי התקן', std:n=>`תקן ${n}`, or:i=>`אפשר במקומו עוד "${i}"`, exp:'תוקף', noExp:'לא כתוב', expAbout:'תוקף: של מה שיפוג ראשון. אם לא כתוב תוקף על הפריט, לסמן "לא כתוב".', past:'פג תוקף', near:'יפוג בקרוב',
+  next:n=>n===1?'לפריט האחרון שנשאר':`לפריט הבא · נשארו ${n}`, fill:'השאר לפי התקן', notFilled:'ציוד קבוע ופריטי רשות לא מתמלאים.', std:n=>`תקן ${n}`, or:i=>`אפשר במקומו עוד "${i}"`, exp:'תוקף', noExp:'לא כתוב', expAbout:'תוקף: של מה שיפוג ראשון. אם לא כתוב תוקף על הפריט, לסמן "לא כתוב".', past:'פג תוקף', near:'יפוג בקרוב',
   fromLast:'התוקף מולא מהבדיקה הקודמת. לבדוק שהוא עדיין נכון, ולשנות רק מה שהשתנה.', broken:'מה לא תקין? (לא חובה)',
   noState:i=>`לסמן "סגורה", "פתוחה" או "חסרה": ${i}`, noWhy:i=>`לבחור מה קרה: ${i}`, noCount:i=>`לכתוב כמה יש: ${i}`, noDate:i=>`לכתוב תוקף, או לסמן "לא כתוב": ${i}`, noAnswer:q=>`לענות על השאלה: ${q}`,
   gearGone:n=>`ציוד קבוע שחסר (${n})`, expiring:n=>`תוקף קרוב או שעבר (${n})`, fine:'הכול תקין.', saved:n=>`${WT.todo(n)}. אחראי/ת הצר״פ יראו במסך הפלוגה.`, toKits:'לערכה הבאה',
@@ -4021,12 +4055,10 @@ function vWeekPart(c,steps){
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${DT.back}</button></div>${done?`<div class="note">${esc(WT.already(done))}</div>`:''}${c.fix?`<div class="note">${esc(FT.note(c.fix))}</div>`:''}
     <div class="card" id="wp">${look?'':`<div class="sub">${esc(WT.step(kitName(c),c.step+1,steps.length,c))}</div>`}<h2>${esc(step.title)}</h2>${look?`<p class="sub">${step.kind==='room'?RM.look:HT.look}</p>`:part.about?`<p class="sub">${part.about}</p>`:''}${!look&&!ofSoldiers(c)&&!c.step?`<p class="sub">${HT.pause}</p>`:''}
     ${step.kind==='boxes'||step.items?.some(g=>g.exp)?`<p class="sub">${WT.expAbout}</p>`:''}<div class="sub fromlast ${filled()?'':'hidden'}">${WT.fromLast}</div>
-    ${step.kind==='stock'?`<div class="toolbar"><button type="button" class="soft" id="wf">${WT.fill}</button></div>`:''}${step.kind==='room'?`<div class="toolbar"><button type="button" class="soft" id="wa">${RM.all}</button></div>`:''}${lines.map((u,i)=>`<div class="row" data-i="${i}">${part.html(u,mark(u),i)}</div>`).join('')}</div>
+    ${step.kind==='stock'?`<div class="toolbar"><button type="button" class="soft" id="wf">${WT.fill}</button><p class="sub">${FILLS}${lines.some(u=>u.g.gear||u.g.optional)?` ${WT.notFilled}`:''}</p></div>`:''}${step.kind==='room'?`<div class="toolbar"><button type="button" class="soft" id="wa">${RM.all}</button></div>`:''}${lines.map((u,i)=>`<div class="row" data-i="${i}">${part.html(u,mark(u),i)}</div>`).join('')}</div>
     <button type="button" class="nextup hidden" id="nx"></button><button type="button" class="primary" id="go">${look?DT.send:c.step+1<steps.length?DT.next:DT.sum}</button>${c.fix&&c.step+1<steps.length?`<button type="button" id="ws" style="width:100%;margin-top:8px">${DT.sum}</button>`:''}`;
   const rows=$$('#wp .row'), wire=(row,i)=>part.wire(row,lines[i],()=>mark(lines[i]),o=>set(lines[i],o),()=>draw(row,i)), draw=(row,i)=>{ row.innerHTML=part.html(lines[i],mark(lines[i]),i); wire(row,i); };
-  const open=()=>lines.map((u,i)=>part.todo(u,mark(u))?i:-1).filter(i=>i>=0);
-  const showNext=()=>{ const n=open().length, b=$('#nx'); b.classList.toggle('hidden',!n||lines.length<5); b.textContent=WT.next(n); };
-  $('#nx').onclick=()=>{ const row=rows[open()[0]]; if(!row) return; row.scrollIntoView({block:'center',behavior:'smooth'}); rows.forEach(x=>x.classList.toggle('now',x===row)); $('input:placeholder-shown,input',row)?.focus({preventScroll:true}); };
+  const showNext=wireNext(()=>rows.filter((_,i)=>part.todo(lines[i],mark(lines[i]))));
   rows.forEach(wire); showNext(); refillStep=()=>{ $('#wp .fromlast')?.classList.toggle('hidden',!filled()); rows.forEach((row,i)=>{ if($('.bexp',row)&&c.marks[step.id]?.[lines[i].name]?.exp===undefined){ const {exp}=mark(lines[i]); $('.bexp',row).value=exp||''; showExp(row,exp); } }); };
   if($('#wf')) $('#wf').onclick=()=>{
     if(weekEnded()) return;
@@ -5677,7 +5709,7 @@ function vOutbox(){
   const pend=S.records.filter(r=>!r.sent); shownWaiting=pend.length; const done=S.records.filter(r=>r.sent).slice(-12).reverse();
   const line=r=>r.weekly?`${WT.title}${r.no?` · ${esc(whose(r.weekly))}`:''} · ${esc(r.no?weekKit(r.weekly.kit)?.label||'':kitName(r.weekly))} · ${fmt(r.ts)}`:r.daily?`${DT.title} · ${esc(whose(r.daily))} · ${fmt(r.ts)}`:`${r.ho||r.took?`קבלת ${PARTS[r.part||'drugs']}: `:''}${esc(r.kit.replace('ער׳ ',''))} ${r.no} · ${esc(r.loc)} · ${fmt(r.ts)}`;
   main.innerHTML=`<div class="card"><h2>שליחה</h2>${!SYNC()?'<div class="note">כתובת השליחה לא הוגדרה. הכל נשמר במכשיר.</div>':''}
-    <p>${pend.length?pend.length+' דיווחים ממתינים':photosLeft?'כל הדיווחים נשלחו ✓':'הכל נשלח ✓'}</p>${photosLeft?`<p>${photosLeft} תמונות ממתינות</p>`:''}${Object.keys(S.draft).filter(i=>Date.now()-S.draft[i].ts<12*3600e3).map(i=>{const [k,no]=i.split('-');return `<div class="note">ספירה שהתחילה ולא נשמרה: ${esc(KITS[k]?.label||k)} ${no}. חזור/י ל"ספירה" ולחצ/י שליחה.</div>`;}).join('')}${pend.map(r=>`<div class="rec">⏳ ${line(r)}</div>`).join('')}
+    <p class="${pend.length||photosLeft?'':'okmsg'}">${pend.length?pend.length+' דיווחים ממתינים':photosLeft?'כל הדיווחים נשלחו ✓':'הכל נשלח ✓'}</p>${photosLeft?`<p>${photosLeft} תמונות ממתינות</p>`:''}${Object.keys(S.draft).filter(i=>Date.now()-S.draft[i].ts<12*3600e3).map(i=>{const [k,no]=i.split('-');return `<div class="note">ספירה שהתחילה ולא נשמרה: ${esc(KITS[k]?.label||k)} ${no}. חזור/י ל"ספירה" ולחצ/י שליחה.</div>`;}).join('')}${pend.map(r=>`<div class="rec">⏳ ${line(r)}</div>`).join('')}
     <div style="margin-top:12px"><button type="button" class="primary" id="sn">שלח עכשיו</button></div><p class="sub" id="sres"></p></div>
     ${done.length?`<div class="card"><h2>נשלחו לאחרונה</h2>${done.map(r=>`<div class="rec">✓ ${line(r)}${r.missing?`<div class="bad">לא נמצא בלשונית סמים: ${esc(r.missing.join(', '))}</div>`:''}</div>`).join('')}</div>`:''}`;
   $('#sn').onclick=async()=>{

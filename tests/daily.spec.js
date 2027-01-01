@@ -203,7 +203,7 @@ test('the lead sees who checked and what is missing, and turns an extra on', asy
   const check = (team, daily) => ({ id: 'c' + team, part: 'daily', kit: 'בדיקה יומית', no: team, by: 'בודק/ת', ts: new Date().toISOString(), rows: [], daily: { team, type: 'BLS', car: '1', of: 3, missing: [], faults: [], also: [], note: '', ...daily } });
   receiver.log.push(check(1), check(3, { missing: [{ item: 'דבר א', n: 1, std: 3, why: 'בתיקון' }], faults: [{ item: 'דבר ה', text: 'לא מלא' }], note: '<b>שלום</b>' }));
   await phone.start(LEAD);
-  await phone.tab('company');
+  await phone.tab('settings');
   await expect(phone.page.locator('#dy')).toContainText('2 מתוך 4 צוותים בדקו');
   await expect(phone.page.locator('.crews .n')).toContainText('2 לטיפול');
   await expect(phone.page.locator('#dy').getByText('חסרים 2')).toBeHidden();

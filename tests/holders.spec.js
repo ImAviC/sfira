@@ -175,7 +175,7 @@ test('what was received and not sent yet does not leave the phone', async ({ pho
   receiver.holds = both(VEST, 3, 'נועה');
   receiver.company.handover = false;
   await phone.start({ role: 'mtb', kits: { mv: '1' } });
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.selectOption('#t-vest', '3');
   receiver.mode = 'reject';
   await phone.page.click('#go');
@@ -230,7 +230,7 @@ test('with no reception a medic receives a kit by its number', async ({ phone, r
   await phone.start({ kits: { mm: '2' } });
   await phone.readyForOffline();
   await phone.airplane(true);
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.selectOption('#fm', '5');
   await expect(phone.page.locator('#tw')).toContainText('רשומה עליך כבר דמה 4 מס׳ 2');
   await phone.page.click('#go');

@@ -18,7 +18,7 @@ test('the app opens with no reception', async ({ phone }) => {
   await phone.airplane(true);
   await phone.reopen();
   await expect(phone.page.locator('#go')).toBeVisible();
-  await expect(phone.page.locator('#net')).toHaveText('ללא קליטה, נשמר במכשיר');
+  await expect(phone.page.locator('#net')).toHaveText('ללא קליטה');
 });
 
 test('a count made with no reception is saved, survives closing the app, and is sent once when reception returns', async ({ phone, receiver }) => {

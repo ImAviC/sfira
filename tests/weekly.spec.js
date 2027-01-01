@@ -287,7 +287,7 @@ test('a receiver without a weekly list shows the daily check alone', async ({ ph
   await phone.tab('daily');
   await expect(phone.page.locator('#dt')).toBeVisible();
   await expect(phone.page.locator('#hf')).toHaveCount(0);
-  await phone.tab('company');
+  await phone.tab('settings');
   await expect(phone.page.locator('#st')).toHaveCount(0);
 });
 
@@ -296,7 +296,7 @@ test('the lead sees what was checked this week and what to complete', async ({ p
   receiver.log.push(report('a', { missing: [low(1, 4)] }), report('b', { team: 3, type: 'BLS', missing: [low(3, 4), { item: 'כלי א', box: '', n: 0, std: 1, why: 'אבד', gear: true }], faults: [{ item: 'כלי ב', text: 'לא חד' }], expiring: [{ item: 'מלאי ב', box: '', exp: month(1) }], exps: [{ item: 'מלאי ב', box: '', exp: month(1) }], note: '<b>שלום</b>' }),
     report('c', { kit: 'pouch', copy: 2 }), report('d', { kit: 'device' }));
   await phone.start(LEAD);
-  await phone.tab('company');
+  await phone.tab('lacks');
   const week = phone.page.locator('#wk'), row = n => week.locator('tbody tr').nth(n).locator('td');
   await expect(row(0)).toHaveText(['1', '✓', '1/3', '·']);
   await expect(row(2)).toHaveText(['4', '', '·', '·']);
@@ -326,7 +326,7 @@ test('weekly checks that the sheet did not send again stay off the screen when t
 
 test('the lead changes standards after seeing what changes, and the checks use them', async ({ phone, receiver }) => {
   await phone.start(LEAD);
-  await phone.tab('company');
+  await phone.tab('settings');
   await phone.page.click('#st');
   const sent = () => receiver.lead.filter(x => x.action === 'leadStandards'), item = text => phone.page.locator('#sl .row').filter({ hasText: text });
   await expect(phone.page.locator('#go')).toBeDisabled();
@@ -355,7 +355,7 @@ test('the lead changes standards after seeing what changes, and the checks use t
 
 test('a mandatory item needs a standard, cancelling changes nothing, and no reception is said', async ({ phone, receiver }) => {
   await phone.start(LEAD);
-  await phone.tab('company');
+  await phone.tab('settings');
   await phone.page.click('#st');
   const first = phone.page.locator('#sl .row').first();
   await first.locator('.left').fill('');
@@ -542,7 +542,7 @@ test('a standard that changes during a check needs a new mark, and a return to t
   await next(phone);
   await line(phone, 'כלי ב').locator('.have button').first().click();
   const before = structuredClone(receiver.config);
-  await phone.tab('company');
+  await phone.tab('settings');
   await phone.page.click('#st');
   await phone.page.click('#sc [data-v="weekly"]');
   await phone.page.fill('#sq', 'כלי ב');

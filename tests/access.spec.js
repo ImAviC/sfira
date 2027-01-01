@@ -4,7 +4,7 @@ test('nothing about the kits is on the phone before the right code', async ({ ph
   await phone.open();
   await phone.enterCode('WRONG');
   await expect(phone.page.locator('#jr')).toHaveText('קוד כניסה שגוי');
-  await phone.tab('count');
+  await phone.reopen();
   await expect(phone.page.locator('#cd')).toBeVisible();
   await expect(phone.page.locator('.kit')).toHaveCount(0);
   expect((await phone.stored())?.cfg ?? null).toBeNull();

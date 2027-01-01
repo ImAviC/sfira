@@ -12,7 +12,7 @@ const dayText = days => new Date(Date.now() - days * DAY - 1000).toLocaleDateStr
 const card = phone => phone.page.locator('#lk'), list = phone => phone.page.locator('#lkl');
 const rec = (phone, text) => list(phone).locator('.fold .rec').filter({ hasText: text });
 /** Opens the lead's screen, and then the list. @param {object} phone */
-async function openList(phone) { await phone.start(LEAD); await phone.tab('company'); await phone.page.click('#lk [data-go="list"]'); }
+async function openList(phone) { await phone.start(LEAD); await phone.tab('lacks'); await phone.page.click('#lk [data-go="list"]'); }
 /** Opens a group of the list. @param {object} phone @param {string} name */
 const unfold = (phone, name) => list(phone).locator('summary').filter({ hasText: name }).click();
 
@@ -130,7 +130,7 @@ test('a tap on a team opens all its results, and a kit that was not checked this
 test('the page puts what expired first, and goes on to more pages when it is long', async ({ phone, receiver }) => {
   const past = [{ item: 'מלאי א', box: '', exp: month(-1) }];
   receiver.log.push(report('a', { missing: Array.from({ length: 60 }, (_, i) => low(`פריט ${i}`, 0, 1)), exps: past, faults: [{ item: 'כלי א', text: 'לא חד' }] }));
-  await phone.start(LEAD); await phone.tab('company');
+  await phone.start(LEAD); await phone.tab('lacks');
   await phone.page.click('#lk [data-go="sheet"]');
   await expect(phone.page.locator('.paper')).toHaveCount(2);
   const [download] = await Promise.all([phone.page.waitForEvent('download'), phone.page.click('#dl')]);
@@ -194,7 +194,7 @@ test('the page and the list say where each shortage is, also in a kit of a perso
   let free; const gate = new Promise(done => { free = done; });
   await phone.start(LEAD);
   await phone.page.route(url => url.port === new URL(receiver.url).port, async route => { if (/"lead(Holders|People)"/.test(route.request().postData() || '')) await gate; return route.continue(); });
-  await phone.tab('company');
+  await phone.tab('lacks');
   await expect(phone.page.locator('#wk .weeks')).toBeVisible();
   await expect(card(phone)).toContainText('בודק…');
   free();
@@ -208,7 +208,7 @@ test('the page and the list say where each shortage is, also in a kit of a perso
   await expect(rec(phone, 'לבנה 3 · אתר ב')).toBeVisible();
   // An answer of an earlier visit never says where someone is now.
   Object.assign(receiver.holds[0], { unit: 5, loc: 'אתר ג' });
-  await phone.tab('outbox'); await phone.tab('company');
+  await phone.tab('outbox'); await phone.tab('lacks');
   await phone.page.click('#lk [data-go="sheet"]');
   expect((await rows())[1][0]).toBe('לבנה 5 · אתר ג');
 });

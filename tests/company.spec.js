@@ -114,7 +114,7 @@ test('the lead\'s role needs its code, and only that phone sees the company tab'
   await expect(phone.error()).toContainText('שגוי');
   await phone.page.fill('#lc', LEAD_CODE.toLowerCase());
   await phone.page.click('#sv');
-  await phone.page.click('#tc');
+  await phone.tab('company');
   await phone.page.click('#op');
   await expect(phone.page.getByRole('heading', { name: 'ספירת הסמים פתוחה ✓' })).toBeVisible();
   expect(receiver.lead.at(-1)).toMatchObject({ action: 'leadSet', open: true, by: 'אחראי' });
@@ -131,7 +131,7 @@ test('the lead\'s role needs its code, and only that phone sees the company tab'
 test('a change with no reception says so and changes nothing', async ({ phone, receiver }) => {
   decide(receiver, {});
   await phone.start(LEAD);
-  await phone.tab('company');
+  await phone.tab('settings');
   await phone.airplane(true);
   await phone.page.click('#op');
   await expect(phone.error()).toContainText('אין חיבור');
@@ -143,7 +143,7 @@ test('a change with no reception says so and changes nothing', async ({ phone, r
 test('the lead plans openings for several days and hours, and turns them off', async ({ phone, receiver }) => {
   decide(receiver, {});
   await phone.start(LEAD);
-  await phone.tab('company');
+  await phone.tab('settings');
   await phone.page.click('#au');
   await phone.page.click('#ps');
   await expect(phone.error()).toContainText('לפחות יום אחד');
@@ -165,7 +165,7 @@ test('the lead plans openings for several days and hours, and turns them off', a
 test('the lead\'s screen says that it opens and closes the drug count', async ({ phone, receiver }) => {
   decide(receiver, {});
   await phone.start(LEAD);
-  await phone.tab('company');
+  await phone.tab('settings');
   await expect(phone.page.getByRole('heading', { name: 'ספירת הסמים סגורה' })).toBeVisible();
   await expect(phone.page.getByRole('heading', { name: 'פתיחה אוטומטית של ספירת הסמים' })).toBeVisible();
   await expect(phone.page.locator('#pl')).toContainText('ספירת הסמים');
@@ -177,7 +177,7 @@ test('the lead\'s screen says that it opens and closes the drug count', async ({
 
 test('a replaced lead code is asked for again', async ({ phone, receiver }) => {
   await phone.start(LEAD);
-  await phone.tab('company');
+  await phone.tab('settings');
   await phone.page.evaluate(() => { const real = window.fetch; window.fetch = (u, o) => real(u, { ...o, body: o.body.replace('TESTLEAD', 'OLD') }); });
   await phone.page.click('#ha');
   await expect(phone.page.locator('#lc')).toBeVisible();
@@ -188,7 +188,7 @@ test('with the handover off, a medic marks that a bag was received and nothing m
   decide(receiver, { closed: Date.now() });
   await phone.start({ role: 'mtb', kits: { ma: '1' }, name: 'מקבל' });
   await expect(phone.page.locator('#rc')).toHaveText('קבלה ממט״ב אחר');
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.click('#go');
   await expect(phone.error()).toContainText('בחר/י ווסט או תיק');
   await phone.page.selectOption('#t-aran', '2');
@@ -205,7 +205,7 @@ test('with the handover off, a medic marks that a bag was received and nothing m
 test('a bag chosen in settings can still be marked, because the sheet does not know yet', async ({ phone, receiver }) => {
   decide(receiver, {});
   await phone.start({ role: 'mtb', kits: { ma: '2' } });
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.selectOption('#t-aran', '2');
   await expect(phone.page.locator('#tw')).toBeEmpty();
   await phone.page.click('#go');
@@ -216,7 +216,7 @@ test('marking a second bag of the same type warns that the first one leaves, wit
   decide(receiver, { opened: Date.now() });
   await phone.start({ role: 'mtb', kits: { ma: '1' } });
   await phone.countAll();
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.selectOption('#t-aran', '2');
   await expect(phone.page.locator('#tw')).toContainText('רשומים עליך כבר סמים של דמה 2 מס׳ 1');
   await expect(phone.page.locator('#tw')).toContainText('הספירה שהתחלת שלהם לא תישמר');
@@ -259,7 +259,7 @@ test('a mark made with no reception waits, also for a script that does not know 
   await phone.start({ role: 'mtb', kits: { ma: '1' } });
   await phone.readyForOffline();
   await phone.airplane(true);
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.selectOption('#t-vest', '3');
   await phone.page.click('#go');
   await expect(phone.saved()).toBeVisible();
@@ -281,7 +281,7 @@ test('the giver sees who took the bag', async ({ phone, receiver }) => {
   await comeBack(phone);
   await expect(phone.page.locator('main .note')).toHaveText('סמים של דמה 2 מס׳ 2 עברו אל מקבלדמה 2 מס׳ 2 וציוד קבוע עבר אל מקבל');
   await expect(phone.page.getByRole('heading', { name: 'לא בכוננות' })).toBeVisible();
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.selectOption('#t-aran', '2');
   await phone.page.click('#go');
   await expect(phone.saved()).toBeVisible();

@@ -115,7 +115,7 @@ test('the lead sees who has not checked, what is missing and who is done', async
   receiver.holds = [held(VEST, 1, 'אורי', 'bag'), held(VEST, 2, 'לא מחזיק', 'drugs'), held(MEDIC, 1, '<b>יעל</b>', 'drugs', 'אתר ב'), held(MEDIC, 2, 'דנה'), held(MEDIC, 3, 'גיל'), held(MEDIC, 4, 'רון')];
   receiver.log.push(own('דנה', 'medic', 2, { missing: lack, exps: [{ item: 'מלאי ו', box: '', exp: month(1) }], expiring: [{ item: 'מלאי ו', box: '', exp: month(1) }] }),
     own('אורי', 'vest', 1), report('גיל', { kit: 'medic', team: 1, type: 'BLS', missing: lack }), own('רון', 'medic', 4, {}, 8));
-  await phone.start(LEAD); await phone.tab('company');
+  await phone.start(LEAD); await phone.tab('lacks');
   const card = phone.page.locator('#pv'), week = phone.page.locator('#wk');
   await expect(card).toContainText('נבדקו 3 מתוך 5');
   await expect(card.locator('h3')).toHaveText(['עוד לא בדקו (2)', 'מה צריך להשלים (2)', 'נבדקו ותקינים (1)']);
@@ -135,7 +135,7 @@ test('a name with quotes or markup is only text in the list of what is missing, 
   const lack = [{ item: 'מלאי ו', box: '', n: 1, std: 2, why: '', gear: false }], name = 'רס"ן <img src=x onerror="window.hacked=1">';
   receiver.holds = [held(MEDIC, 1, name)];
   receiver.log.push(own(name, 'medic', 1, { missing: lack }));
-  await phone.start(LEAD); await phone.tab('company');
+  await phone.start(LEAD); await phone.tab('lacks');
   await phone.page.click('#lk [data-go="list"]');
   const list = phone.page.locator('#lkl'), item = list.getByText('מלאי ו');
   await expect(list.locator('h3')).toHaveText(`ווסט דמה ב, מספר 1 · ${name} (1)`);
@@ -160,7 +160,7 @@ test('a check by its owner replaces the one from the ambulance', async ({ phone,
 test('what someone checked for others in an ambulance stays on the lead\'s list', async ({ phone, receiver }) => {
   const lack = [{ item: 'מלאי ו', box: '', n: 0, std: 2, why: '', gear: false }];
   receiver.log.push(report('גיל', { kit: 'medic', team: 1, type: 'BLS' }), { ...report('גיל', { kit: 'medic', team: 1, type: 'BLS', copy: 2, missing: lack }), id: 'two' }, own('גיל', 'medic', 3));
-  await phone.start(LEAD); await phone.tab('company');
+  await phone.start(LEAD); await phone.tab('lacks');
   await phone.page.click('#lk [data-go="list"]');
   await phone.page.locator('#lkl summary').first().click();
   await expect(phone.page.locator('#lkl .fold').first()).toContainText('חסרים 2');

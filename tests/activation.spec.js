@@ -12,7 +12,7 @@ function activate(receiver, change = () => {}) {
 /** Opens the first step on the lead's phone. @param {object} phone */
 async function begin(phone) {
   await phone.start({ role: 'q', kits: {} });
-  await phone.tab('company');
+  await phone.tab('settings');
   await phone.page.click('#ns');
   await expect(phone.page.locator('#sb')).toContainText('המספרים הם מההפעלה הקודמת');
 }
@@ -85,7 +85,7 @@ test('leaving the setup changes nothing, and another tab does not lose it', asyn
   await begin(phone);
   await phone.page.fill('#sb input >> nth=0', '7');
   await phone.tab('outbox');
-  await phone.tab('company');
+  await phone.tab('settings');
   await expect(phone.page.locator('#sb input >> nth=0')).toHaveValue('7');
   await phone.page.click('#bk');
   await expect(phone.page.locator('#ns')).toBeVisible();
@@ -95,7 +95,7 @@ test('leaving the setup changes nothing, and another tab does not lose it', asyn
 test('a script from before version 14 offers no new activation', async ({ phone, receiver }) => {
   delete receiver.company.activation;
   await phone.start({ role: 'q', kits: {} });
-  await phone.tab('company');
+  await phone.tab('settings');
   await expect(phone.page.locator('#ha')).toBeVisible();
   await expect(phone.page.locator('#ns')).toHaveCount(0);
 });

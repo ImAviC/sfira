@@ -13,7 +13,7 @@ async function senior(phone, kits) {
   await phone.setup({ role: null, kits: kits || {}, name: 'מקבל' });
 }
 /** Starts receiving. @param {object} phone @param {'drugs'|'bag'|'both'} what */
-async function receive(phone, what) { await phone.page.click('#rc'); await phone.page.click(`[data-what="${what}"]`); }
+async function receive(phone, what) { await phone.receive(); await phone.page.click(`[data-what="${what}"]`); }
 /** Draws a line in a signature box. @param {object} phone @param {string} id */
 async function sign(phone, id) {
   const box = phone.page.locator(id);
@@ -159,12 +159,12 @@ test('drugs that someone else received leave this phone, and the bag stays', asy
   await expect(phone.page.locator('#minecard')).toContainText('הסמים אצל מט״ב אחר');
   receiver.moved = [{ kit: 'ערכת דמה 2', no: '2', part: 'bag', to: 'אחר', ts: Date.now() + 1000 }];
   await phone.reopen();
-  await expect(phone.page.getByRole('heading', { name: 'לא בכוננות' })).toBeVisible();
+  await phone.tab('home');
+  await expect(phone.page.locator('main')).toContainText('לא בכוננות');
 });
 
 test('the role of a doctor or a paramedic is named so that both find it', async ({ phone }) => {
   await senior(phone, { ma: '2' });
-  await expect(phone.page.locator('#hdr')).toHaveText(/· מט״ב$/);
   await phone.tab('setup');
   await expect(phone.page.locator('#rl button.on')).toHaveText('מט״ב (רופא/ה או פרמדיק/ית)');
 });
@@ -227,7 +227,7 @@ test('with no equipment list on the phone the bag cannot be signed, and the drug
 test('with the handover off only what was ticked is marked', async ({ phone, receiver }) => {
   receiver.company = { ...receiver.company, handover: false };
   await senior(phone);
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.selectOption('#t-vest', '3');
   await phone.page.uncheck('#t-vest-drugs');
   await phone.send();
@@ -263,7 +263,7 @@ test('a count begun before going back can still be reached after closing the app
   await phone.countAll();
   await phone.page.click('#bk');
   await phone.reopen();
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.click('[data-what="drugs"]');
   await expect(phone.row('פריט ב').locator('.cnt')).toHaveValue('19');
 });
@@ -287,7 +287,7 @@ test('a bag is not marked while the sheet is from before version 17', async ({ p
   receiver.config = { ...receiver.config, gear: undefined };
   receiver.company = { ...receiver.company, handover: false };
   await senior(phone);
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.selectOption('#t-vest', '3');
   await phone.send();
   await expect(phone.error()).toContainText('רשימת הציוד');
