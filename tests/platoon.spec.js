@@ -328,3 +328,27 @@ test('the ambulances of the daily check are framed, although nobody can press th
   platoons(receiver); await commander(phone);
   await expect(phone.page.locator('#lv .crews > div').first()).toHaveCSS('border-top-width', '1px');
 });
+
+test('the commander appears in open settings once there is a code, and a typed name stays', async ({ phone, receiver }) => {
+  receiver.config.roles = ['event']; platoons(receiver);
+  await phone.open(); await phone.join();
+  await expect(phone.page.locator('#un')).toBeVisible();
+  await phone.page.fill('#nm', 'רוני');
+  await expect(phone.page.locator('#rl')).not.toContainText('מפקד/ת לבנה');
+  receiver.config.roles = ['event', 'platoon'];
+  await comeBack(phone);
+  await expect(phone.page.locator('#rl')).toContainText('מפקד/ת לבנה');
+  await expect(phone.page.locator('#nm')).toHaveValue('רוני');
+});
+
+test('the ambulances in settings are of the platoon shown, also after new lists', async ({ phone, receiver }) => {
+  platoons(receiver);
+  await choose(phone, 'mtb', 2); await phone.page.check('#off'); await phone.page.click('#sv');
+  await expect.poll(async () => (await phone.stored()).unit).toBe(2);
+  await phone.tab('setup'); await phone.page.click('#un [data-u="3"]');
+  await expect(phone.page.locator('#tm .amb button')).toHaveCount(1);
+  receiver.config.roles = ['event'];
+  await comeBack(phone);
+  await expect(phone.page.locator('#un .on')).toContainText('2');
+  await expect(phone.page.locator('#tm .amb button')).toHaveCount(2);
+});
