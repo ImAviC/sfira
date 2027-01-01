@@ -16,14 +16,11 @@ async function toBox(phone, n) {
   await phone.tab('daily');
   await phone.page.click(`#cp [data-n="${n}"]`);
   await phone.page.click('#go');
-  while (await phone.page.locator('#dl').count()) {
-    const title = await phone.page.locator('#dl .sub').first().textContent();
-    await phone.page.click('#da');
-    for (const b of await phone.page.locator('.asks:not(.hidden) .ask [data-v="1"]').all()) await b.click();
-    for (const f of await phone.page.locator('#dl .left').all()) await f.fill('9');
-    await phone.page.click('#go');
-    await expect(phone.page.locator('#dl .sub', { hasText: title })).toHaveCount(0);
-  }
+  await phone.page.click('#da');
+  for (const b of await phone.page.locator('.must .have [data-v="1"]').all()) await b.click();
+  for (const b of await phone.page.locator('.must .ask:visible [data-v="1"]').all()) await b.click();
+  for (const f of await phone.page.locator('#dl .left').all()) await f.fill('9');
+  if (!await phone.page.locator('#bx').count()) await phone.page.click('#go');
 }
 /** @param {object} phone @returns {Promise<object>} What the phone knows about the company. */
 const company = phone => phone.page.evaluate(() => JSON.parse(localStorage.getItem('sfira.company')).company);
@@ -114,7 +111,7 @@ test('a senior medic no longer carries a box, but finishes a count that began wi
   await phone.tab('setup');
   await expect(phone.page.locator('#mt')).toHaveCount(0);
   await phone.page.click('#un [data-u="2"]');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.page.locator('.kit')).toHaveCount(2);
 });
 
@@ -219,7 +216,7 @@ test('a new activation keeps the numbers of the boxes while their quantity is co
   await expect(box).toHaveValue('');
   await phone.page.click('#nx');
   await expect(phone.page.locator('#sb')).not.toContainText('ארגז 2');
-  await phone.page.click('#bk'); await phone.page.click('#bk');
+  await phone.page.click('#up'); await phone.page.click('#up');
   await quantity.fill('2'); await phone.page.click('#nx');
   await expect(box).toHaveValue('2');
   await phone.page.click('#nx'); await phone.page.fill('#ac', LEAD_CODE); await phone.page.click('#nx');
@@ -248,7 +245,7 @@ test('an ambulance with no box is offered one, and the lead sees it before it is
   const box = i => phone.page.locator(`.fcar[data-i="${i}"] [data-f="box"]`);
   await expect(async () => {
     await phone.page.click('#ce');
-    if (await box(2).inputValue() !== '3') { await phone.page.click('#bk'); throw new Error('not offered yet'); }
+    if (await box(2).inputValue() !== '3') { await phone.page.click('#up'); throw new Error('not offered yet'); }
   }).toPass();
   await expect(box(0)).toHaveValue('1');
   expect(receiver.company.cars.list.map(a => a.box)).toEqual([1, 2, undefined]);

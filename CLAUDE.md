@@ -18,7 +18,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 ## Layout
 
 - `index.html`: the whole app, markup, styles and code. No build step and no dependencies.
-- `config.js`: the address of the receiver. `sw.js`: opens the app with no reception.
+- `config.js`: the address of the receiver. `sw.js`: opens the app with no reception. `heebo-*.woff2`: the font, with its licence in `heebo-LICENSE.txt`. A file the app needs goes into `FILES` in `sw.js` too.
 - `tests/`: Playwright tests. `tests/support/` has the invented kits, the stand-in receiver and the `phone` helper.
 - `.claude/agents/reviewer.md`: checks a diff against the spec.
 
@@ -38,6 +38,11 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - The same-day notices never block or delay a count or a report, and a failed request for them stays silent.
 - An expiry is only warned about and never asks for a reason. What does ask is passed to `showFlag()` as `odd`, and read through `lacksReason()`.
 - Every typed quantity goes through `isCount()` before it is saved.
+- A button that fills in many answers touches only what is empty, and says so beside it (`FILLS`, `DT.fills`).
+- היום (`vHome()`) only shows what other screens know and leads to them. It never keeps a state of its own, and a state that only the sheet knows is not shown as known with no reception.
+- Parts of הפלוגה are shown through `showPart()` (`companyPart`), and the tab חוסרים is one of them. They stay in one drawing of `vCompany()`.
+- The fields of a batch stay in the order quantity, batch, expiry in the page, because a saved draft is read by position.
+- The daily check is one screen (`vItems()`). What `isByHand()` or `asksFirst()` names is never marked by "יש הכול בשאר הציוד".
 - A drug may have several batches (`lots`). `count` is always their total, and `exp` the earliest. Read quantities through `readLots()` or `lotsTotal()`, never from a single `.cnt` field.
 - Batches and expiries are filled in from the last count (`S.last`), and the sheet's are newer unless a report waits on the phone. Never fill in a quantity, and never replace what a person typed.
 - A closed box (`closed` in the lists) is never counted by its contents. The text of what to do after giving it away comes from the lists, never from this repository.
@@ -57,8 +62,8 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - A screen can stay open overnight, so every change to a check asks `checkEnded()` or `weekEnded()` first.
 - Expiries of the weekly check (`exps`, kept in `S.weekExps`) are filled in from the last check of that kit. Read them through `lineMarks()`: `''` means that none is written on the item, null that a person cleared it. Never fill in a quantity there either.
 - Never write "חתום" about a closed kit or box where soldiers see it. The words are in `SEAL`: "בפלומבה או בשקית".
-- The company's own equipment (`weekly.company`) is a weekly check with team 0. It belongs to the lead in הפלוגה, never to the בדיקות tab, and is kept apart from the teams on the phone and in the receiver.
-- A kit marked `personal` in the weekly list belongs to a person (`crewOf()`, `person: true`, team 0, its number in `copy`). It is in no ambulance's list and never in the lead's table of teams. Tell checks of the בדיקות tab from the lead's with `ofSoldiers()`, never by the team alone. `whose` is the owner and `by` who checked: read the owner through `ownerOf()`.
+- The company's own equipment (`weekly.company`) is a weekly check with team 0. It belongs to the lead in הפלוגה, never to the checks of the ambulances, and is kept apart from the teams on the phone and in the receiver.
+- A kit marked `personal` in the weekly list belongs to a person (`crewOf()`, `person: true`, team 0, its number in `copy`). It is in no ambulance's list and never in the lead's table of teams. Tell checks of soldiers from the lead's with `ofSoldiers()`, never by the team alone. `whose` is the owner and `by` who checked: read the owner through `ownerOf()`.
 - A sent check is never changed. A correction is a new report with `fixes`, timed after the first one, and it needs the first one's `marks`. The receiver returns `marks` only to a phone that asks for that team or number. Write whose check it is through `kitName()` and the summary through `sumHtml()`.
 - The storage room (`weekly.room`) has no fixed list: it is what the company has and nobody is known to hold (`S.room`). A number registered to nobody may still be with someone, so never count one as missing unless the lead chose "לא יודעים", and never fill in how many kits without numbers are there.
 - Every list of what a check found missing starts closed in הפלוגה, except what expired, which is always shown. Make it with `foldCard()` or `foldHtml()`, which show how many entries it has, and never leave out that number.

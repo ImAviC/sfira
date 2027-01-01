@@ -99,7 +99,7 @@ test('the contents of each kit there are checked once a month, one after the oth
   await expect(phone.page.locator('#wp')).toContainText('דמה 4 מס׳ 5');
   await line(phone, 'מלאי ו').locator('.left').fill('1');
   await expect(line(phone, 'מלאי ו').locator('.bexp')).toHaveValue(month(12));
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await expect(kits(phone).nth(0).locator('button')).toHaveText('המשך');
   await kits(phone).nth(0).locator('button').click();
   await phone.page.click('#go');
@@ -108,7 +108,7 @@ test('the contents of each kit there are checked once a month, one after the oth
   expect(receiver.log.at(-1)).toMatchObject({ loc: ROOM, weekly: { team: 0, kit: 'medic', copy: 5, missing: [{ item: 'מלאי ו', n: 1, std: 2 }] } });
   await phone.page.click('#back');
   await expect(phone.page.locator('#rml')).not.toContainText('עברו');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await expect(card(phone)).toContainText('הכול נבדק ✓');
   await expect(card(phone)).toContainText('מלאי ו');
   await expect(phone.page.locator('#wk')).not.toContainText('מלאי ו');
@@ -132,7 +132,7 @@ test('after one time with reception the look works without it, and the report ar
   await phone.readyForOffline(); await phone.airplane(true); await phone.reopen(); await phone.tab('company');
   await card(phone).locator('[data-k="room"]').click();
   await phone.page.click('#wa');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await expect(card(phone).locator('[data-k="room"]')).toHaveText('המשך');
   await card(phone).locator('[data-k="room"]').click();
   await line(phone, 'תוספת דמה').locator('.left').fill('0');
@@ -211,7 +211,7 @@ test('an answer about what is missing is asked again when another number is miss
   await line(phone, 'תוספת דמה').locator('.left').fill('0');
   await line(phone, 'מכשיר דמה').locator('.left').fill('0');
   await line(phone, 'מכשיר דמה').getByText('לא יודעים').click();
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   receiver.log.length = 0; receiver.holds.push(held(MEDIC, 5, 'טל')); // a new week starts, and someone took number 5
   await phone.tab('count'); await phone.tab('company');
   await expect(card(phone).locator('[data-k="room"]')).toHaveText('המשך');
@@ -220,7 +220,7 @@ test('an answer about what is missing is asked again when another number is miss
   await expect(line(phone, 'מכשיר דמה')).toContainText('איפה ה-3 שחסרים?');
   await phone.page.click('#go');
   await expect(phone.error()).toContainText('לבחור איפה הוא: מכשיר דמה');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   receiver.holds.pop();
   await phone.tab('count'); await phone.tab('company');
   await expect.poll(async () => (await phone.stored()).room.held.length).toBe(6);

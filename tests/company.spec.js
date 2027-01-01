@@ -107,20 +107,20 @@ test('the lead\'s role needs its code, and only that phone sees the company tab'
   await phone.page.fill('#nm', 'אחראי');
   await phone.page.click('#rl button[data-r="q"]');
   await phone.page.click('#st button[data-s="אתר א"]');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toContainText('הזן/י את קוד');
   await phone.page.fill('#lc', 'WRONG');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toContainText('שגוי');
   await phone.page.fill('#lc', LEAD_CODE.toLowerCase());
-  await phone.page.click('#sv');
+  await phone.save();
   await phone.tab('company');
   await phone.page.click('#op');
   await expect(phone.page.getByRole('heading', { name: 'ספירת הסמים פתוחה ✓' })).toBeVisible();
   expect(receiver.lead.at(-1)).toMatchObject({ action: 'leadSet', open: true, by: 'אחראי' });
   await phone.reopen();
   await phone.tab('company');
-  await phone.page.click('#cl');
+  await phone.page.click('#cl'); await phone.page.click('#cl-y');
   await expect(phone.page.locator('#op')).toBeVisible();
   await phone.tab('setup');
   await phone.setup();
@@ -131,10 +131,11 @@ test('the lead\'s role needs its code, and only that phone sees the company tab'
 test('a change with no reception says so and changes nothing', async ({ phone, receiver }) => {
   decide(receiver, {});
   await phone.start(LEAD);
-  await phone.tab('settings');
+  await phone.tab('company');
   await phone.airplane(true);
   await phone.page.click('#op');
   await expect(phone.error()).toContainText('אין חיבור');
+  await phone.page.click('#sets');
   await phone.page.click('#ha');
   await expect(phone.page.locator('#ha i')).toBeVisible();
   expect(receiver.company.opened).toBe(0);
@@ -166,9 +167,10 @@ test('the lead\'s screen says that it opens and closes the drug count', async ({
   decide(receiver, {});
   await phone.start(LEAD);
   await phone.tab('settings');
-  await expect(phone.page.getByRole('heading', { name: 'ספירת הסמים סגורה' })).toBeVisible();
   await expect(phone.page.getByRole('heading', { name: 'פתיחה אוטומטית של ספירת הסמים' })).toBeVisible();
   await expect(phone.page.locator('#pl')).toContainText('ספירת הסמים');
+  await phone.page.click('#up');
+  await expect(phone.page.getByRole('heading', { name: 'ספירת הסמים סגורה' })).toBeVisible();
   await expect(phone.page.locator('#op')).toHaveText('פתיחת ספירת הסמים לפלוגה');
   await phone.page.click('#op');
   await expect(phone.page.getByRole('heading', { name: 'ספירת הסמים פתוחה ✓' })).toBeVisible();
@@ -241,6 +243,7 @@ test('a slow answer shows that the phone is checking, not that there is no recep
   await phone.close();
   receiver.stalled = true;
   await phone.open();
+  await phone.openCount();
   await expect(shut(phone)).toContainText('בודק אם ספירת הסמים נפתחה');
   await expect(phone.page.locator('#wd')).toHaveCount(0);
 });
@@ -280,7 +283,7 @@ test('the giver sees who took the bag', async ({ phone, receiver }) => {
   receiver.moved = [{ kit: receiver.config.kits.aran.name, no: '2', to: 'מקבל', ts: Date.now() + 1000 }];
   await comeBack(phone);
   await expect(phone.page.locator('main .note')).toHaveText('סמים של דמה 2 מס׳ 2 עברו אל מקבלדמה 2 מס׳ 2 וציוד קבוע עבר אל מקבל');
-  await expect(phone.page.getByRole('heading', { name: 'לא בכוננות' })).toBeVisible();
+  await expect(phone.page.locator('main')).toContainText('לא בכוננות');
   await phone.receive();
   await phone.page.selectOption('#t-aran', '2');
   await phone.page.click('#go');
@@ -297,6 +300,7 @@ test('a phone that jumps from version 6 keeps its unfinished count and its waiti
   await phone.page.evaluate(([s, key]) => { localStorage.setItem(key, JSON.stringify(s)); }, [{ code: 'TESTCODE', cfg, name: 'בודק', role: 'medic', site: 'אתר א',
     mine: { vest: '', aran: '', tisp: '', medic: '2' }, records: [waiting], last: {}, kitSeen: {}, draft: { 'medic-2': { v: ['אתר א', '7'], s: [], ts: Date.now() } } }, STORE]);
   await phone.reopen();
+  await phone.openCount();
   await expect(phone.page.locator('.kit')).toHaveCount(1);
   await expect.poll(() => receiver.log.map(r => r.id)).toEqual(['old']);
   await expect(phone.page.locator('.kit')).toHaveCount(1);

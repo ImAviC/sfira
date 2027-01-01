@@ -97,7 +97,7 @@ test('a full count can wait a day with no reception, and goes on where it stoppe
   await expect(box(phone)).toContainText('האחרונה');
   await button(phone, 'store').click();
   await mark(phone, 'תיבה א', true);
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 24 * 3600e3; });
   await phone.tab('daily');
   await phone.tab('company');
@@ -159,6 +159,7 @@ test('the lead can set its standards, also above 999', async ({ phone, receiver 
   await phone.page.locator('#sl .left').fill('1200');
   await phone.page.click('#go');
   await phone.page.click('#go');
+  await phone.tab('company');
   await expect(box(phone)).toBeVisible();
   expect(receiver.lead.find(x => x.action === 'leadStandards').changes).toEqual([{ check: 'weekly', kit: 'ציוד דמה פלוגתי', item: 'מלאי ה', n: 1200, optional: false }]);
 });
@@ -189,7 +190,7 @@ test('a paused count survives another open copy, and a finished one does not com
   await phone.tab('company');
   await button(phone, 'store').click();
   await mark(phone, 'תיבה א', true);
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   const save = copy => copy.page.evaluate(() => saveLocal());
   await save(other);
   expect(await started()).toBe(1);
@@ -257,7 +258,7 @@ test('a count that went on in another copy is shown on this screen too, and noth
   await other.page.click('#wf');
   await expect(line(phone, 'מלאי ד')).toBeVisible();
   await line(phone, 'מלאי ד').locator('.noexp').click();
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   for (const name of ['תיבה א', 'תיבה ב']) await expect(line(phone, name).locator('.y')).toHaveCount(1);
 });
 

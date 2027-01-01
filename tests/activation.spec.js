@@ -85,9 +85,10 @@ test('leaving the setup changes nothing, and another tab does not lose it', asyn
   await begin(phone);
   await phone.page.fill('#sb input >> nth=0', '7');
   await phone.tab('outbox');
-  await phone.tab('settings');
+  await phone.tab('company');
   await expect(phone.page.locator('#sb input >> nth=0')).toHaveValue('7');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
+  await phone.tab('settings');
   await expect(phone.page.locator('#ns')).toBeVisible();
   expect(receiver.lead.some(b => b.action === 'leadActivate')).toBe(false);
 });
@@ -149,7 +150,7 @@ test('a new activation keeps an open count and unsent reports', async ({ phone, 
   await expect.poll(() => receiver.log.length).toBe(2);
   await comeBack(phone);
   await expect.poll(async () => (await phone.stored()).again).toBe(true);
-  await phone.tab('count');
+  await phone.reopen();
   await expect(phone.page.locator('main')).toContainText(NOTE);
 });
 

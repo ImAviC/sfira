@@ -19,8 +19,16 @@ const mark = (phone, item, there) => line(phone, item).locator('.have button').n
 const answer = (phone, item, yes) => line(phone, item).locator('.ask button').nth(yes ? 0 : 1).click();
 /** Writes how many there are of the item that has only a least number. @param {object} phone @param {string} n */
 const amount = (phone, n) => line(phone, 'דבר ז').locator('.left').fill(n);
-/** Marks everything on the current part and answers its one question with yes. @param {object} phone @param {string} asked - The item with the question. */
-async function allThere(phone, asked) { await phone.page.click('#da'); if (asked === 'דבר ה') await amount(phone, '2'); await answer(phone, asked, true); await phone.page.click('#go'); }
+/**
+ * Answers one of the two items that are looked at closely. Everything else is marked with the second one, and then the summary opens.
+ * @param {object} phone @param {'דבר א'|'דבר ה'} asked
+ */
+async function allThere(phone, asked) {
+  if (asked === 'דבר א') await mark(phone, asked, true);
+  await answer(phone, asked, true);
+  if (asked === 'דבר א') return;
+  await phone.page.click('#da'); await amount(phone, '2'); await phone.page.click('#go');
+}
 /** Fills a whole BLS check in which everything is there. @param {object} phone @param {object} [o] - As for begin(). */
 async function fullCheck(phone, o) { await openDaily(phone); await begin(phone, o); await allThere(phone, 'דבר א'); await allThere(phone, 'דבר ה'); }
 
@@ -39,18 +47,15 @@ test('BLS and ALS have different lists, and an extra appears only while the lead
   await phone.start();
   await openDaily(phone);
   await begin(phone);
-  await allThere(phone, 'דבר א');
-  await expect(phone.page.locator('#dl .row')).toHaveCount(3);
-  await phone.page.click('#bk'); await phone.page.click('#bk');
+  await expect(phone.page.locator('#dl .row')).toHaveCount(5);
+  await phone.page.click('#up');
   await begin(phone, { type: 'ALS' });
-  await allThere(phone, 'דבר א');
-  await expect(phone.page.locator('#dl .row')).toHaveCount(4);
+  await expect(phone.page.locator('#dl .row')).toHaveCount(6);
   receiver.company.daily = { cold: true };
   await phone.reopen();
   await openDaily(phone);
-  await phone.page.click('#bk'); await phone.page.click('#bk');
+  await phone.page.click('#up');
   await begin(phone, { type: 'ALS', team: 3 });
-  await allThere(phone, 'דבר א');
   await expect(line(phone, 'דבר ד')).toBeVisible();
 });
 
@@ -63,7 +68,6 @@ test('missing items, a question answered with no and an optional item reach the 
   await line(phone, 'דבר א').locator('.why').selectOption('בתיקון');
   await answer(phone, 'דבר א', true);
   await mark(phone, 'דבר ב', false);
-  await phone.page.click('#go');
   await phone.page.click('#da');
   await amount(phone, '2');
   await answer(phone, 'דבר ה', false);
@@ -86,7 +90,7 @@ test('an item, a quantity or a question left open stops the check, and an option
   await begin(phone);
   await phone.page.click('#go');
   await expect(phone.error()).toContainText('לסמן "יש" או "חסר": דבר א');
-  await phone.page.click('#da');
+  await mark(phone, 'דבר א', true);
   await phone.page.click('#go');
   await expect(phone.error()).toContainText('לענות על השאלה: דבר א');
   await mark(phone, 'דבר א', false);
@@ -156,7 +160,7 @@ test('an old unfinished check is not continued, and a different ambulance starts
   await openDaily(phone);
   await begin(phone);
   await phone.page.click('#da');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await begin(phone, { team: 3 });
   await expect(phone.page.locator('#dl .y')).toHaveCount(0);
   await phone.page.click('#da');
@@ -203,7 +207,7 @@ test('the lead sees who checked and what is missing, and turns an extra on', asy
   const check = (team, daily) => ({ id: 'c' + team, part: 'daily', kit: 'בדיקה יומית', no: team, by: 'בודק/ת', ts: new Date().toISOString(), rows: [], daily: { team, type: 'BLS', car: '1', of: 3, missing: [], faults: [], also: [], note: '', ...daily } });
   receiver.log.push(check(1), check(3, { missing: [{ item: 'דבר א', n: 1, std: 3, why: 'בתיקון' }], faults: [{ item: 'דבר ה', text: 'לא מלא' }], note: '<b>שלום</b>' }));
   await phone.start(LEAD);
-  await phone.tab('settings');
+  await phone.tab('company');
   await expect(phone.page.locator('#dy')).toContainText('2 מתוך 4 צוותים בדקו');
   await expect(phone.page.locator('.crews .n')).toContainText('2 לטיפול');
   await expect(phone.page.locator('#dy').getByText('חסרים 2')).toBeHidden();
@@ -211,36 +215,39 @@ test('the lead sees who checked and what is missing, and turns an extra on', asy
   await expect(phone.page.locator('#dy').getByText('חסרים 2')).toBeVisible();
   await expect(phone.page.locator('[data-fold="daily"]')).toContainText('צוות 3 · לא מלא');
   await expect(phone.page.locator('[data-fold="daily"]')).toContainText('<b>שלום</b>');
+  await phone.page.click('#sets');
   await phone.page.click('#dx .switch');
   await expect(phone.page.locator('#dx .switch')).toHaveAttribute('aria-checked', 'true');
   expect(receiver.company.daily).toEqual({ cold: true });
 });
 
-test('a receiver without a daily list shows no daily tab', async ({ phone, receiver }) => {
+test('a receiver without a daily list shows no daily check', async ({ phone, receiver }) => {
   delete receiver.config.daily;
   await phone.start();
-  await expect(phone.page.locator('#tabs [data-v="daily"]')).toBeHidden();
+  await phone.tab('home');
+  await expect(phone.page.locator('[data-h="daily"]')).toHaveCount(0);
 });
 
 test('a check left open on the screen overnight cannot be continued', async ({ phone }) => {
   await phone.start();
   await openDaily(phone);
   await begin(phone);
-  await phone.page.click('#da');
+  await mark(phone, 'דבר א', true);
   await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 14 * 3600e3; });
   await answer(phone, 'דבר א', true);
   await expect(phone.page.locator('#dt')).toBeVisible();
   expect((await phone.stored()).check).toBeNull();
 });
 
-test('marking the rest as there keeps an item that was marked as missing', async ({ phone }) => {
+test('marking the rest as there keeps an item that was marked as missing, and leaves what has to be looked at', async ({ phone }) => {
   await phone.start();
   await openDaily(phone);
-  await begin(phone);
+  await begin(phone, { type: 'ALS' });
   await mark(phone, 'דבר ב', false);
   await phone.page.click('#da');
   await expect(line(phone, 'דבר ב').locator('.n')).toHaveText('חסר');
-  await expect(line(phone, 'דבר א').locator('.y')).toHaveText('יש');
+  await expect(line(phone, 'דבר ג').locator('.y')).toHaveText('יש');
+  await expect(line(phone, 'דבר א').locator('.y')).toHaveCount(0); // it has a question, so a person has to look at it
 });
 
 test('a late answer from the sheet does not show an earlier choice', async ({ phone }) => {
@@ -269,6 +276,7 @@ test('a fault of an optional item is reported and does not lower the number foun
   await openDaily(phone);
   await begin(phone);
   await allThere(phone, 'דבר א');
+  await phone.page.click('#da');
   await mark(phone, 'דבר ה', true);
   await answer(phone, 'דבר ה', false);
   await amount(phone, '2');
@@ -313,7 +321,7 @@ test('how many there are is written, more than the least is fine, and fewer is a
   await expect(row.locator('.left')).toHaveValue('1');
   await phone.page.click('#go');
   await expect(phone.page.locator('#ds')).toContainText('יש 1 מתוך 2 · בתיקון');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await row.locator('.pl').click(); await row.locator('.pl').click();
   await expect(row.locator('.left')).toHaveValue('3');
   await expect(row.locator('.why')).toBeHidden();

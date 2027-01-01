@@ -197,7 +197,7 @@ test('a kit that someone checked says so and can be checked again, and last week
   await expect(kit(phone, 'bag')).toContainText('דבר אחד להשלמה');
   await openAgain(phone, 'bag');
   await expect(phone.page.locator('main')).toContainText('בודק/ת. בדיקה נוספת תחליף אותה.');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await phone.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 7 * 24 * 3600e3; });
   receiver.log.length = 0;
   await phone.tab('daily');
@@ -234,9 +234,9 @@ test('two kits can be under way, and each opens where it stopped', async ({ phon
   await openWeekly(phone);
   await openKit(phone, 'bag');
   await seal(phone, 'אריזה א 1', 'closed');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await openKit(phone, 'device');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await expect(kit(phone, 'bag').locator('button')).toHaveText('המשך');
   await openKit(phone, 'bag');
   await expect(line(phone, 'אריזה א 1').locator('.y')).toHaveText('סגורה');
@@ -345,6 +345,7 @@ test('the lead changes standards after seeing what changes, and the checks use t
   await expect(phone.page.locator('#sr')).toContainText('לא חובה, תקן 1');
   expect(sent()).toHaveLength(0);
   await phone.page.click('#go');
+  await phone.tab('company');
   await expect(phone.page.locator('#wk')).toBeVisible();
   expect(sent()[0]).toMatchObject({ action: 'leadStandards', changes: [{ check: 'daily', kit: '', item: 'דבר ו', n: 2, optional: false }, { check: 'weekly', kit: 'תיק דמה', item: 'מלאי א', n: 6, optional: false }] });
   await openWeekly(phone);
@@ -474,7 +475,7 @@ test('a newer date from another phone replaces the remembered one, but not in a 
   receiver.log.push(from('y', 30, month(30)));
   await phone.page.evaluate(() => dispatchEvent(new Event('online')));
   await expect(line(phone, 'כלי ב').locator('.bexp')).toHaveValue(month(30));
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await expect(line(phone, 'אריזה א 1').locator('.bexp')).toHaveValue(month(3));
 });
 
@@ -530,7 +531,7 @@ test('opening a kit only to look does not mark it as started', async ({ phone })
   await phone.start();
   await openWeekly(phone);
   await openKit(phone, 'bag');
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await expect(kit(phone, 'bag').locator('button')).toHaveText('לבדיקה');
 });
 
@@ -549,6 +550,7 @@ test('a standard that changes during a check needs a new mark, and a return to t
   await phone.page.locator('#sl .pl').click();
   await phone.page.click('#go');
   await phone.page.click('#go');
+  await phone.tab('company');
   await expect(phone.page.locator('#wk')).toBeVisible();
   await phone.tab('daily');
   await expect(line(phone, 'כלי ב')).toContainText('צריך 3');

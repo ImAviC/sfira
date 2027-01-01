@@ -18,9 +18,11 @@ class Phone {
    * report out. Leaving the app first ends it while still offline.
    */
   async close() { await this.page.goto('about:blank'); await this.page.close(); }
+  /** @returns {Promise<boolean>} Whether the screen of the drug count is open. */
+  async counting() { return (await this.page.locator('#hdr').textContent()).startsWith('ספירת סמים'); }
   /** Closes the app and opens it again. It always opens on היום, so whoever was counting goes on to the count. Side effects: as open(). */
   async reopen() {
-    const counting = (await this.page.locator('#hdr').textContent()).startsWith('ספירת סמים');
+    const counting = await this.counting();
     await this.close(); await this.open();
     if (counting) await this.openCount();
   }
@@ -58,12 +60,16 @@ class Phone {
       await this.page.click('[data-own="known"]');
     }
     for (const [id, no] of Object.entries(kits)) await this.page.selectOption(`#${id}`, no);
+    await this.save();
+  }
+  /** Saves the settings, and goes on to the count when they were saved. Side effects: as the button. */
+  async save() {
     await this.page.click('#sv');
     await this.page.waitForFunction(() => !document.querySelector('#sv')?.disabled); // a new number is asked for first
     await this.openCount();
   }
   /** Goes on from היום to the count, when this person has one. */
-  async openCount() { const link = this.page.locator('[data-h="count"]'); if (await link.count()) await link.first().click(); }
+  async openCount() { const link = this.page.locator('[data-h="count"]'); if (await link.count()) await link.first().click({ timeout: 1000 }).catch(() => {}); } // an answer may have drawn another screen meanwhile
   /** Starts receiving a bag or a kit, from the count or from היום. */
   async receive() {
     if (!await this.page.locator('#rc').isVisible()) await this.tab('receive'); else await this.page.click('#rc');
@@ -88,14 +94,15 @@ class Phone {
     const tab = v => this.page.locator(`#tabs button[data-v="${v}"]`);
     while (!await tab('outbox').isVisible()) {
       if (name === 'setup' && await this.page.locator('#sv').isVisible()) return;
-      await this.page.click('#up');
+      await this.page.click(await this.page.locator('#gear[data-to="home"]').isVisible() ? '#gear' : '#up', { timeout: 1000 }).catch(() => {}); // an answer may have drawn another screen meanwhile
     }
     if (await tab(name).count()) return tab(name).click();
     if (name === 'settings') { await tab('company').click(); return this.page.click('#sets'); }
     await tab('home').click();
+    if (name === 'setup' && await this.page.locator('#sv').isVisible()) return; // who is not set up has no other screen
     if (name === 'setup') return this.page.click('#gear');
     const half = name === 'daily' && (await this.stored()).weekly?.on ? 'weekly' : name;
-    await this.page.locator(`[data-h="${half}"]`).first().click();
+    await this.page.locator(`[data-h="${half}"]${name === 'daily' ? ', [data-h="checks"], [data-h^="car|"]' : ''}`).first().click();
   }
   /** @returns {object} Locator of the "saved" heading. */
   saved() { return this.page.getByRole('heading', { name: 'נשמר ✓' }); }
@@ -113,7 +120,7 @@ class Phone {
  * @param {Phone} phone - The copy already open. It stays open.
  * @returns {Promise<Phone>} The new copy, sharing the phone's storage and servers.
  */
-async function secondCopy(phone) { const other = new Phone(phone.context, phone.app, phone.receiver); await other.open(); await other.openCount(); return other; }
+async function secondCopy(phone) { const other = new Phone(phone.context, phone.app, phone.receiver); await other.open(); if (await phone.counting()) await other.openCount(); return other; }
 
 /**
  * Another person's phone, with storage of its own.

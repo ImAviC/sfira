@@ -257,7 +257,8 @@ summary{cursor:pointer;min-height:32px}
 .inner .tabs{display:none}
 .inner #go{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:3;box-shadow:0 0 0 12px var(--bg)}
 body.inner{padding-bottom:env(safe-area-inset-bottom)}
-.inner .toolbar:has(#bk){display:none}
+/* The arrow in the top bar does it. What gives up something that was begun keeps a button that says so. */
+#bk:not(.cancel),.toolbar:has(#bk:only-child:not(.cancel)){display:none}
 .kit,#wp{background:none;border:0;padding:0}
 .kit .row,#wp .row{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px}
 .kit .row.short,#wp .row.short{border:2px solid var(--bad)}
@@ -303,7 +304,7 @@ body.inner{padding-bottom:env(safe-area-inset-bottom)}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='48';
+const VER='49';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -514,8 +515,8 @@ const ICONS={
 const icon=name=>`<svg class="i" viewBox="0 -960 960 960" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
 let view='count';
 $$('#tabs button').forEach(b=>{ b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)); b.onclick=()=>{ companyPart=''; go(b.dataset.v); }; });
-$('#gear').innerHTML=icon('settings'); $('#gear').onclick=()=>go('setup');
-$('#up').innerHTML=icon('arrow_forward'); $('#up').onclick=()=>{ const inside=$('#bk')||$('#bk2'); if(inside) inside.click(); else if(view==='company'&&companyPart==='settings') showPart(''); else go('home'); };
+$('#gear').onclick=()=>go($('#gear').dataset.to);
+$('#up').innerHTML=icon('arrow_forward'); $('#up').onclick=()=>{ const inside=$('#bk:not(.cancel)')||$('#bk2'); if(inside) inside.click(); else if(view==='company'&&companyPart==='settings') showPart(''); else go('home'); };
 /* The screens with a tab of their own. Every other one is opened from them, and leads back. */
 const ROOTS=['home','platoon','company','outbox','admin','join'];
 const TITLES={home:'היום',count:'ספירת סמים',receive:'קבלת ציוד',daily:'בדיקה יומית',outbox:'שליחה',platoon:'הלבנה שלי',company:'הפלוגה',setup:'הגדרות',admin:'ניהול',join:'ספירת ציוד',code:'קוד כניסה'};
@@ -526,10 +527,13 @@ const PART_TITLES={lacks:'חוסרים ותקפים',settings:'הגדרות הפ
 function drawTop(){
   main.dataset.part=view==='company'&&$('#co')?companyPart||'day':'';
   const root=ROOTS.includes(view), deep=!!($('#bk')||$('#bk2'))||companyPart==='settings', check=view==='daily'&&S.weekly.on?WT.title:view==='company'&&PART_TITLES[companyPart]||TITLES[view];
-  const car=view==='daily'&&crewNow(), who=!S.cfg||!isSetUp()?'':car?whose(car):[S.unit&&byUnits()&&!admin?UT.unit(S.unit):'',admin?'מנהל':isLead()||isCommander()?shortRole(S.role):carried().map(([k,no])=>`${KITS[k]?.label||''} ${no}`).join(', ')||shortRole(S.role)].filter(Boolean).join(' · ');
+  const car=view==='daily'&&!weekNow()?.person&&crewNow(), who=!S.cfg||!isSetUp()?'':car?[whose(car),car.type].filter(Boolean).join(' · '):[S.unit&&byUnits()&&!admin?UT.unit(S.unit):'',admin?'מנהל':isLead()||isCommander()?shortRole(S.role):carried().map(([k,no])=>`${KITS[k]?.label||''} ${no}`).join(', ')||shortRole(S.role)].filter(Boolean).join(' · ');
   $('#hdr').innerHTML=esc(check)+(who?`<small>${esc(who)}</small>`:'');
-  $('#up').classList.toggle('hidden',root&&!deep||(view==='setup'&&!isSetUp())); $('#gear').classList.toggle('hidden',!['home','company','platoon'].includes(view)||deep);
-  document.body.classList.toggle('inner',!root||view==='join'||(deep&&view!=='company'));
+  $('#up').classList.toggle('hidden',root&&!deep||(view==='setup'&&!isSetUp())); const inner=!root||view==='join'||(deep&&view!=='company'), out=inner&&deep&&isSetUp(), gear=$('#gear');
+  // Deep inside a check the arrow goes back one step, so the same corner leads straight out. What was filled in stays on the phone.
+  if(gear.dataset.to!==(out?'home':'setup')){ gear.dataset.to=out?'home':'setup'; gear.innerHTML=icon(out?'today':'settings'); gear.setAttribute('aria-label',out?TITLES.home:TITLES.setup); }
+  gear.classList.toggle('hidden',!out&&(!['home','company','platoon'].includes(view)||deep));
+  document.body.classList.toggle('inner',inner);
 }
 new MutationObserver(drawTop).observe(main,{childList:true});
 /**
@@ -829,9 +833,9 @@ const TODAY={
   open:'ספירת סמים פתוחה', start:'להתחיל ספירה', resume:'להמשיך ספירה', counted:at=>`נספר היום ב-${at}`, count:'ספירת סמים', closed:'ספירת הסמים עוד לא נפתחה', unknown:'אין קליטה, לא ידוע אם הספירה נפתחה',
   mine:'מה עליי', bagOnly:'תיק וציוד קבוע, בלי סמים', off:'לא בכוננות', offAbout:'אין עליך ערכה כרגע', pick:'לבחור אמבולנס', kits:(n,all)=>`${n} מתוך ${all} ערכות`, by:(at,by)=>`היום ${at} · נבדק ע״י ${by}`, notToday:'עוד לא נבדק היום', notWeek:'עוד לא נבדק השבוע', vest:(label,no)=>`${label} ${no} · אישי`,
   waiting:n=>n===1?'דיווח אחד שמור בטלפון, עוד לא נשלח':`${n} שמורים בטלפון, עוד לא נשלחו`, sent:'הדיווחים שלי: הכול נשלח ✓',
-  day:'בדיקה יומית', week:'בדיקה שבועית', weekOf:text=>`שבועית: ${text}`, platoon:'ספירת סמים בלבנה', look:'צפייה בלבד',
+  again:'לבדיקות של', day:'בדיקה יומית', week:'בדיקה שבועית', weekOf:text=>`שבועית: ${text}`, platoon:'ספירת סמים בלבנה', look:'צפייה בלבד',
   company:'ספירת סמים פלוגתית', isOpen:at=>`פתוחה מ-${at}`, close:'סגירת הספירה', counts:(n,all)=>`${n} מתוך ${all} נספרו`, room:'ערכות במחסן פלוגתי', roomGo:'ספירת ערכות במחסן', gear:'ציוד פלוגתי', gearGo:'לבדיקת הציוד', anyNet:'עובד גם ללא קליטה',
-  cars:'אמבולנסים שלא נבדקו היום', allCars:'כולם נבדקו ✓', lacks:'חוסרים ותקפים', lacksAbout:'מה חסר ומה פג תוקף', asking:'בודק…', noNet:'צריך קליטה כדי לראות',
+  oneCar:'בדיקת אמבולנס', oneCarAbout:'יומית או שבועית', cars:'אמבולנסים שלא נבדקו היום', allCars:'כולם נבדקו ✓', lacks:'חוסרים ותקפים', lacksAbout:'מה חסר ומה פג תוקף', asking:'בודק…', noNet:'צריך קליטה כדי לראות',
 };
 /** @param {'y'|'w'|'n'|'o'} look @param {string} name - Of an icon. @param {string} text @returns {string} HTML of a state. Always a picture and words, never only a color. */
 const chip=(look,name,text)=>`<span class="pill ${look}">${icon(name)}${text}</span>`;
@@ -876,9 +880,9 @@ function homeChecks(){
 function homePlatoon(){
   const cars=byName(ownCars()), j=platoon.reply, left=j&&j.kits.filter(k=>!(k.at&&dayOf(k.at)>=openedOn(C.company,companyNow())));
   return (cars.length?cars.map(a=>{
-    const day=lastCheck(a.n), state=dayState(day), w=S.cfg.weekly?weekState(crewFrom(a)):null, full=w&&w.n>=w.all, next=!day?'daily':w&&!full?'weekly':'';
+    const day=lastCheck(a.n), state=dayState(day), w=S.cfg.weekly?weekState(crewFrom(a)):null, full=w&&w.n>=w.all, next=day&&w&&!full?'weekly':'daily';
     return `<div class="card task"><div class="rtop"><h2><bdi>${esc(carName(a))}</bdi> · ${esc(a.type)}</h2>${day?chip(openItems(day)?'n':'y',openItems(day)?'error':'check_circle',openItems(day)?TODAY.fix(openItems(day)):'יומית בוצעה'):chip('w','schedule','יומית טרם בוצעה')}</div>${w?`<p>${TODAY.weekOf(TODAY.kits(w.n,w.all))}</p>`:''}
-      ${next?`<button type="button" class="${next==='daily'?'primary':'wide'}" data-h="car|${next}|${a.n}">${next==='daily'?TODAY.day:TODAY.week} ${esc(carName(a))}</button>`:''}</div>`;
+      <button type="button" class="${day?'wide':'primary'}" data-h="car|${next}|${a.n}">${day&&next==='daily'?TODAY.again:next==='daily'?TODAY.day:TODAY.week} ${esc(carName(a))}</button></div>`;
   }).join(''):`<div class="note">${offText(S.unit,siteOf(S.unit)?.now)}</div>`)+goList([goRow('platoon',TODAY.platoon,j?TODAY.counts(j.kits.length-left.length,j.kits.length):TODAY.look,icon('arrow_back'))]);
 }
 /** @returns {string} HTML of the day of the equipment lead: the count of the company, the storage room, the company's equipment, and what is open. */
@@ -888,7 +892,7 @@ function homeLead(){
   return `<div class="card task ${at?'':'main'}"><div class="rtop"><h2>${TODAY.company}</h2>${at?chip('y','check_circle',TODAY.isOpen(at)):chip('o','lock',TODAY.shut)}</div>${at&&kits?`<p>${TODAY.counts(done,kits.length)}</p>`:''}${at?`<button type="button" class="wide" id="cl">${TODAY.close}</button>`:`<button type="button" class="primary" id="op">${CT.open}</button>`}</div>
     ${free?`<div class="card task"><div class="rtop"><h2>${TODAY.room}</h2><span class="sub">${TODAY.anyNet}</span></div><button type="button" class="wide" data-h="count">${TODAY.roomGo}</button></div>`:''}
     ${S.cfg.weekly?.company?`<div class="card task"><div class="rtop"><h2>${TODAY.gear}</h2><span class="sub">${TODAY.anyNet}</span></div><button type="button" class="wide" data-h="depot">${TODAY.gearGo}</button></div>`:''}`
-    +goList([byPlace()?goRow('company',TODAY.cars,told?cars.join(', ')||TODAY.allCars:navigator.onLine?TODAY.asking:TODAY.noNet,icon('arrow_back')):'',S.cfg.weekly?goRow('lacks',TODAY.lacks,TODAY.lacksAbout,icon('arrow_back')):''].filter(Boolean));
+    +goList([S.cfg.daily?goRow('checks',TODAY.oneCar,TODAY.oneCarAbout,icon('arrow_back')):'',byPlace()?goRow('company',TODAY.cars,told?cars.join(', ')||TODAY.allCars:navigator.onLine?TODAY.asking:TODAY.noNet,icon('arrow_back')):'',S.cfg.weekly?goRow('lacks',TODAY.lacks,TODAY.lacksAbout,icon('arrow_back')):''].filter(Boolean));
 }
 /** The first screen. Side effects: replaces the screen, and asks the sheet who already checked. */
 function vHome(){
@@ -905,6 +909,7 @@ function wireHome(){
     const [to,x,no]=b.dataset.h.split('|');
     if(to==='daily'||to==='weekly') return check(to==='weekly'); if(to==='car') return check(x==='weekly',carOf(+no));
     if(to==='vest'){ S.weekly.on=true; openKit(weekKit(x),+no,crewOf(S.name)); return go('daily'); }
+    if(to==='checks') return go('daily'); // the half that was used last
     if(to==='depot'){ go('company'); return $('#dp')?.scrollIntoView(); }
     go(to);
   });
@@ -1400,7 +1405,7 @@ function readKit(k,no){
     if(!g.sealed){
       for(const row of $$(`.row[data-g="${gi}"]`,card)){
         const r=g.rows[+row.dataset.r], t=+row.dataset.t, fl=$('.flag',row), at=`${K.label} ${no}: `;
-        const x=readLots($('.lots',row),{count:`${at}חסרה כמות ב${r.drug} (או "הכל בתקן")`,bad:`${at}כמות לא תקינה ב${r.drug}`,exp:`${at}חסר תוקף ב${r.drug}`,at:at+r.drug});
+        const x=readLots($('.lots',row),{count:`${at}חסרה כמות ב${r.drug} (או "הכול לפי התקן")`,bad:`${at}כמות לא תקינה ב${r.drug}`,exp:`${at}חסר תוקף ב${r.drug}`,at:at+r.drug});
         if(x.err) return x;
         const rs=reasonIn(fl); if(lacksReason(fl)) return F(fl,`${K.label} ${no}: לבחור או לכתוב סיבה: ${r.drug}`);
         rows.push({sub:g.sub,drug:r.drug,tak:t,...x,status:status(x.count,t,x.exp),reason:rs});
@@ -1491,7 +1496,7 @@ function notSaved(btn){ btn.disabled=false; btn.textContent='נסה/י שוב'; 
  * @returns {Promise<void>}
  * Side effects: may send to the sheet.
  */
-async function showSaved(out,ids,fine='הכל תקין.',back={text:'חזרה להיום',view:'home'}){
+async function showSaved(out,ids,fine='הכל תקין.',back=S.role==='q'||admin?{text:'חזרה',view:'count'}:{text:'חזרה להיום',view:'home'}){
   allowSending(ids);
   const issues=out.flatMap(r=>r.rows.filter(x=>x.status!=='תקין').map(x=>`${KITS[r.k].label} ${r.no} · ${x.drug}: ${x.status}${x.reason?' ('+x.reason+')':''}`));
   main.innerHTML=`<div class="card"><h2>נשמר ✓</h2>${issues.length?`<p class="bad">${issues.length} חריגים:</p>${issues.map(i=>`<div class="rec">${esc(i)}</div>`).join('')}`:`<p class="ok">${esc(fine)}</p>`}
@@ -1953,7 +1958,7 @@ let medicHolders=null;
  */
 async function vFrom(){
   const full=inFull(), was=full?{no:recv.medic,by:recv.from}:{no:preset?.medic||'',by:''}; preset=null;
-  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.cancel}</button></div>
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk" class="cancel">${PT.cancel}</button></div>
     <div class="card"><h2>${RT.receive}</h2><div id="fr"><p class="sub">${RT.asking}</p></div><div id="tw"></div><p class="sub">${full?RT.thenCount:TT.note}</p>
       <button type="button" class="primary" id="go">${full?RT.toCount:TT.done}</button></div>`;
   $('#bk').onclick=cancelRecv; $('#go').onclick=full?countFrom:submitTook;
@@ -2017,7 +2022,7 @@ function otherBag(part,k,no){
  * Side effects: replaces the screen.
  */
 function vTook(){
-  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.cancel}</button></div>
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk" class="cancel">${PT.cancel}</button></div>
     <div class="card"><h2>${PT.what}</h2><div id="tb">${BAGS.map(k=>bagPick('t-'+k,k,preset?.[k]?{no:preset[k],...preset.has[k]}:undefined)).join('')}</div><div id="tw"></div><p class="sub">${TT.note}</p>
       <button type="button" class="primary" id="go">${TT.done}</button></div>`;
   $('#bk').onclick=()=>go('count'); $('#go').onclick=submitTook; BAGS.forEach(k=>wirePick('t-'+k));
@@ -2061,7 +2066,7 @@ function vReceive(){
  * Side effects: remembers the choice on the phone.
  */
 function vWhat(){
-  main.innerHTML=`<div class="toolbar"><button type="button" id="bk">${PT.cancel}</button></div>
+  main.innerHTML=`<div class="toolbar"><button type="button" id="bk" class="cancel">${PT.cancel}</button></div>
     <div class="card"><h2>${PT.what}</h2><p class="sub">${PT.together}</p><div class="menu">${Object.entries(PT.menu).filter(([what])=>!recv.drugsDone||what==='bag').map(([what,[title,text]])=>`<button type="button" data-what="${what}"><b>${title}</b><div class="sub">${text}</div></button>`).join('')}</div></div>`;
   $('#bk').onclick=cancelRecv;
   $$('[data-what]').forEach(b=>b.onclick=()=>{ recv.what=b.dataset.what; recv.part=recv.what==='bag'?'bag':'drugs'; keepRecv(); vReceive(); scrollTo(0,0); });
@@ -3337,7 +3342,7 @@ function vDaily(){
   if(S.cfg.weekly&&S.weekly.on) return vWeekly();
   const c=checkNow();
   if(!c||c.step<0) return vCrew();
-  return c.step<1?vItems(c):vSummary(c); // a check begun before version 48 may have a later step, and its summary leads back to what is open
+  return c.step<1?vItems(c):vSummary(c); // a check begun before version 49 may have a later step, and its summary leads back to what is open
 }
 /**
  * Ends a check that is too old. Asked before every change, because the screen can stay open overnight and a change makes the check look new.

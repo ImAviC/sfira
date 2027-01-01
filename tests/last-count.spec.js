@@ -252,7 +252,7 @@ test('an answer in one copy of the app does not replace a newer open count of th
   await phone.start();
   const first = phone.page;
   await phone.row('פריט א').locator('.cnt').fill('1');
-  await phone.open();
+  await phone.open(); await phone.openCount();
   await first.locator('.row:visible .cnt').fill('8');
   await first.locator('.row:visible .batch').fill('MINE');
   receiver.last = [held([lot(9, 'T-8', FAR)])];
@@ -306,7 +306,7 @@ test('a script from before version 16 changes nothing', async ({ phone, receiver
 test('an answer does not erase an open count of another copy of the app', async ({ phone, receiver, context }) => {
   await phone.start();
   const first = phone.page;
-  await phone.open();
+  await phone.open(); await phone.openCount();
   await first.locator('.row:visible .cnt').fill('8');
   receiver.last = [held([lot(9, 'T-8', FAR)])];
   await phone.page.evaluate(() => dispatchEvent(new Event('online')));

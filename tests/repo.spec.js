@@ -50,7 +50,8 @@ test('no names, places or numbers from the private kit data are in the public re
   secret.delete('מחסן פלוגתי'); // the storage location is named in the app itself
   secret.delete('תיק אר״ן'); // so is this bag, as a choice in settings
   // Report only the file, so that a failure never prints the private value.
-  const found = files().filter(f => [...secret].some(s => plain(read(f)).includes(plain(s))));
+  // The font's licence is somebody else's fixed text, and one of its English words contains a brand name.
+  const found = files().filter(f => f !== 'heebo-LICENSE.txt' && [...secret].some(s => plain(read(f)).includes(plain(s))));
   expect(found).toEqual([]);
 });
 
