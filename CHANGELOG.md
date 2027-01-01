@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 51
+
+- The guide of each role has a short film with narration. "לצפייה בסרטון" on its first step plays it. It needs reception, and the pictures go on working without it.
+
 ## Version 50
 
 - The guides are in the app. A new button, "?", at the top of every screen opens them: the guide of your role first, and then short ones by subject. Each goes step by step, with a picture of the real screen.

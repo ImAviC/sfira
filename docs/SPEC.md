@@ -199,7 +199,7 @@ With reception, the app checks for newer lists when it opens, when it comes back
 - Each step has a picture, a sentence or a few, and "הקודם" and "הבא". The pictures are copies of the app's own screens with invented data, drawn with the app's own styles. They cannot be pressed.
 - The guides describe a company that goes by platoons. They do not cover the full handover with photos and signatures, or the admin. While the lead has the full handover on, the steps about receiving are hidden, because they describe signing on paper.
 - For a moment after a guide or the offer was closed, the screen under it cannot be pressed, so that one tap too many does not fill in a count.
-- A guide may have a film. It needs reception, is never stored on the phone, and says so when it cannot play. A guide with no film does not mention one. No guide has one yet.
+- A guide may have a film. It needs reception, is never stored on the phone, and says so when it cannot play. A guide with no film does not mention one. The guide of each role has one, with narration (`films/`), and the subjects have none. A film shows every step of its guide, so it is not offered while one of them is hidden, as receiving is while the full handover is on.
 - The files of the guides load after the app. Without them the button is hidden and everything else works.
 
 ## 4. Counting a kit

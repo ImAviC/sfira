@@ -327,7 +327,7 @@ body.inner{padding-bottom:env(safe-area-inset-bottom)}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='50';
+const VER='51';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -671,11 +671,11 @@ function guidesHtml(){
   return guideTop(GT.title)+(own?row(own,'me',`${GT.yours}: ${own.title}`,GT.size(stepsOf(own).length)):'')
     +`<h3>${GT.topics}</h3>${GUIDES.list.filter(g=>!g.own&&forMe(g)).map(g=>row(g,'',g.title,g.about)).join('')}<p class="sub" style="text-align:center">${GT.offline} · ${GT.version}</p>`;
 }
-/** @returns {string} HTML of one step. Its picture comes from drawPicture(). */
+/** @returns {string} HTML of one step. Its picture comes from drawPicture(). The film shows every step, so it is offered only when none of them is hidden from this person. */
 function guideStepHtml(){
   const {g,i,steps}=guide, x=steps[i], last=i===steps.length-1;
   return `${guideTop(x.title,'list')}<div class="gbar"><i style="width:${(i+1)/steps.length*100}%"></i></div><p class="sub">${GT.step(i+1,steps.length)}</p>
-    ${g.film&&!i?`<div id="gf"><button type="button" class="soft" data-g="film" style="width:100%">▶ ${GT.film} <span class="sub">(${GT.needsNet})</span></button></div>`:''}
+    ${g.film&&!i&&steps.length===g.steps.length?`<div id="gf"><button type="button" class="soft" data-g="film" style="width:100%">▶ ${GT.film} <span class="sub">(${GT.needsNet})</span></button></div>`:''}
     <div class="gpic" id="gp" aria-hidden="true"></div>
     <div class="gsay"><p>${esc(x.say).replace(/[«»]/g,c=>c==='«'?'<b>':'</b>')}</p><div class="gnav"><button type="button" data-g="back" ${i?'':'disabled'}>${GT.back}</button><button type="button" class="primary" data-g="${last?'done':'next'}">${last?GT.done:GT.next}</button></div></div>`;
 }

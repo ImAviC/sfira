@@ -94,7 +94,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - When a screen that a guide shows changes, a test fails. Read the texts of those steps in `guides.js` again, correct them, and then run `npm run guides`. A step is named after its picture, and the scenes are in `tests/support/guide-pictures.js`.
 - The guides lie over the screen (`openGuides()`) and never redraw it, so that nothing that was typed is lost. Never open one through `go()`, and never by itself except `welcome()`, which offers them over היום once on each phone (`sfira.guided`).
 - A picture of a guide stays in its shadow root, because the app finds its buttons and fields in the whole document. Its icons are kept as `{icon:name}` and drawn by `icon()`.
-- The texts of the guides need the owner's yes, like everything soldiers see. Each role's guide stands alone, and they leave out the full handover with signatures. A film shows real screens too: when its steps change it has to be made again or taken out.
+- The texts of the guides need the owner's yes, like everything soldiers see. Each role's guide stands alone, and they leave out the full handover with signatures. A film (`films/`, only in the guides of the roles) shows real screens too: when its steps change it has to be made again or taken out. It is offered only when no step of its guide is hidden.
 - If the request or reply changes, update the stand-in in `tests/support/servers.js` and section 7 of the spec.
 
 ## Tests
