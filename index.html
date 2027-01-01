@@ -896,10 +896,10 @@ function weekState(crew){
 }
 /** @returns {object|null} The daily check under way, once something in it was answered. */
 const begunDay=()=>{ const c=checkNow(); return c&&(Object.keys(c.marks).length||c.box)?c:null; };
-/** @returns {{key: string, c: object, name: string}[]} The checks that were begun on this phone and not sent, the last one first. An opened check with no answer yet is not one. */
+/** @returns {{key: string, c: object, name: string}[]} The checks that were begun on this phone and not sent, the last one first. An opened check with no answer yet is not one, nor a correction that changes nothing. */
 function begunChecks(){
   const day=begunDay(), list=day?[{key:'daily',c:day,name:`${TODAY.day} · ${whose(day)}`}]:[];
-  Object.entries(S.cfg.weekly?S.weekly.open:{}).filter(([key,c])=>isStarted(key)&&isFresh(c)&&weekKit(c.kit)&&(ofSoldiers(c)||isLead()))
+  Object.entries(S.cfg.weekly?S.weekly.open:{}).filter(([key,c])=>isStarted(key)&&isFresh(c)&&weekKit(c.kit)&&(!c.fix||isChanged(c))&&(ofSoldiers(c)||isLead()))
     .forEach(([key,c])=>list.push({key,c,name:`${TODAY.week} · ${kitName(c)}${c.team?` · ${whose(c)}`:''}`}));
   return list.sort((a,b)=>b.c.ts-a.c.ts);
 }
@@ -907,7 +907,7 @@ function begunChecks(){
 const homeBegun=()=>begunChecks().filter(b=>!(isCommander()&&b.key==='daily'&&ownCars().some(a=>sameCrew(b.c,crewFrom(a))))).map(({key,name})=>`<div class="card task main"><div class="rtop"><h2>${esc(name)}</h2>${CHIP.going()}</div><button type="button" class="primary" data-h="begun" data-at="${esc(key)}">${icon('play_arrow')} ${TODAY.goOn}</button></div>`).join('');
 /** Goes on with a check from begunChecks(). @param {string} key Side effects: writes phone storage and replaces the screen. */
 function goOn(key){
-  const c=S.weekly.open[key]; S.weekly.on=key!=='daily';
+  const c=S.weekly.open[key]; S.weekly.on=key!=='daily'; if(!c) S.check.step=Math.max(0,S.check.step); // the arrow back had left the answers
   if(c){
     const crew=c.amb?carOf(c.amb)&&crewFrom(carOf(c.amb)):c.team?{team:c.team,type:c.type,car:c.car}:null;
     if(crew) takeCrew(crew); // the way back leads to the kits of the same ambulance
@@ -949,14 +949,14 @@ function homeLead(){
 /** The first screen. Side effects: replaces the screen, and asks the sheet who already checked. */
 function vHome(){
   const n=S.records.filter(r=>!r.sent).length, late=n?TODAY.waiting(n):photosLeft?TODAY.photos:'', lead=isLead()&&!admin;
-  main.innerHTML=countNotes()+(admin?goList([goRow('count',TODAY.count,'',icon('arrow_back')),goRow('daily',TODAY.day,'',icon('arrow_back'))]):lead?homeBegun()+homeLead():isCommander()?homeBegun()+homePlatoon():homeCount()+homeBegun()+goList(homeChecks()))
+  main.innerHTML=countNotes()+(admin?homeBegun()+goList([goRow('count',TODAY.count,'',icon('arrow_back')),goRow('daily',TODAY.day,'',icon('arrow_back'))]):lead?homeBegun()+homeLead():isCommander()?homeBegun()+homePlatoon():homeCount()+homeBegun()+goList(homeChecks()))
     +(!admin&&passes()?goList([goRow('receive',receiving()?PT.resume:isMedic(S.role)?RT.start:PT.start,'',icon('arrow_back'),icon('swap_horiz'))]):'')
     +(late?goList([goRow('outbox',late,'',icon('arrow_back'),icon('cloud_upload'))],'wait'):lead||isCommander()?goList([goRow('outbox',TODAY.sent,'','',icon('check_circle'))],'calm'):'');
   wireHome(); wireUnitNote(); askHome();
 }
 /** Wires the buttons of the first screen. */
 function wireHome(){
-  const check=(weekly,a)=>{ const to=a?crewFrom(a):ownCrew(); if(to) takeCrew(to); else S.crew=null; S.weekly.on=weekly; if(!weekly&&checkNow()&&!(to&&sameCrew(checkNow(),to))){ if(begunDay()) S.check.step=-1; else S.check=null; } // of another ambulance: the choice says so, and nothing is dropped before a choice
+  const check=(weekly,a)=>{ const to=a?crewFrom(a):ownCrew(); if(to) takeCrew(to); else if(!crewNotes()) S.crew=null; S.weekly.on=weekly; if(!weekly&&checkNow()){ const same=to&&sameCrew(S.check,to); if(begunDay()) S.check.step=same?Math.max(0,S.check.step):-1; else if(!same) S.check=null; } // of another ambulance: the choice says so, and nothing is dropped before a choice
     const at=weekNow(), crew=crewNow(); if(at&&(at.person||at.team!==crew?.team)) S.weekly.at=''; saveLocal(); go('daily'); }; // a kit under way opens where it stopped
   $$('[data-h]').forEach(b=>b.onclick=()=>{
     const [to,x,no]=b.dataset.h.split('|');
@@ -5118,13 +5118,13 @@ const carsHtml=(list,no=a=>a.n,about=a=>a.type)=>byLoc(list).map(({loc,cars})=>`
 const carButtons=(cars,no,about)=>`<div class="amb">${cars.map(a=>`<button type="button" data-n="${a.n}" data-t="${no(a)||''}"><bdi>${esc(carName(a))}</bdi><small>${esc(about(a))}</small></button>`).join('')}</div>`;
 /** Wires the choice from the list, as wireCrew() does by teams. @param {object} pick @param {Function} done @param {Function} shown @returns {Function} Shows the choice again. */
 function wireCars(pick,done,shown){
-  const show=()=>{ $$('#cp button').forEach(b=>{ const on=+b.dataset.n===pick.amb; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); }); $('#mvq').innerHTML=''; shown(); }; // a question about another choice no longer fits
-  $('#cp').onclick=e=>{ const a=carOf(+e.target.closest('button')?.dataset.n); if(a){ Object.assign(pick,crewFrom(a)); clearErr(); show(); } };
+  const show=()=>{ $$('#cp button').forEach(b=>{ const on=+b.dataset.n===pick.amb; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); }); shown(); };
+  $('#cp').onclick=e=>{ const a=carOf(+e.target.closest('button')?.dataset.n); if(a){ Object.assign(pick,crewFrom(a)); clearErr(); $('#mvq').innerHTML=''; show(); } }; // a question about another choice no longer fits
   if($('#cpo')) $('#cpo').onclick=e=>{ e.currentTarget.remove(); $('#cp').innerHTML=carsHtml(ownCars()); show(); };
   $('#go').onclick=()=>{ clearErr(); if(!pick.amb) return errAt($('#go'),MT.noPick,$('#cp')); if(!asksMoved(pick,done)) done(); };
   show(); return show;
 }
-let helping=0; // the platoon that this person said they are only checking for, so that one answer is enough until the app is opened again
+const helping=new Set(); // the platoons that this person said they are only checking for, so that one answer for each is enough until the app is opened again
 /** @returns {object|undefined} The place of this person's platoon while it is on standby. Undefined for whoever belongs to the whole company. */
 const ownSite=()=>!admin&&S.role!=='q'&&S.unit&&onStandby(S.unit)?siteOf(S.unit):undefined;
 /** @param {object} pick - What the choice starts with. @returns {object[]} The ambulances that are offered first: those of this person's own platoon, or all when another one is chosen already. */
@@ -5136,10 +5136,10 @@ function nearCars(pick){ const home=ownSite(), near=ownCars().filter(a=>a.loc===
  * Side effects: shows the question. After "yes" writes phone storage and tells the sheet where this person's kits are.
  */
 function asksMoved(pick,done){
-  const to=siteAt(pick.loc)?.now; if(!to||!S.unit||to===S.unit||to===helping||admin||!(S.role==='mtb'||isMedic(S.role))) return false;
+  const to=siteAt(pick.loc)?.now; if(!to||!S.unit||to===S.unit||helping.has(to)||admin||!(S.role==='mtb'||isMedic(S.role))) return false;
   $('#mvq').innerHTML=`<div class="note" role="alertdialog"><b>${UT.movedQ(to)}</b><p>${UT.movedAbout(S.unit)}</p><div class="two2"><button type="button" id="mv-n">${UT.movedNo}</button><button type="button" id="mv-y">${UT.movedYes}</button></div></div>`;
   $('#mvq').scrollIntoView({block:'center'}); $('#mv-n').focus();
-  $('#mv-n').onclick=()=>{ helping=to; done(); };
+  $('#mv-n').onclick=()=>{ helping.add(to); done(); };
   $('#mv-y').onclick=()=>{ Object.assign(S,{unit:to,site:pick.loc,siteAt:Date.now(),setAt:nextTime(S.setAt),stay:0}); delete S._s; delete S._u; saveLocal(); toast(UT.movedOk(to)); done(); refreshHolds(); };
   return true;
 }

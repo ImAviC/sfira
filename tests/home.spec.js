@@ -303,3 +303,55 @@ test('an optional item is asked about at the top, and "יש הכול" never answ
   await expect.poll(() => receiver.log.length).toBe(1);
   expect(receiver.log[0].daily).toMatchObject({ missing: [], faults: [], also: [] });
 });
+
+test('"להמשיך בדיקה" opens the answers also after the arrow back', async ({ phone, receiver }) => {
+  await medicOf2(phone, receiver);
+  await go(phone, 'daily').click(); await phone.page.click('#cp [data-n="1"]'); await phone.page.click('#go'); await phone.page.click('#da');
+  await phone.page.click('#up'); await phone.tab('home');
+  await phone.page.getByRole('button', { name: 'להמשיך בדיקה' }).click();
+  await expect(phone.page.locator('#dl .y').first()).toBeVisible();
+});
+
+test('a commander who changed platoon can still finish the check that was begun before', async ({ phone, receiver }) => {
+  await commander(phone, receiver); receiver.company.cars.list.push(amb(3, '11-003', 'ALS', 'אתר ב')); receiver.company.cars.last = 3;
+  receiver.company.cars.sites.push({ loc: 'אתר ב', pair: [3, 4], now: 3 });
+  await phone.reopen(); await phone.tab('home');
+  await phone.page.click('[data-h="car|daily|1"]'); await phone.page.click('#go'); await phone.page.click('#da');
+  await phone.tab('setup'); await phone.page.click('#un [data-u="3"]'); await phone.page.click('#sv'); await phone.tab('home');
+  await phone.page.click('[data-h="car|daily|3"]'); await phone.tab('home');
+  await phone.page.getByRole('button', { name: 'להמשיך בדיקה' }).click();
+  await expect(phone.page.locator('#hdr')).toContainText('2A');
+  await expect(phone.page.locator('#dl .y').first()).toBeVisible();
+});
+
+test('whoever opens the checks from היום still hears that their ambulance moved', async ({ phone, receiver }) => {
+  await medicOf2(phone, receiver);
+  await go(phone, 'weekly').click(); await phone.page.click('#cp [data-n="1"]'); await phone.page.click('#go');
+  receiver.company.cars.list[0].loc = 'אתר ב';
+  await phone.reopen(); await phone.tab('home');
+  await expect.poll(() => phone.page.evaluate(() => JSON.parse(localStorage.getItem('sfira.company')).company.cars.list[0].loc)).toBe('אתר ב');
+  await go(phone, 'weekly').click();
+  await expect(phone.page.locator('#mvd')).toContainText('גם את/ה עברת?');
+});
+
+test('the question whether someone moved stays when the sheet answers meanwhile', async ({ phone, receiver }) => {
+  await medicOf2(phone, receiver);
+  let answer; const held = new Promise(done => { answer = done; });
+  await phone.page.route(url => !url.href.startsWith(phone.page.url().split('/').slice(0, 3).join('/')), async route => { if ((route.request().postData() || '').includes('"action":"daily"')) await held; await route.fallback(); });
+  await go(phone, 'daily').click(); await phone.page.click('#cpo'); await phone.page.click('#cp [data-n="3"]'); await phone.page.click('#go');
+  await expect(phone.page.locator('#mv-y')).toBeVisible();
+  const told = phone.page.waitForResponse(r => (r.request().postData() || '').includes('"action":"daily"')); answer(); await told; await phone.page.waitForTimeout(300);
+  await expect(phone.page.locator('#mv-y')).toBeVisible();
+});
+
+test('a correction that was only opened is not shown as under way', async ({ phone, receiver }) => {
+  await medicOf2(phone, receiver);
+  await go(phone, 'weekly').click(); await phone.page.click('#cp [data-n="1"]'); await phone.page.click('#go');
+  await phone.page.locator('#wr [data-kit="pouch"] button').click(); await phone.page.click('#wn [data-n="1"]');
+  await phone.page.locator('#wp .row .left').first().fill('2'); await phone.page.click('#go'); await phone.send();
+  await expect(phone.page.locator('#sst')).toHaveText('הגיע לגיליון ✓'); await phone.page.click('#back');
+  await phone.page.locator('#wr [data-kit="pouch"] button').click(); await phone.page.click('#wn [data-n="1"]'); await phone.page.click('#fx');
+  await expect(phone.page.locator('#wp .row .left').first()).toHaveValue('2');
+  await phone.tab('home');
+  await expect(phone.page.getByRole('button', { name: 'להמשיך בדיקה' })).toHaveCount(0);
+});

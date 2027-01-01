@@ -206,7 +206,7 @@ test('unfinished checks go on after the lead goes back to teams', async ({ phone
   await expect(phone.page.locator('#dl .y').first()).toBeVisible();
   expect((await phone.stored()).check).not.toHaveProperty('amb');
   await phone.page.click('#up');
-  await openChecks(phone, true);
+  await phone.page.click('#hf [data-v="1"]');
   await expect(phone.page.locator('[data-kit="extra"]')).toContainText('המשך');
 });
 
