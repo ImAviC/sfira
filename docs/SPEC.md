@@ -195,10 +195,10 @@ With reception, the app checks for newer lists when it opens, when it comes back
 
 - "?" in the top bar opens "מדריכים" from every screen, once the access code was right. The guide of the person's role comes first, and then the subjects that this role deals with. Before settings are saved only subjects for everyone are listed. The admin gets the lead's guides.
 - The guide of the role is offered once on each phone, over היום: after the first settings ("ברוכים הבאים"), or at the first opening of version 50 or later on a phone that is already set up ("האפליקציה התחדשה"). A medic who just got a number sees the number first. One tap skips it. Until the person skips it or opens a guide it comes up again, because the app may have been closed on it. After that it never does, also after changing settings. That it was offered is kept under `sfira.guided`, apart from `sfira.v3`. The admin is not offered one.
-- A guide covers the screen and changes nothing under it. An open count, check or handover is there as it was after closing. While a guide is open the tabs, the back arrow and the gear are hidden, so the way out is to close it. Messages still show above it.
+- A guide covers the screen and changes nothing under it. An open count, check or handover is there as it was after closing. While a guide is open the tabs, the back arrow and the gear are hidden, so the way out is to close it. Short messages still show above it. The notes at the top of the screen, such as a changed access code, show again after closing.
 - Each step has a picture, a sentence or a few, and "הקודם" and "הבא". The pictures are copies of the app's own screens with invented data, drawn with the app's own styles. They cannot be pressed.
 - The guides describe a company that goes by platoons. They do not cover the full handover with photos and signatures, or the admin. While the lead has the full handover on, the steps about receiving are hidden, because they describe signing on paper.
-- For a moment after "סיימתי" the screen under it cannot be pressed, so that one tap too many does not fill in a count.
+- For a moment after a guide or the offer was closed, the screen under it cannot be pressed, so that one tap too many does not fill in a count.
 - A guide may have a film. It needs reception, is never stored on the phone, and says so when it cannot play. A guide with no film does not mention one. No guide has one yet.
 - The files of the guides load after the app. Without them the button is hidden and everything else works.
 

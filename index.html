@@ -628,10 +628,11 @@ function showHelp(){ $('#hlp').classList.toggle('hidden',!(S.cfg&&window.GUIDES&
  * Side effects: covers the screen, and keeps the keyboard and screen readers out of it.
  */
 function openGuides(to){
-  guide=to; const box=$('#help');
+  guide=to.g&&!to.steps?{...to,steps:stepsOf(to.g)}:to; to=guide; // the steps stay as they were, because a changed setting may hide one
+  const box=$('#help');
   box.innerHTML=`<div class="gin">${{welcome:welcomeHtml,list:guidesHtml,step:guideStepHtml}[to.at]()}</div>`;
   box.style.paddingTop=$('header').offsetHeight+'px'; box.classList.remove('hidden'); setBehind(true); box.scrollTop=0;
-  if(to.at==='step') drawPicture(stepsOf(to.g)[to.i]);
+  if(to.at==='step') drawPicture(to.steps[to.i]);
   $('#ght').focus({preventScroll:true});
 }
 /** @param {boolean} on - True while a guide covers the screen. Side effects: changes what can be reached, and hides the ways to other screens. */
@@ -643,10 +644,12 @@ function closeGuides(){
   guide=null; $('#help').classList.add('hidden'); $('#help').innerHTML=''; setBehind(false);
 }
 /* Kept under its own key and not in S, because it is about the guides only, and a phone that was used before them has to be offered them too. */
-const GUIDED='sfira.guided', usedBefore=!!S.role;
+const GUIDED='sfira.guided', FRESH='new', usedBefore=!!S.role;
 let guided=false;
 /** @returns {boolean} True when the guides were offered on this phone. */
-function wasOffered(){ try{ return guided||!!localStorage.getItem(GUIDED); }catch(e){ return guided; } }
+function wasOffered(){ try{ return guided||![null,FRESH].includes(localStorage.getItem(GUIDED)); }catch(e){ return guided; } }
+/** @returns {boolean} True when this phone was in use before it was first offered the guides. */
+function isRenewed(){ try{ return usedBefore&&localStorage.getItem(GUIDED)!==FRESH; }catch(e){ return usedBefore; } }
 /** Remembers that the guides were offered. Side effects: phone storage. */
 function keepOffered(){ guided=true; try{ localStorage.setItem(GUIDED,VER); }catch(e){} }
 /**
@@ -654,12 +657,12 @@ function keepOffered(){ guided=true; try{ localStorage.setItem(GUIDED,VER); }cat
  * It never stands in the way: one tap skips it. Until something is chosen it comes up again, because the app may have been closed on it.
  * Side effects: as openGuides().
  */
-function welcome(){ if(!guide&&!admin&&isSetUp()&&window.GUIDES&&window.GUIDE_PICS&&ownGuide()&&!wasOffered()) openGuides({at:'welcome'}); }
+function welcome(){ if(!guide&&!admin&&isSetUp()&&window.GUIDES&&window.GUIDE_PICS&&ownGuide()&&!wasOffered()){ if(!usedBefore) try{ localStorage.setItem(GUIDED,FRESH); }catch(e){} openGuides({at:'welcome'}); } }
 /** @param {string} title @param {string} [to] - Where the button goes: 'close' or 'list'. @returns {string} HTML of the top of a guide. */
 const guideTop=(title,to='close')=>`<div class="gtop"><h2 id="ght" tabindex="-1">${esc(title)}</h2><button type="button" data-g="${to}">${GT[to]}</button></div>`;
 /** @returns {string} HTML of the welcome. */
 function welcomeHtml(){
-  const g=ownGuide(); return `<div class="card shut" style="margin-top:8vh"><h2 id="ght" tabindex="-1">${usedBefore?GT.renewed:GT.hello}</h2><p>${esc(GT.ready(g.title,g.about))}</p><p class="sub">${GT.size(stepsOf(g).length)}</p>
+  const g=ownGuide(); return `<div class="card shut" style="margin-top:8vh"><h2 id="ght" tabindex="-1">${isRenewed()?GT.renewed:GT.hello}</h2><p>${esc(GT.ready(g.title,g.about))}</p><p class="sub">${GT.size(stepsOf(g).length)}</p>
     <div class="menu"><button type="button" class="primary" data-g="${g.key}">${GT.watch}</button><button type="button" data-g="close">${GT.skip}</button></div></div><p class="sub" style="text-align:center">${GT.later}</p>`;
 }
 /** @returns {string} HTML of the list: the guide of the role first, then the subjects that this role deals with. */
@@ -670,7 +673,7 @@ function guidesHtml(){
 }
 /** @returns {string} HTML of one step. Its picture comes from drawPicture(). */
 function guideStepHtml(){
-  const {g,i}=guide, steps=stepsOf(g), x=steps[i], last=i===steps.length-1;
+  const {g,i,steps}=guide, x=steps[i], last=i===steps.length-1;
   return `${guideTop(x.title,'list')}<div class="gbar"><i style="width:${(i+1)/steps.length*100}%"></i></div><p class="sub">${GT.step(i+1,steps.length)}</p>
     ${g.film&&!i?`<div id="gf"><button type="button" class="soft" data-g="film" style="width:100%">▶ ${GT.film} <span class="sub">(${GT.needsNet})</span></button></div>`:''}
     <div class="gpic" id="gp" aria-hidden="true"></div>
@@ -692,8 +695,7 @@ function playFilm(){
 }
 /** Does what a button in the guides says. @param {string} to - A key of a guide, or `close`, `done`, `list`, `back`, `next` or `film`. Side effects: as openGuides() and closeGuides(). */
 function guideTo(to){
-  if(to==='close'){ closeGuides(); return $('#hlp').focus({preventScroll:true}); }
-  if(to==='done'){ closeGuides(); $('#main').inert=true; return setTimeout(()=>{ if(!guide) $('#main').inert=false; },SETTLE_MS); }
+  if(to==='close'||to==='done'){ closeGuides(); $('#main').inert=true; setTimeout(()=>{ if(!guide) $('#main').inert=false; },SETTLE_MS); return to==='close'&&$('#hlp').focus({preventScroll:true}); } // a second tap would land on the count
   if(to==='film') return playFilm();
   if(to==='list') return openGuides({at:'list'});
   if(to==='next'||to==='back') return openGuides({...guide,i:guide.i+(to==='next'?1:-1)});

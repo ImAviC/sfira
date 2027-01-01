@@ -277,7 +277,7 @@ async function lead(p) {
   await p.tab('lacks'); await p.see('#lk .tiles');
   await p.shot('lacks', ['#lk .card'], ['[data-go="list"]']);
   await p.tap('[data-go="list"]'); await p.see('#lkl summary'); await p.tap('#lkl summary'); await p.see('#lkl .st');
-  await p.shot('lack', ['#lkl .alarm', ['#lkl .lack', 'מתכלה לדוגמה']], [['#lkl .st', 'עוד לא טופל']]);
+  await p.shot('lack', ['#lkl .alarm', '#lkl summary', ['#lkl .lack', 'מתכלה לדוגמה']], [['#lkl .st', 'עוד לא טופל']]);
   await p.tap('#lkl .lack .st'); await p.see('.way');
   await p.shot('state', ['.way[data-st="new"]', '.way[data-st="ordered"]', '.way[data-st="ready"]', '.way[data-st="done"]']);
   await p.end();

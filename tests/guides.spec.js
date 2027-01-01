@@ -15,6 +15,8 @@ test('the guide of the role is offered once over היום, after the first setti
   await phone.setup();
   await expect(help(phone.page)).toContainText('ברוכים הבאים');
   await expect(help(phone.page)).toContainText('מדריך קצר לחובש/ת');
+  await phone.reopen(); // closed on the offer: still a new person
+  await expect(help(phone.page)).toContainText('ברוכים הבאים');
   await help(phone.page).getByText('דילוג, להתחיל לעבוד').click();
   await expect(help(phone.page)).toBeHidden();
   await expect(phone.page.locator('.task').first()).toBeVisible();
@@ -122,6 +124,10 @@ test('a tap too many at the end of a guide does not reach the count', async ({ p
   const inert = () => phone.page.evaluate(() => document.querySelector('#main').inert);
   const justAfter = await phone.page.evaluate(() => { document.querySelector('[data-g="done"]').click(); return document.querySelector('#main').inert; });
   expect(justAfter).toBe(true);
+  await expect.poll(inert).toBe(false);
+  await phone.page.click('#hlp');
+  const justClosed = await phone.page.evaluate(() => { document.querySelector('[data-g="close"]').click(); return document.querySelector('#main').inert; });
+  expect(justClosed).toBe(true);
   await expect.poll(inert).toBe(false);
 });
 
