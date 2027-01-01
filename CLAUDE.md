@@ -42,7 +42,10 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - היום (`vHome()`) only shows what other screens know and leads to them. It never keeps a state of its own, and what no known check covers is "not checked" only when `isTold()`. A line about a check under way goes by that check, never by `crewNow()`.
 - Parts of הפלוגה are shown through `showPart()` (`companyPart`), and the tab חוסרים is one of them. They stay in one drawing of `vCompany()`.
 - The fields of a batch stay in the order quantity, batch, expiry in the page, because a saved draft is read by position.
-- The daily check is one screen (`vItems()`). What `isByHand()` names is never marked by "יש הכול בשאר הציוד".
+- The daily check is one screen (`vItems()`). What `isByHand()` names is never marked by "יש הכול בשאר הציוד". An optional item needs an answer in the daily check (`dailyOpen()`), and "אין" is never a shortage.
+- Checks under way are listed only by `begunChecks()` and go on only through `goOn()`.
+- A person's own platoon is suggested in the checks (`ownCrew()`, `nearCars()`). Choosing another ambulance never moves anyone without their answer (`asksMoved()`).
+- Colors come from the variables, and the night ones from `html.dark`, which only `showLook()` sets. Never use `prefers-color-scheme` in the styles.
 - A drug may have several batches (`lots`). `count` is always their total, and `exp` the earliest. Read quantities through `readLots()` or `lotsTotal()`, never from a single `.cnt` field.
 - Batches and expiries are filled in from the last count (`S.last`), and the sheet's are newer unless a report waits on the phone. Never fill in a quantity, and never replace what a person typed.
 - A closed box (`closed` in the lists) is never counted by its contents. The text of what to do after giving it away comes from the lists, never from this repository.

@@ -69,11 +69,14 @@ test('checks name the ambulances after the platoon on standby', async ({ phone, 
   platoons(receiver);
   await medic(phone);
   await phone.tab('daily');
+  await expect(phone.page.locator('#cp button bdi')).toHaveText(['3A']);
+  await phone.page.click('#cpo');
   await expect(phone.page.locator('#cp h3')).toHaveText(['לבנה 2 · 📍 אתר א', 'לבנה 3 · 📍 אתר ב']);
   await expect(phone.page.locator('#cp button bdi')).toHaveText(['2A', '2B', '3A']);
   await phone.page.click('#cp [data-n="3"]');
   await phone.page.click('#go');
   await expect(phone.page.locator('#hdr')).toContainText('3A · ALS');
+  await expect(phone.page.locator('#mv-y')).toHaveCount(0); // their own platoon
 });
 
 test('whoever set up the app before the platoons is asked for theirs, once', async ({ phone, receiver }) => {

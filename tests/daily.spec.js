@@ -27,6 +27,7 @@ async function allThere(phone, asked) {
   await mark(phone, asked, true);
   await answer(phone, asked, true);
   if (asked === 'דבר א') return;
+  if (await line(phone, 'דבר ו').count()) await mark(phone, 'דבר ו', false);
   await phone.page.click('#da'); await amount(phone, '2'); await phone.page.click('#go');
 }
 /** Fills a whole BLS check in which everything is there. @param {object} phone @param {object} [o] - As for begin(). */
@@ -82,7 +83,7 @@ test('missing items, a question answered with no and an optional item reach the 
     missing: [{ item: 'דבר א', n: 1, std: 3, why: 'בתיקון' }, { item: 'דבר ב', n: 0, std: 1, why: '' }], faults: [{ item: 'דבר ה', text: 'לא מלא' }] });
 });
 
-test('an item, a quantity or a question left open stops the check, and an optional item never does', async ({ phone }) => {
+test('an item, a quantity or a question left open stops the check, and an optional item that is not there is no shortage', async ({ phone }) => {
   await phone.start();
   await openDaily(phone);
   await phone.page.click('#go');
@@ -279,7 +280,7 @@ test('a fault of an optional item is reported and does not lower the number foun
   await phone.page.click('#da');
   await mark(phone, 'דבר ה', true);
   await answer(phone, 'דבר ה', false);
-  await amount(phone, '2');
+  await amount(phone, '2'); await mark(phone, 'דבר ו', false);
   await phone.page.click('#go');
   await expect(phone.page.locator('#ds')).toContainText('3 פריטים נמצאו');
   await phone.send();
@@ -307,7 +308,7 @@ test('how many there are is written, more than the least is fine, and fewer is a
   await allThere(phone, 'דבר א');
   let row = line(phone, 'דבר ז');
   await expect(row).toContainText('צריך לפחות 2');
-  await phone.page.click('#da'); await mark(phone, 'דבר ה', true); await answer(phone, 'דבר ה', true);
+  await phone.page.click('#da'); await mark(phone, 'דבר ה', true); await answer(phone, 'דבר ה', true); await mark(phone, 'דבר ו', false);
   await expect(row.locator('.left')).toHaveValue('');
   for (const bad of ['', '-1', '1.5', '21']) {
     await amount(phone, bad);
@@ -337,7 +338,7 @@ for (const old of [{ ok: true, std: 2 }, { ok: true, std: 2, n: '1' }, { ok: fal
   await phone.start();
   await openDaily(phone); await begin(phone);
   await allThere(phone, 'דבר א');
-  await phone.page.click('#da'); await mark(phone, 'דבר ה', true); await answer(phone, 'דבר ה', true);
+  await phone.page.click('#da'); await mark(phone, 'דבר ה', true); await answer(phone, 'דבר ה', true); await mark(phone, 'דבר ו', false);
   await phone.page.evaluate(m => { const s = JSON.parse(localStorage.getItem('sfira.v3')); s.check.marks['דבר ז'] = m; window.onbeforeunload = null; localStorage.setItem('sfira.v3', JSON.stringify(s)); }, old);
   await phone.reopen(); await openDaily(phone);
   await phone.page.click('#go');
@@ -353,7 +354,7 @@ test('a high standard can be written', async ({ phone, receiver }) => {
   await phone.start();
   await openDaily(phone); await begin(phone);
   await allThere(phone, 'דבר א');
-  await phone.page.click('#da'); await mark(phone, 'דבר ה', true); await answer(phone, 'דבר ה', true); await amount(phone, '26');
+  await phone.page.click('#da'); await mark(phone, 'דבר ה', true); await answer(phone, 'דבר ה', true); await mark(phone, 'דבר ו', false); await amount(phone, '26');
   await phone.page.click('#go');
   await expect(phone.page.locator('#ds')).toContainText('יש 26');
 });

@@ -102,7 +102,7 @@ class Phone {
     if (name === 'setup' && await this.page.locator('#sv').isVisible()) return; // who is not set up has no other screen
     if (name === 'setup') return this.page.click('#gear');
     const half = name === 'daily' && (await this.stored()).weekly?.on ? 'weekly' : name;
-    await this.page.locator(`[data-h="${half}"]${name === 'daily' ? ', [data-h="checks"], [data-h^="car|"]' : ''}`).first().click();
+    await this.page.locator(`[data-h="${half}"]${half === 'daily' ? ', [data-at="daily"]' : ''}${name === 'daily' ? ', [data-h="checks"], [data-h^="car|"]' : ''}`).first().click();
   }
   /** @returns {object} Locator of the "saved" heading. */
   saved() { return this.page.getByRole('heading', { name: 'נשמר ✓' }); }
