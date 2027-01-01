@@ -103,6 +103,12 @@ test('the count shows who did not count, who did, and what was short', async ({ 
   await expect(phone.page.locator('#lv')).not.toContainText('זר');
 });
 
+test('a person who got a number that the storage room counted did not count yet', async ({ phone, receiver }) => {
+  platoons(receiver); receiver.holds = [hold('medic', 5, 'דנה')]; receiver.log.push({ ...count('medic', 5, 'אחראי'), loc: 'מחסן פלוגתי' });
+  await commander(phone);
+  await expect(phone.page.locator('#lv')).toContainText('0 מתוך 1');
+});
+
 test('a count from before the count was opened is not counted', async ({ phone, receiver }) => {
   platoons(receiver); receiver.holds = [hold('medic', 4, 'ליאור')]; receiver.log = [count('medic', 4, 'ליאור', 0, 3 * 864e5)];
   await commander(phone);

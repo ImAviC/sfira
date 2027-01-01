@@ -128,16 +128,14 @@ async function medic(p) {
   await p.shot('unit', ['#rl', '#un'], ['#rl .on', '#un .on']);
   await p.tap('[data-own="auto"]');
   await p.shot('own', ['#ways'], ['[data-own="auto"]']);
-  await p.tap('#sv'); await p.see('.bigno');
-  await p.shot('number', ['#sst'], ['.bigno']);
-  await p.tap('#ok'); await p.see('.go', 'עוד לא נפתחה');
+  await p.tap('#sv'); await p.see('.go', 'עוד לא נפתחה');
   await p.shot('shut', [['.go', 'עוד לא נפתחה']]);
   await p.offline(true); await p.open('count'); await p.see('#wd');
   await p.shot('word', ['#shut'], ['#wd']);
   p.receiver.company.opened = NOW - 2 * HOUR;
   await p.offline(false); await p.tab('home'); await p.see('.task.main', 'ספירת סמים פתוחה'); await p.see('.pill', 'לביצוע');
   await p.shot('home', ['#main > *'], ['.task.main']);
-  await p.shot('receive', [['.go', 'קבלת ערכה']], [['.go', 'קבלת ערכה']]);
+  await p.shot('receive', [['.go', 'קיבלתי ווסט']], [['.go', 'קיבלתי ווסט']]);
   await p.open('count'); await p.tap('.all');
   await p.shot('std', ['.all', '.kit .row'], ['.all', '.cnt']);
   await p.page.fill('.batch', 'A100'); await p.page.fill('.exp', '2031-05');
@@ -154,9 +152,8 @@ async function medic(p) {
   await p.shot('sent', ['#main .card'], ['#sst']);
   await p.open('count'); await p.see('.lots');
   await p.shot('again', ['.kit .row'], ['.fromlast']);
-  await p.open('receive'); await p.see('#fs'); await p.page.selectOption('#fs', { index: 1 });
-  await p.shot('from', ['#fs', '#go'], ['#fs', '#go']);
-  await p.tap('#bk'); await p.offline(true);
+  await p.shot('give', ['#swap'], ['#gv', '#rt']);
+  await p.tab('home'); await p.offline(true);
   await p.open('count'); await p.page.locator('.cnt').nth(0).fill('5'); await p.page.locator('.cnt').nth(1).fill('4'); await p.tap('#go'); await p.see('#sst', 'שמור בטלפון');
   await p.shot('kept', ['#main .card'], ['#sst']);
   await p.tab('outbox'); await p.see('#sn');
@@ -167,34 +164,36 @@ async function medic(p) {
 /** A medic whose platoon was replaced. @param {GuidePhone} p */
 async function replaced(p) {
   await p.start();
-  await p.choose('medic', 'ישראל ישראלי'); await p.tap('[data-own="auto"]'); await p.tap('#sv'); await p.tap('#ok');
+  await p.choose('medic', 'ישראל ישראלי'); await p.tap('[data-own="auto"]'); await p.tap('#sv');
   const { cars } = p.receiver.company;
   p.receiver.company.cars = { ...cars, rev: 2, sites: [{ ...SITES[0], now: 2 }, SITES[1]], turns: [...cars.turns, { loc: PLACES[0], unit: 2, at: NOW }] };
   await p.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await p.see('.note', 'ירדה מכוננות');
   await p.shot('left', [['.note', 'ירדה מכוננות']]);
+  await p.tap('#unq [data-u="gave"]'); await p.open('receive'); await p.see('#fs'); await p.page.selectOption('#fs', { index: 1 });
+  await p.shot('from', ['#fs', '#go'], ['#fs', '#go']);
   await p.end();
 }
 
-/** A senior medic: both bags, a sealed part, and receiving from another one. @param {GuidePhone} p */
+/** A senior medic: a vest and the drugs of a bag, a sealed part, and receiving from another one. @param {GuidePhone} p */
 async function senior(p) {
   await p.start(r => { r.holds = r.holds.filter(h => h.by !== 'נועה'); });
-  await p.choose('mtb', 'ישראל ישראלי'); await p.tap('#tm [data-n="1"]');
-  await p.shot('car', ['#tm', '#ownNo'], ['#tm .on', '#ownNo']);
-  await p.tap('#sv'); await p.open('count'); await p.see('#minecard');
-  await p.shot('mine', ['#minecard'], ['#minecard .rec']);
+  await p.choose('mtb', 'ישראל ישראלי'); await p.tap('[data-own="auto"]'); await p.tap('#nv'); await p.tap('#na'); await p.tap('#tm [data-n="1"]');
+  await p.shot('car', ['#picks'], ['#tm .on']);
+  await p.tap('#sv'); await p.open('count'); await p.see('.kit');
+  await p.shot('mine', ['.kit[data-kit="vest"] > .rtop', '.kit[data-kit="aran"] > .rtop']);
   await p.tap('.sealbox .sy'); await p.page.locator('.sexp:visible').first().fill('2031-05');
   await p.shot('seal', ['.sealbox'], ['.sealbox .seg', '.sexp']);
-  p.receiver.holds.push({ kit: p.receiver.config.kits.vest.name, no: 2, part: 'drugs', by: 'נועה', phone: 'p-2', loc: PLACES[0], at: 1 });
-  await p.open('receive'); await p.page.selectOption('#t-vest', '2');
-  await p.shot('took', ['#tb', '#go'], ['#t-vest', '#t-vest-parts', '#go']);
+  await p.end(); await p.start(); // on a phone with nothing yet, because nobody has two of a kind
+  await p.choose('mtb', 'ישראל ישראלי'); await p.tap('[data-own="recv"]'); await p.tap('#sv'); await p.see('#fs'); await p.page.selectOption('#fs', { index: 1 });
+  await p.shot('took', ['#fr', '#tw', '#go'], ['#fs', '#go']);
   await p.end();
 }
 
 /** The daily and the weekly check of an ambulance. @param {GuidePhone} p */
 async function checks(p) {
   await p.start(r => r.log.push(checked('weekly', 1, { kit: 'device', missing: [], faults: [] })));
-  await p.choose('medic', 'ישראל ישראלי'); await p.tap('[data-own="auto"]'); await p.tap('#sv'); await p.tap('#ok'); await p.see('.go', 'בדיקה יומית');
+  await p.choose('medic', 'ישראל ישראלי'); await p.tap('[data-own="auto"]'); await p.tap('#sv'); await p.see('.go', 'בדיקה יומית');
   await p.shot('today', ['[data-h="daily"]', '[data-h="weekly"]'], ['[data-h="daily"]']);
   await p.open('daily'); await p.tap('#cp [data-n="1"]');
   await p.shot('pick', ['#hf', '#cp', '#go'], ['#cp .on', '#go']);
@@ -250,8 +249,12 @@ async function lead(p) {
   await p.tap('#cl'); await p.see('#cl-y');
   await p.shot('close', [['.task', 'ספירת סמים פלוגתית']], ['#cl-y']);
   await p.tap('#cl-n');
-  await p.open('count'); await p.tap('.tbtn', 'ערכה'); await p.tap('#ch [data-i="4"]'); await p.tap('#ch [data-i="5"]'); await p.page.fill('#be', '2031-05');
-  await p.shot('store', ['#ch', '#be', '#bulk'], ['#ch', '#be', '#bulk']);
+  await p.open('count'); await p.see('[data-of="medic"]');
+  await p.shot('store', ['[data-of="medic"]', '[data-of="vest"]'], ['[data-of="medic"] p']);
+  await p.tap('[data-k="medic"]'); await p.see('#so');
+  await p.shot('shelf', ['#shelf .sums', '.card.stack'], ['#so', '#ss']);
+  await p.tap('#sx'); await p.see('#sh .rec');
+  await p.shot('extra', ['#sh .rec'], ['#sh .rec button']);
   await p.tab('company'); await p.see('#tl-s'); await p.see('#bxr .alarm');
   await p.shot('alarm', ['#bxr .alarm']);
   await p.shot('tally', ['#tl .tally', '#tl .part'], ['#tl .tally']);

@@ -98,7 +98,7 @@ test('a failed save removes only its own report, not one from the other copy', a
 });
 
 test('kits reported together in one copy do not erase a report saved in the other', async ({ phone }) => {
-  await phone.start({ role: 'q', kits: {} });
+  await phone.start({ role: 'q', kits: {}, byNumber: true });
   await phone.readyForOffline();
   const other = await secondCopy(phone);
   await phone.airplane(true);

@@ -144,10 +144,9 @@ test('a box that was not checked is counted under its ambulance, and its content
 test('in the storage room only boxes that are in no ambulance are counted', async ({ phone, receiver }) => {
   receiver.config.kits.tisp.n = 4; platoons(receiver);
   await phone.start(LEAD);
-  await phone.page.click('.tbtn[data-k="tisp"]');
-  await expect(phone.page.locator('#ch button')).toHaveText(['3', '4']);
-  await phone.page.click('#sa'); await phone.page.fill('#be', month(12)); await phone.page.click('#bulk');
-  await expect.poll(() => receiver.log.map(x => x.no)).toEqual([3, 4]);
+  await expect(phone.page.locator('[data-of="tisp"]')).toContainText('2 אמורים להיות במחסן'); await phone.page.click('[data-k="tisp"]');
+  await phone.page.click('#ss'); await phone.page.fill('#qn', '2'); await phone.page.fill('#se', month(12)); await phone.page.click('#go');
+  await expect.poll(() => receiver.log.map(x => x.no).sort()).toEqual([3, 4]);
 });
 
 test('the lead gives each ambulance its box, once', async ({ phone, receiver }) => {

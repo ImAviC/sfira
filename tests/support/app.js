@@ -75,8 +75,8 @@ class Phone {
   async receive() {
     if (!await this.page.locator('#rc').isVisible()) await this.tab('receive'); else await this.page.click('#rc');
   }
-  /** Opens the app, enters and saves settings. @param {object} [options] - As for setup(). */
-  async start(options) { await this.open(); await this.join(); await this.setup(options); }
+  /** Opens the app, enters and saves settings. @param {object} [options] - As for setup(). With `byNumber` the receiver is from before version 25, and then the storage room is counted by the number of each kit. */
+  async start({ byNumber, ...options } = {}) { if (byNumber) delete this.receiver.config.holds; await this.open(); await this.join(); await this.setup(options); }
 
   /** Finds the visible line of an item. @param {string} drug @returns {object} Locator. */
   row(drug) { return this.page.locator('.row:visible').filter({ hasText: drug }); }
