@@ -2,6 +2,11 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 53
+
+- Nothing changes for soldiers. The app can now serve several companies at once: the access code decides which company a phone belongs to, and each has its own sheet.
+- Medical equipment officers have screens of their own, opened by a personal code. They call up companies, record what each signed for from its emergency store, add signatures later for people who arrive late, and see how far each company is today.
+
 ## Version 51
 
 - The guide of each role has a short film with narration. "לצפייה בסרטון" on its first step plays it. It needs reception, and the pictures go on working without it.

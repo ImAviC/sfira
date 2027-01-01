@@ -20,6 +20,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - `index.html`: the whole app, markup, styles and code. No build step and no dependencies.
 - `config.js`: the address of the receiver. `sw.js`: opens the app with no reception. `heebo-*.woff2`: the font, with its licence in `heebo-LICENSE.txt`. A file the app needs goes into `FILES` in `sw.js` too.
 - `guides.js`: every text of the guides. `guide-pics.js`: their pictures, made from the app by `npm run guides`. Never edit it by hand.
+- `officers.js`: the screens of the medical equipment officers, over the app, with all their texts. They reach the app only through the helpers that `openOfficers()` passes.
 - `tests/`: Playwright tests. `tests/support/` has the invented kits, the stand-in receiver and the `phone` helper.
 - `.claude/agents/reviewer.md`: checks a diff against the spec.
 
@@ -87,6 +88,9 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - A check under way may have begun before the lead changed the way, and then its number means something else. Compare it with others through `teamNow()`. A correction always goes with the check it corrects.
 - A person's own place never changes because an ambulance moved, only by their answer.
 - The summary of the drug count (`tally`) adds up only kits counted since the chosen day (`isIn()`), and says when it is partial. Never show 0 for a kit that nobody counted, and never fill in who was present or a signature.
+- The officers are never mentioned to soldiers, and not in the role list. Their screens never touch `S` or `sfira.v3`, and queue nothing. Every id in them starts with `of-`, because they lie over the app in one document.
+- A signature never changes the lists of the line (the company of the first sheet). A later one is sent as `add` and keeps its id until something else is typed, so that it is never added twice.
+- In the receiver, reach a sheet through `book_()` and properties through `props_()`, never directly: the access code decides the company.
 - Permanent equipment never gets a button that marks it all as there. Whoever loses it pays for it.
 - An item's standard (`n`) can be null, when it is optional. People change standards in the app, so never write one in the code.
 - Handover photos live only in IndexedDB and are stored before their report. A signature must belong to the numbers shown with it, so any way back to the numbers clears it.
