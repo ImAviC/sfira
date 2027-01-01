@@ -2,6 +2,21 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 49
+
+- A new look for the whole app, with larger buttons and text, icons beside every state, and a dark mode that follows the phone, or the choice under "תצוגה" in הגדרות.
+- The app opens on a new screen, היום: what there is to do today, what is done, and whether every report was sent. Each role has its own: medics, the platoon commander and the equipment lead. הגדרות is behind the gear at the top.
+- Drug count: each drug has the fields כמות, אצווה and תוקף with their names above them. "הכול לפי התקן" fills only quantities that are empty and never changes one that was typed, and the screen says so.
+- The daily check is one screen in place of several steps. What has to be looked at closely comes first, and "יש הכול בשאר הציוד" marks the rest.
+- Optional equipment is asked about at the top of the daily check, "יש" or "אין", and has to be answered. "אין" is not a shortage.
+- A daily or weekly check that was begun is on היום with "להמשיך בדיקה", also after the app was closed.
+- The checks offer the ambulances of your own platoon first. Choosing another one asks whether you moved there, and then your equipment moves with you.
+- The text about a new kit number says that it goes along with the kit when another medic receives it.
+- In the daily and weekly checks, a button leads to the next item with no answer and says how many are left.
+- Closing the drug count for the company asks "are you sure?" first.
+- For the lead, "חוסרים ותקפים" has its own tab, and what is rarely changed moved to "הגדרות הפלוגה" at the bottom of הפלוגה.
+- Fixed: by platoons, an ambulance that was already checked today did not say so when the answer came after the screen was opened.
+
 ## Version 48
 
 - A new role, such as "מפקד/ת לבנה", appears in הגדרות as soon as it exists, also when the screen is already open.

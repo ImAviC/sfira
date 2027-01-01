@@ -4,7 +4,7 @@ test('nothing about the kits is on the phone before the right code', async ({ ph
   await phone.open();
   await phone.enterCode('WRONG');
   await expect(phone.page.locator('#jr')).toHaveText('קוד כניסה שגוי');
-  await phone.tab('count');
+  await phone.reopen();
   await expect(phone.page.locator('#cd')).toBeVisible();
   await expect(phone.page.locator('.kit')).toHaveCount(0);
   expect((await phone.stored())?.cfg ?? null).toBeNull();
@@ -29,19 +29,19 @@ test('the code works in lower case and is asked for once', async ({ phone }) => 
 test('settings need a name, a role, a place and a kit', async ({ phone }) => {
   await phone.open();
   await phone.join();
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toHaveText('לא נשמר. מלא/י שם');
   await phone.page.fill('#nm', 'בודק');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toHaveText('לא נשמר. בחר/י תפקיד');
   await phone.page.click('#rl button[data-r="medic"]');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toHaveText('לא נשמר. בחר/י מיקום');
   await phone.page.click('#st button[data-s="אתר א"]');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toHaveText('לא נשמר. לבחור אחת מהאפשרויות, או לסמן "לא בכוננות"');
   await phone.page.click('[data-own="known"]');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toHaveText('לא נשמר. בחר/י מספר ערכה');
 });
 

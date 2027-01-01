@@ -4,7 +4,7 @@ const path = require('path');
 const { config, CODE, ADMIN_CODE, LEAD_CODE, PLATOON_CODE } = require('./kits');
 
 const ROOT = path.join(__dirname, '..', '..');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2' };
 
 /**
  * Starts a local server whose reception can be cut.

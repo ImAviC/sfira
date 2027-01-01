@@ -31,14 +31,16 @@ async function choose(phone, role, unit = 2, name = 'רוני') {
 async function commander(phone, unit = 2) {
   await choose(phone, 'platoon', unit);
   await phone.page.fill('#pc', PLATOON_CODE);
-  await phone.page.click('#sv');
+  await phone.save();
+  await phone.tab('platoon');
   await expect(phone.page.locator('#lv')).toContainText('עודכן ב-');
 }
 /** Signs an event manager in, with a kit of a chosen number. @param {object} phone @param {string} [no] */
 async function manager(phone, no = '5') {
   await choose(phone, 'event', 2, 'שקד');
-  await phone.page.click('[data-own="known"]'); await phone.page.selectOption('#mm', no); await phone.page.click('#sv');
+  await phone.page.click('[data-own="known"]'); await phone.page.selectOption('#mm', no); await phone.save();
   await expect.poll(async () => (await phone.stored()).mine.medic).toBe(no);
+  await phone.tab('home');
 }
 /** What happens when the person returns to the app. @param {object} phone */
 const comeBack = phone => phone.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -65,19 +67,20 @@ test('a commander enters with a code and a platoon, and carries no kit', async (
   platoons(receiver);
   await choose(phone, 'platoon');
   await expect(phone.page.locator('#mineBox')).toBeEmpty();
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toContainText('הזן/י את קוד');
-  await phone.page.fill('#pc', 'WRONG'); await phone.page.click('#sv');
+  await phone.page.fill('#pc', 'WRONG'); await phone.save();
   await expect(phone.error()).toContainText('קוד מפקדי לבנות שגוי');
   await phone.page.fill('#pc', PLATOON_CODE);
   await phone.page.click('#un [data-u="3"]');
   await expect(phone.page.locator('#pc')).toHaveValue(PLATOON_CODE);
-  await phone.page.click('#sv');
+  await phone.save();
+  await expect(tabs(phone)).toHaveText([/היום/, /הלבנה שלי/, /שליחה/]);
+  await phone.tab('platoon');
   await expect(phone.page.locator('#lv')).toContainText('לבנה 3 · 📍 אתר ב');
-  await expect(tabs(phone)).toHaveText([/הלבנה שלי/, /בדיקות/, /שליחה/, /הגדרות/]);
   await expect(phone.page.locator('#hdr')).toContainText('מפקד/ת לבנה');
   expect(receiver.holds).toEqual([]);
-  await phone.reopen();
+  await phone.reopen(); await phone.tab('platoon');
   await expect(phone.page.locator('#lv')).toContainText('לבנה 3');
   await phone.tab('setup');
   await expect(phone.page.locator('#pc')).toHaveCount(0);
@@ -143,13 +146,12 @@ test('a commander checks only the ambulances of the platoon, also after another 
   await expect(phone.page.locator('#cp button bdi')).toHaveText(['2A', '2B']);
   await phone.page.click('#cp [data-n="1"]'); await phone.page.click('#go');
   await expect.poll(async () => (await phone.stored()).crew?.amb).toBe(1);
-  await phone.page.click('#bk'); // back to the choice of an ambulance
-  await phone.tab('setup'); await phone.page.click('#un [data-u="3"]'); await phone.page.click('#sv');
-  await expect(phone.page.locator('#lv')).toContainText('לבנה 3');
+  await phone.page.click('#up'); // back to the choice of an ambulance
+  await phone.tab('setup'); await phone.page.click('#un [data-u="3"]'); await phone.save();
+  await expect(phone.page.locator('main')).toContainText('3A');
   await phone.tab('daily');
   await expect(phone.page.locator('#cp button bdi')).toHaveText(['3A']);
-  await phone.page.click('#go');
-  await expect(phone.error()).toBeVisible(); // the ambulance of before is not chosen behind the screen
+  await expect(phone.page.locator('#cp .on bdi')).toHaveText('3A'); // and not the ambulance of before
 });
 
 test('refreshing after counting was opened again leaves out older counts', async ({ phone, receiver }) => {
@@ -176,8 +178,8 @@ test('a platoon that is not on standby shows who replaced it and what is still r
   await expect(card(phone, 'ספירת סמים')).toHaveCount(0);
   await expect(share(phone, 'נועם')).toBeVisible();
   await expect(phone.page.locator('#ls')).not.toContainText('1A'); // the ambulance is of the other platoon now
-  await phone.tab('daily');
-  await expect(phone.page.locator('#cp button')).toHaveCount(0);
+  await phone.tab('home');
+  await expect(phone.page.locator('[data-h^="car|"]')).toHaveCount(0);
   await expect(phone.page.locator('main')).toContainText('לבנה 2 לא בכוננות');
 });
 
@@ -199,7 +201,8 @@ test('a replaced code is asked for again', async ({ phone, receiver }) => {
 test('an event manager carries and counts exactly as a medic', async ({ phone, receiver }) => {
   platoons(receiver); await manager(phone);
   expect(receiver.holds).toMatchObject([{ kit: config.kits.medic.name, no: 5, unit: 2, by: 'שקד' }]);
-  await expect(tabs(phone)).toHaveText([/ספירה/, /בדיקות/, /שליחה/, /הגדרות/]);
+  await expect(tabs(phone)).toHaveText([/היום/, /שליחה/]);
+  await phone.tab('count');
   await phone.countAll(); await phone.send();
   await expect.poll(() => receiver.log.length).toBe(1);
   expect(receiver.log[0]).toMatchObject({ kit: config.kits.medic.name, by: 'שקד' });
@@ -215,7 +218,7 @@ test('someone let in sees the platoon with no code and changes nothing, until it
   await share(phone, 'שקד').click();
   await expect(share(phone, 'שקד')).toHaveAttribute('aria-checked', 'true');
   await comeBack(guest);
-  await expect(tabs(guest)).toHaveText([/ספירה/, /הלבנה שלי/, /בדיקות/, /שליחה/, /הגדרות/]);
+  await expect(tabs(guest)).toHaveText([/היום/, /הלבנה שלי/, /שליחה/]);
   await guest.tab('platoon');
   await expect(guest.page.locator('#lv')).toContainText('צפייה בלבד, בהרשאה של מפקד/ת הלבנה.');
   await expect(guest.page.locator('#ls')).toHaveCount(0);
@@ -235,7 +238,7 @@ test('moving to another platoon ends the permission', async ({ phone, receiver }
   platoons(receiver); await manager(phone);
   receiver.views[receiver.holds[0].phone] = 2; await comeBack(phone);
   await expect(phone.page.locator('#tabs [data-v="platoon"]')).toBeVisible();
-  await phone.tab('setup'); await phone.page.click('#un [data-u="3"]'); await phone.page.click('#sv');
+  await phone.tab('setup'); await phone.page.click('#un [data-u="3"]'); await phone.save();
   await phone.tab('platoon');
   await expect(phone.page.locator('main')).toContainText('אין לך יותר הרשאה');
 });
@@ -262,7 +265,7 @@ test('a permission that ended in one open copy is not brought back by the other'
   receiver.views = {}; await other.tab('platoon');
   await expect(other.page.locator('main')).toContainText('אין לך יותר הרשאה');
   await other.page.click('#ok'); await expect.poll(async () => (await phone.stored()).sees).toBe(0);
-  await phone.tab('setup'); await phone.page.fill('#nm', 'שקד ב'); await phone.page.click('#sv');
+  await phone.tab('setup'); await phone.page.fill('#nm', 'שקד ב'); await phone.save();
   await expect.poll(async () => (await phone.stored()).name).toBe('שקד ב');
   expect((await phone.stored()).sees).toBe(0);
 });
@@ -271,7 +274,7 @@ test('a copy that still shows the platoon leaves it when the permission ended in
   platoons(receiver); await manager(phone);
   receiver.views[receiver.holds[0].phone] = 2; await comeBack(phone);
   await phone.tab('platoon'); await expect(card(phone, 'ספירת סמים')).toBeVisible();
-  const other = await secondCopy(phone); await other.tab('platoon');
+  const other = await secondCopy(phone); await other.tab('platoon'); await expect(card(other, 'ספירת סמים')).toBeVisible();
   receiver.views = {}; await other.page.click('#lv-r'); await other.page.click('#ok');
   await comeBack(phone);
   await expect(phone.page.locator('#lv')).toHaveCount(0);
@@ -282,11 +285,11 @@ test('someone with no kit who moved to another role is told to the sheet, also l
   platoons(receiver); await manager(phone);
   const id = receiver.holds[0].phone; receiver.views[id] = 2; await comeBack(phone);
   await expect(phone.page.locator('#tabs [data-v="platoon"]')).toBeVisible();
-  await phone.tab('setup'); await phone.page.check('#off'); await phone.page.click('#sv');
+  await phone.tab('setup'); await phone.page.check('#off'); await phone.save();
   await expect.poll(() => receiver.holds.filter(h => h.by).length).toBe(0);
   expect(receiver.views[id]).toBe(2);
   await phone.airplane(true);
-  await phone.tab('setup'); await phone.page.click('#rl [data-r="medic"]'); await phone.page.check('#off'); await phone.page.click('#sv');
+  await phone.tab('setup'); await phone.page.click('#rl [data-r="medic"]'); await phone.page.check('#off'); await phone.save(); await phone.tab('home');
   await expect(phone.page.locator('#tabs [data-v="platoon"]')).toBeHidden();
   await phone.airplane(false); await comeBack(phone);
   await expect.poll(() => receiver.views[id]).toBeUndefined();
@@ -320,7 +323,7 @@ test('a commander is told when the company has no platoons any more', async ({ p
   receiver.company.cars = { ...receiver.company.cars, rev: 9, on: false, sites: [] };
   await comeBack(phone);
   await expect.poll(() => phone.page.evaluate(() => JSON.parse(localStorage.getItem('sfira.company')).company.cars.sites.length)).toBe(0);
-  await phone.tab('setup'); await phone.page.click('#st button'); await phone.page.click('#sv');
+  await phone.tab('setup'); await phone.page.click('#st button'); await phone.save();
   await expect(phone.error()).toContainText('עדיין לא הוגדרו לבנות');
 });
 
@@ -343,7 +346,7 @@ test('the commander appears in open settings once there is a code, and a typed n
 
 test('the ambulances in settings are of the platoon shown, also after new lists', async ({ phone, receiver }) => {
   platoons(receiver);
-  await choose(phone, 'mtb', 2); await phone.page.check('#off'); await phone.page.click('#sv');
+  await choose(phone, 'mtb', 2); await phone.page.check('#off'); await phone.save();
   await expect.poll(async () => (await phone.stored()).unit).toBe(2);
   await phone.tab('setup'); await phone.page.click('#un [data-u="3"]');
   await expect(phone.page.locator('#tm .amb button')).toHaveCount(1);

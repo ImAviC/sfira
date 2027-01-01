@@ -111,7 +111,7 @@ test('batches that were filled in from the last count say so until someone chang
   receiver.last = [held([lot(5, 'T-1', FAR), lot(4, 'T-2', NEAR)])];
   await phone.start();
   const row = phone.row('פריט א');
-  await expect(fromLast(phone)).toHaveText('האצווה והתוקף מולאו מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.');
+  await expect(fromLast(phone)).toHaveText('תוקף ואצווה מהספירה הקודמת');
   await row.locator('.cnt').nth(0).fill('5');
   await expect(fromLast(phone)).toHaveCount(1);
   await row.locator('.batch').nth(0).fill('T-3');
@@ -132,7 +132,7 @@ test('a kit that was never counted says nothing about a last count, with or with
 test('with no batch number only the expiry is said to come from the last count, also in a count that was reopened', async ({ phone, receiver }) => {
   receiver.last = [held([lot(9, '', FAR)])];
   await phone.start();
-  await expect(fromLast(phone)).toHaveText('התוקף מולא מהספירה הקודמת. לבדוק מול הקופסה, ולהזין כמות.');
+  await expect(fromLast(phone)).toHaveText('תוקף מהספירה הקודמת');
   await phone.row('פריט א').locator('.cnt').fill('8');
   await phone.readyForOffline();
   await phone.airplane(true);
@@ -141,12 +141,11 @@ test('with no batch number only the expiry is said to come from the last count, 
   await expect(fromLast(phone)).toHaveCount(1);
 });
 
-test('a kit with several drugs says it once, above the first that is still as it was filled in', async ({ phone, receiver }) => {
+test('each drug says by itself that it is still as it was filled in', async ({ phone, receiver }) => {
   receiver.last = [held([lot(11, 'T-1', FAR)]), held([lot(13, 'T-2', NEAR)], 'פריט ב')];
   await phone.start({ role: 'mtb', kits: { mv: '1' } });
-  await expect(fromLast(phone)).toHaveCount(1);
-  await expect(phone.row('פריט א').first().locator('.fromlast')).toBeVisible();
-  await phone.row('פריט א').first().getByRole('button', { name: '+ אצווה נוספת' }).click();
+  await expect(fromLast(phone)).toHaveCount(2);
+  await phone.row('פריט א').first().getByRole('button', { name: '+ אצווה' }).click();
   await expect(fromLast(phone)).toHaveCount(1);
   await expect(phone.row('פריט ב').first().locator('.fromlast')).toBeVisible();
 });
@@ -253,7 +252,7 @@ test('an answer in one copy of the app does not replace a newer open count of th
   await phone.start();
   const first = phone.page;
   await phone.row('פריט א').locator('.cnt').fill('1');
-  await phone.open();
+  await phone.open(); await phone.openCount();
   await first.locator('.row:visible .cnt').fill('8');
   await first.locator('.row:visible .batch').fill('MINE');
   receiver.last = [held([lot(9, 'T-8', FAR)])];
@@ -276,7 +275,7 @@ test('a closed box that was given away does not lend its expiry to the next one'
 test('a bag being received starts with the batches of the medic who gave it', async ({ phone, receiver }) => {
   receiver.last = [held([lot(19, 'T-5', FAR)], 'פריט ב')];
   await phone.start({ role: 'mtb', kits: { mv: '1' } });
-  await phone.page.click('#rc');
+  await phone.receive();
   await phone.page.click('[data-what="drugs"]');
   await phone.page.locator('#rb select').nth(1).selectOption('2');
   await expectLots(phone.page.locator('.kit[data-kit="aran"] .row'), [['T-5', FAR]]);
@@ -307,7 +306,7 @@ test('a script from before version 16 changes nothing', async ({ phone, receiver
 test('an answer does not erase an open count of another copy of the app', async ({ phone, receiver, context }) => {
   await phone.start();
   const first = phone.page;
-  await phone.open();
+  await phone.open(); await phone.openCount();
   await first.locator('.row:visible .cnt').fill('8');
   receiver.last = [held([lot(9, 'T-8', FAR)])];
   await phone.page.evaluate(() => dispatchEvent(new Event('online')));

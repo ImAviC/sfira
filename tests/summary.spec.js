@@ -141,7 +141,7 @@ test('the summary is saved as a PDF of one page', async ({ phone, receiver }) =>
   expect(pdf.slice(0, 8)).toBe('%PDF-1.4');
   expect(pdf.slice(start, start + 4)).toBe('xref');
   [...pdf.slice(start).matchAll(/^(\d{10}) 00000 n/gm)].forEach((m, i) => expect(pdf.slice(+m[1], +m[1] + 7)).toBe(`${i + 1} 0 obj`));
-  await phone.page.click('#bk');
+  await phone.page.click('#up');
   await expect(card(phone)).toBeVisible();
 });
 

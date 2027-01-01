@@ -93,7 +93,7 @@ test('nothing opens to a phone without a role until the admin code is confirmed'
   await phone.page.route('**', route => (route.request().postData() || '').includes('adminLogin') || route.continue()); // no answer comes
   await phone.page.click('#al');
   await expect(phone.page.locator('#al')).toBeDisabled();
-  await phone.tab('count');
+  await phone.reopen();
   await expect(phone.page.locator('#rl')).toBeVisible();
   await expect(phone.page.locator('.tbtn')).toHaveCount(0);
 });
@@ -153,7 +153,7 @@ test('settings of the admin ask only for a name and keep what the medic chose', 
   await phone.tab('setup');
   await expect(phone.page.locator('#rl, #st, #mm')).toHaveCount(0);
   await phone.page.fill('#nm', 'בודק אחר');
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.page.locator('.tbtn').first()).toBeVisible();
   const { name, role, site, mine } = await phone.stored();
   expect([name, role, site, mine.medic]).toEqual(['בודק אחר', 'medic', 'אתר א', '2']);
@@ -307,7 +307,7 @@ test('other phones get new lists when they next open with reception', async ({ p
   await phone.start();
   changeLists(receiver, c => { c.kits.medic.groups[0].rows[0].pk = 12; });
   await phone.reopen();
-  await expect(phone.row('פריט א')).toContainText('תקן: 12');
+  await expect(phone.row('פריט א')).toContainText('תקן 12');
 });
 
 test('new lists wait until an open count is sent, and leave the saved screen up', async ({ phone, receiver }) => {
@@ -331,7 +331,7 @@ test('a phone whose place was removed is asked to choose again', async ({ phone,
   changeLists(receiver, c => { c.locs = ['אתר ב', 'מחסן פלוגתי']; });
   await phone.reopen();
   await expect(phone.page.locator('#st button')).toHaveText(['אתר ב']);
-  await phone.page.click('#sv');
+  await phone.save();
   await expect(phone.error()).toContainText('בחר/י מיקום');
 });
 
