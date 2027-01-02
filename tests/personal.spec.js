@@ -81,7 +81,7 @@ test('the check from another phone is shown, with its expiry dates', async ({ ph
   await expect(phone.page.locator('#wp .bexp')).toHaveValue(month(9));
 });
 
-test('a check made in an ambulance this week counts, and its dates are filled in', async ({ phone, receiver }) => {
+test('a check made in an ambulance does not count for the kit of a person, and its dates are not filled in', async ({ phone, receiver }) => {
   receiver.config.weekly.kits.forEach(k => { delete k.personal; });
   await phone.start({ name: 'דנה' }); await weekly(phone);
   await phone.page.click('#dt [data-t="BLS"]'); await phone.page.click('#dm [data-n="1"]'); await phone.page.fill('#dc', '1'); await phone.page.click('#go');
@@ -91,9 +91,9 @@ test('a check made in an ambulance this week counts, and its dates are filled in
   await expect(phone.saved()).toBeVisible();
   receiver.config.weekly.kits.filter(k => ['vest', 'medic'].includes(k.key)).forEach(k => { k.personal = true; });
   await phone.reopen(); await phone.tab('daily');
-  await expect(mine(phone).locator('[data-k]')).toHaveText('✓ נבדק');
-  await mine(phone).locator('[data-k]').click(); await phone.page.click('#ag'); await phone.page.fill('#wp .left', '2');
-  await expect(phone.page.locator('#wp .bexp')).toHaveValue(month(8));
+  await expect(mine(phone)).toContainText('עוד לא נבדק השבוע');
+  await mine(phone).locator('[data-k]').click(); await phone.page.fill('#wp .left', '2');
+  await expect(phone.page.locator('#wp .bexp')).toHaveValue('');
 });
 
 test('dates of one person are not filled in for another', async ({ phone, receiver }) => {
@@ -117,9 +117,10 @@ test('the lead sees who has not checked, what is missing and who is done', async
     own('אורי', 'vest', 1), report('גיל', { kit: 'medic', team: 1, type: 'BLS', missing: lack }), own('רון', 'medic', 4, {}, 8));
   await phone.start(LEAD); await phone.tab('company');
   const card = phone.page.locator('#pv'), week = phone.page.locator('#wk');
-  await expect(card).toContainText('נבדקו 3 מתוך 5');
-  await expect(card.locator('h3')).toHaveText(['עוד לא בדקו (2)', 'מה צריך להשלים (2)', 'נבדקו ותקינים (1)']);
+  await expect(card).toContainText('נבדקו 2 מתוך 5');
+  await expect(card.locator('h3')).toHaveText(['עוד לא בדקו (3)', 'מה צריך להשלים (1)', 'נבדקו ותקינים (1)']);
   await expect(card.locator('.rec').filter({ hasText: '<b>יעל</b>' })).toContainText('ווסט דמה ב 1 · 📍 אתר ב');
+  await expect(card.locator('.rec').filter({ hasText: 'גיל' })).toContainText('ווסט דמה ב 3'); // the check in an ambulance does not say which kit it was
   await expect(card.locator('.rec').filter({ hasText: 'דנה' })).toBeHidden();
   await card.locator('summary').click();
   await expect(card.locator('.rec').filter({ hasText: 'דנה' })).toBeVisible();

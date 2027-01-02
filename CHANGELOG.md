@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 55
+
+- Whoever gets another vest sees it as not checked yet in "הציוד האישי שלי". Before, a check they made of their earlier vest in an ambulance, before vests belonged to people, counted for the new one too, and its expiry dates were filled in.
+
 ## Version 54
 
 - A platoon can have a second ALS ambulance, named C: 1A and 1C are ALS, and 1B is BLS. The lead adds it in הפלוגה, under "שינוי לבנה, רכב או מספר תיק", with "+ אמבולנס". The names, checks and expiries of the other ambulances stay as they were.
