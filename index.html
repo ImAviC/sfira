@@ -2772,7 +2772,7 @@ function vStore(){
   main.innerHTML=`<div class="card"><h2>כל הערכות</h2><p class="sub">בחר/י סוג ערכה. בערכות עם כמה מספרים אפשר לסמן כמה יחד ולדווח "במחסן הפלוגתי, הכל בתקן" בלחיצה אחת.</p>${shelf.byNo?`<button type="button" class="link" id="sn">${QT.toShelf}</button>`:''}</div>`+
     types.map(([k,K])=>{ const nos=looseNos(k), seen=nos.filter(no=>S.kitSeen[`${k}-${no}`]).length;
       return `<div class="card" style="padding:0"><button type="button" class="tbtn" data-k="${k}" style="width:100%;border:0;text-align:start;padding:14px;background:none">
-        <b>${esc(K.label)}</b> <span class="sub">(${K.n>1?nos.length+' ערכות':'ערכה פלוגתית'})</span><div class="sub">דווחו מהמכשיר הזה: ${seen}/${nos.length}</div>${nos.length<K.n?`<div class="sub">${BT.inDaily}</div>`:''}</button></div>`;}).join('');
+        <b>${esc(K.label)}</b> <span class="sub">(${K.n>1?nos.length+' ערכות':'ערכה פלוגתית'})</span><div class="sub">דווחו מהמכשיר הזה: ${seen}/${nos.length}</div>${nos.length<K.n?`<div class="sub">${inDaily(k)}</div>`:''}</button></div>`;}).join('');
   $$('.tbtn').forEach(b=>b.onclick=()=>{qType=b.dataset.k; qSel=new Set(); vStore();});
   if($('#sn')) $('#sn').onclick=()=>{ shelf.byNo=false; vStore(); };
 }
@@ -2810,7 +2810,7 @@ function vStoreType(){
   main.innerHTML=`<div class="toolbar"><button type="button" id="bk">→ חזרה</button></div>
     <div class="card"><h2>${esc(K.label)}</h2><p class="sub">סמן/י מספרים, ואז בחר/י פעולה. מתחת לכל מספר מופיע המיקום האחרון שדווח מהמכשיר.</p>
     <div class="toolbar"><button type="button" id="sa">סמן הכל</button><button type="button" id="sc">נקה</button></div>
-    <div class="chips" id="ch">${nos.map(chip).join('')}</div>${nos.length<K.n?`<p class="sub">${BT.inDaily}</p>`:''}<div class="note others" id="bo" role="status"></div></div>
+    <div class="chips" id="ch">${nos.map(chip).join('')}</div>${nos.length<K.n?`<p class="sub">${inDaily(k)}</p>`:''}<div class="note others" id="bo" role="status"></div></div>
     <div class="card"><label>מיקום לערכות המסומנות</label><select id="bl">${LOCS.map(l=>`<option ${isStore(l)?'selected':''}>${l}</option>`).join('')}</select>
     <label>תוקף מוקדם ביותר בערכות המסומנות (חובה)</label><input type="month" id="be"><div class="flag bflag"><span class="msg"></span></div>
     <label>פלומבה / אצווה (לא חובה)</label><input id="bb" dir="ltr">
@@ -2922,7 +2922,7 @@ function vShelf(){
 function shelfCard(k){
   const {all,held,done,free}=shelfState(k), due=done.length+free.length, full=!free.length, going=shelfDraft(k), who=QT.who[k]||QT.people;
   return `<div class="card task" data-of="${k}"><div class="rtop"><h2>${esc(shelfName(k))}</h2>${!due?'':full?chip('y','check_circle',QT.all):chip('w','schedule',QT.of(done.length,due))}</div>
-    <p>${KITS[k].n===1?'':`<span class="sub">${QT.with(all,held,who)}</span><br>`}${due?QT.should(due):QT.none}</p>${all<KITS[k].n?`<p class="sub">${BT.inDaily}</p>`:''}
+    <p>${KITS[k].n===1?'':`<span class="sub">${QT.with(all,held,who)}</span><br>`}${due?QT.should(due):QT.none}</p>${all<KITS[k].n?`<p class="sub">${inDaily(k)}</p>`:''}
     <button type="button" class="${full?'wide':'primary'}" data-k="${k}">${going?QT.resume:full&&due?QT.more:QT.go}</button></div>`;
 }
 /** @returns {string} HTML of how much of the storage room was counted, for the first screen, or '' when that is not known. */
@@ -4108,13 +4108,13 @@ function itemOpen(g,m){
 /**
  * What a finished check sends. Only what is missing or not in order is listed, beside the number of items checked.
  * @param {object} c - From checkNow(), with every item answered.
- * @returns {{team: number, type: string, car: string, of: number, missing: object[], faults: object[], also: string[], counted?: {item: string, n: number}[], box?: {state: string, exp: string}, note: string}} `also` is the optional items that are there, and `counted` is how many there are of what has only a least number.
+ * @returns {{team: number, type: string, car: string, of: number, missing: object[], faults: object[], also: string[], counted?: {item: string, n: number}[], box?: {state: string, exp: string, kit?: string}, note: string}} `also` is the optional items that are there, and `counted` is how many there are of what has only a least number.
  */
 function dailyReport(c){
   const list=S.cfg.daily.parts.flatMap(p=>itemsFor(p,c)), items=list.filter(g=>!g.optional), box=boxIn(c)&&c.box, mark=g=>c.marks[g.item], counted=items.filter(isTyped).map(g=>({item:g.item,n:+mark(g).n}));
   return {team:c.team,type:c.type,car:c.car,...(c.amb&&{amb:c.amb}),of:items.length+(box?1:0),note:c.note.trim(),also:list.filter(g=>g.optional&&mark(g)?.ok).map(g=>g.item),
     missing:items.filter(g=>!mark(g).ok).map(g=>({item:g.item,n:g.n>1?+mark(g).n:0,std:g.n,why:mark(g).why||''})),
-    faults:list.filter(g=>isThere(g,mark(g))).flatMap(g=>(g.asks||[]).filter(a=>mark(g).asks?.[a.q]===false).map(a=>({item:g.item,text:a.bad}))),...(counted.length&&{counted}),...(box&&{box:{state:box.state,exp:box.state==='yes'?box.exp:''}})};
+    faults:list.filter(g=>isThere(g,mark(g))).flatMap(g=>(g.asks||[]).filter(a=>mark(g).asks?.[a.q]===false).map(a=>({item:g.item,text:a.bad}))),...(counted.length&&{counted}),...(box&&{box:{state:box.state,exp:box.state==='yes'?box.exp:'',...(box.kit&&{kit:box.kit})}})};
 }
 /** @param {object} d - From dailyReport(). @returns {number} Items that are missing or not in order, each once. */
 const openItems=d=>new Set([...d.missing,...d.faults].map(x=>x.item)).size+(isBadBox(d.box)?1:0);
@@ -4127,7 +4127,7 @@ function vSummary(c){
     <div class="card" id="ds"><div class="sub">${esc(crewText(d))}</div><h2>${DT.check}</h2><div class="okmsg">${DT.found(d.of-openItems({box:d.box,missing:d.missing,faults:d.faults.filter(f=>!d.also.includes(f.item))}))}</div>
     ${d.missing.length?`<h3>${DT.missing(d.missing.length)}</h3>${d.missing.map(m=>rec(m.item,[m.std>1?DT.of(m.n,m.std):'',m.why].filter(Boolean).join(' · '))).join('')}`:''}
     ${d.faults.length?`<h3>${DT.faults(d.faults.length)}</h3>${d.faults.map(f=>rec(f.item,f.text)).join('')}`:''}
-    ${d.box?`<h3 class="${isBadBox(d.box)?'bad':''}">${BT.title}</h3>${rec(CAR_BOX[d.box.state].label,d.box.exp&&`תוקף ${expText(d.box.exp)}`)}`:''}
+    ${d.box?`<h3 class="${isBadBox(d.box)?'bad':''}">${esc(boxName(d.box.kit))}</h3>${rec(CAR_BOX[d.box.state].label,d.box.exp&&`תוקף ${expText(d.box.exp)}`)}`:''}
     ${d.counted?`<h3>${DT.amounts}</h3>${d.counted.map(x=>rec(x.item,DT.thereAre(x.n))).join('')}`:''}
     ${d.also.length?`<h3>${DT.also}</h3>${d.also.map(i=>rec(i,'')).join('')}`:''}
     <label for="dn">${DT.note}</label><input id="dn" maxlength="200" value="${esc(c.note)}"></div>
@@ -4246,7 +4246,7 @@ async function showChecks(part,at,title,html){
  */
 function dayLines(c,who=''){
   const rec=(item,sub,right)=>`<div class="rec rtop"><div class="name"><b>${esc(item)}</b><div class="sub">${esc(sub.filter(Boolean).join(' · '))}</div></div><b class="bad">${right}</b></div>`;
-  return [...c.missing.map(m=>rec(m.item,[who,m.why],DT.short(m.std-m.n))), ...c.faults.map(f=>rec(f.item,[who,f.text],DT.broken)), ...(isBadBox(c.box)?[rec(BT.title,[who],CAR_BOX[c.box.state].label)]:[]), ...(c.note?[rec(c.note,[who,c.by+fromUnit(c)],DT.noteOf)]:[])];
+  return [...c.missing.map(m=>rec(m.item,[who,m.why],DT.short(m.std-m.n))), ...c.faults.map(f=>rec(f.item,[who,f.text],DT.broken)), ...(isBadBox(c.box)?[rec(boxName(c.box.kit),[who],CAR_BOX[c.box.state].label)]:[]), ...(c.note?[rec(c.note,[who,c.by+fromUnit(c)],DT.noteOf)]:[])];
 }
 /** @param {object|undefined} c - The check of the chosen team or ambulance. @param {string} name @returns {string} HTML of who made it, when, and all it found, or that there is none. */
 function dayDetail(c,name){
@@ -4285,19 +4285,29 @@ function wireExtras(){ $$('#dx button').forEach(el=>{ el.onclick=()=>setCompany(
    box. The lead gives each ambulance the number of its box once, and soldiers never see it. Boxes in the storage room are counted there. */
 const BT={
   title:'ארגז תספוקת', list:'ארגזי תספוקת', ask:'מה מצב הארגז?', noExp:'חסר תוקף לארגז', filled:'ארגזי התספוקת: המספר מולא לפי מה שרשום היום. החיילים לא רואים את המספר ולא בוחרים אותו.', same:'מולא מהבדיקה הקודמת. לבדוק שזה מה שכתוב על הארגז.',
-  inDaily:'ארגזי התספוקת נבדקים בבדיקה היומית של האמבולנס.', until:exp=>`תוקף ${esc(expText(exp))}`, no:n=>`ארגז ${n}`, noLabel:'ארגז תספוקת מס׳', twice:'אותו ארגז תספוקת מופיע בשני אמבולנסים', car:name=>`אמבולנס ${name}`,
+  inDaily:'ארגזי התספוקת נבדקים בבדיקה היומית של האמבולנס.', othersIn:name=>`${esc(name)}: נבדק בבדיקה היומית של האמבולנס.`, until:exp=>`תוקף ${esc(expText(exp))}`, no:n=>`ארגז ${n}`, noLabel:'ארגז תספוקת מס׳', anyLabel:'ארגז', twice:'אותו ארגז מופיע בשני אמבולנסים', car:name=>`אמבולנס ${name}`,
   closed:(n,all)=>`${n} מתוך ${all} נמצאו סגורים`, shut:'סגור', past:'פג תוקף', never:'עוד לא נבדק', when:at=>`נבדק ${BT.day(at)} ב-${hourOf(at)}`, day:at=>dayOf(at)===dayOf(Date.now())?'היום':dayOf(at)===dayOf(Date.now()-864e5)?'אתמול':`ב-${dateText(dayOf(at),false)}`,
-  bad:(state,name)=>`${BT.title} ${CAR_BOX[state].label}: <bdi>${esc(name)}</bdi>`, store:'במחסן', stored:n=>`${n===1?'ארגז אחד. נספר':`${n} ארגזים. נספרים`} בספירת המחסן.`,
+  bad:(state,name,kit)=>`${esc(boxName(kit))} ${CAR_BOX[state].label}: <bdi>${esc(name)}</bdi>`, store:'במחסן', stored:n=>`${n===1?'ארגז אחד. נספר':`${n} ארגזים. נספרים`} בספירת המחסן.`,
   from:(cars,store)=>[cars&&`${cars} מהבדיקה היומית של האמבולנסים`,store&&`${store} מספירת המחסן`].filter(Boolean).join(', '), left:(name,state)=>`<bdi>${esc(name)}</bdi>: ${CAR_BOX[state].label}, התוכן לא נכנס לסך הכול`,
 };
-/** @returns {object|undefined} The part of the exchange box that is never opened, when the lists have one. An older list counts what is in it. */
-const closedKit=()=>S.cfg?.kits?.tisp?.groups.find(g=>g.closed);
-/** @returns {object|undefined} As closedKit(), when each box belongs to an ambulance and no longer to a person. */
+/** @param {string} [k] - Kit key, the exchange box without one. @returns {object|undefined} The part of this kit that is never opened, when the lists have one. An older list counts what is in it. */
+const closedKit=(k='tisp')=>S.cfg?.kits?.[k]?.groups.find(g=>g.closed);
+/** @returns {object|undefined} As closedKit() for the exchange box, when each box belongs to an ambulance and no longer to a person. */
 const carBox=()=>byUnits()?closedKit():undefined;
-/** @param {{amb?: number}} c - A daily check. @returns {object|undefined} As carBox(), when the lead gave this ambulance a box. */
-const boxIn=c=>{ const no=c.amb&&carOf(c.amb)?.box; return no&&no<=S.cfg.kits.tisp?.n?carBox():undefined; };
+/** @param {{boxKit?: string}} [a] - A listed ambulance. @returns {string} Key of the kit that is its box: the exchange box, unless the lead gave it another kind of closed kit. */
+const boxKind=a=>a?.boxKit||'tisp';
+/** @param {string} [k] - Kit key. @returns {string} What a box of this kind is called, as text. */
+const boxName=k=>!k||k==='tisp'?BT.title:KITS[k]?.label||BT.title;
+/** @param {string} k - Kit key. @returns {string} HTML: where the boxes of this kind that are in ambulances are checked. */
+const inDaily=k=>k==='tisp'?BT.inDaily:BT.othersIn(boxName(k));
+/** @param {{kit?: string}} [box] - From a check. @param {number} n - An ambulance. @returns {boolean} False when it is about another kind of box than the ambulance has now. */
+const isItsBox=(box,n)=>!!box&&(box.kit||'tisp')===boxKind(carOf(n));
+/** @param {{amb?: number}} c - A daily check. @returns {object|undefined} As closedKit() of the box that the lead gave this ambulance, once it goes by platoons. */
+const boxIn=c=>{ const a=c.amb&&carOf(c.amb), k=boxKind(a); return a?.box&&a.box<=KITS[k]?.n&&byUnits()?closedKit(k):undefined; };
+/** @param {{k: string, label: string, n: number}[]} kits - Every kit, with how many there are. @returns {{k: string, label: string, n: number}[]} Those an ambulance can have as its box, the exchange box first. */
+const boxKinds=kits=>kits.filter(x=>x.n>0&&closedKit(x.k)).sort((a,b)=>(b.k==='tisp')-(a.k==='tisp'));
 /** @param {string} k - Kit key. @returns {number[]} The numbers that are counted as kits: all of them, without the boxes that are in ambulances. */
-const looseNos=k=>upTo(KITS[k].n).filter(no=>!(k==='tisp'&&carBox()&&carList().some(a=>a.box===no)));
+const looseNos=k=>upTo(KITS[k].n).filter(no=>!(byUnits()&&closedKit(k)&&carList().some(a=>a.box===no&&boxKind(a)===k)));
 /** Takes the exchange box off this person once it belongs to an ambulance. Never during a count, so that one under way can be finished. Side effects: may write phone storage. */
 function dropBox(){
   let there={}; try{ there=JSON.parse(localStorage.getItem(KEY))?.draft||{}; }catch(e){} // the count may be under way in another open copy
@@ -4315,35 +4325,44 @@ function keepBoxes(list){
 /** @param {number} n - An ambulance. @returns {{state: string, exp: string, by: string, at: string}|undefined} The last thing known about its box in this activation, from the sheet or from this phone. */
 function lastBox(n){
   const own=S.records.filter(r=>r.daily?.box&&r.daily.amb===n).map(r=>({...r.daily.box,by:r.by,at:r.ts}));
-  return [...own,S.boxes[n]].filter(x=>x&&CAR_BOX[x.state]&&new Date(x.at)>=activationAt()).sort((a,b)=>a.at<b.at?-1:1).pop();
+  return [...own,S.boxes[n]].filter(x=>isItsBox(x,n)&&CAR_BOX[x.state]&&new Date(x.at)>=activationAt()).sort((a,b)=>a.at<b.at?-1:1).pop();
 }
 /** @param {object} c - From checkNow(). @returns {string} What still needs an answer about its box, or ''. */
-const boxTodo=c=>!boxIn(c)?'':!CAR_BOX[c.box?.state]?BT.ask:c.box.state==='yes'&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(c.box.exp)?BT.noExp:'';
+const boxTodo=c=>!boxIn(c)?'':!isItsBox(c.box,c.amb)||!CAR_BOX[c.box.state]?BT.ask:c.box.state==='yes'&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(c.box.exp)?BT.noExp:'';
 /** @param {object} c - From checkNow(). @param {object} part - From boxIn(). @returns {string} HTML of its box. The expiry starts with the one of the last check. */
-const carBoxHtml=(c,part)=>`<h3>${BT.title}</h3><div class="sealbox" id="bx" data-seal="${esc(c.box?.state||'')}">${boxAsk(CAR_BOX,'bxe',c.box?.exp??(lastBox(c.amb)?.exp||''),part,`<p class="sub" id="bxf">${BT.same}</p>`)}</div>`;
+const carBoxHtml=(c,part)=>{ const box=isItsBox(c.box,c.amb)?c.box:null; return `<h3>${esc(boxName(boxKind(carOf(c.amb))))}</h3><div class="sealbox" id="bx" data-seal="${esc(box?.state||'')}">${boxAsk(CAR_BOX,'bxe',box?.exp??(lastBox(c.amb)?.exp||''),part,`<p class="sub" id="bxf">${BT.same}</p>`)}</div>`; };
+/** Asks about the box from the start, because the lead gave the ambulance another kind while the old one was on the screen. An answer about one kind must never be kept for the other. @param {object} c - From checkNow(). @param {Function} changed - As for wireCarBox(). Side effects: removes the answer from the check on the phone. */
+function drawBoxAgain(c,changed){
+  const old=$('#bx'), part=boxIn(c); delete c.box; keepCheck(); old.previousElementSibling.remove();
+  old.outerHTML=part?carBoxHtml(c,part):''; if(part) wireCarBox(c,changed);
+  changed();
+}
 /** Wires carBoxHtml(). @param {object} c - From checkNow(). @param {Function} changed - Called after each answer. Side effects: each answer is kept on the phone. */
 function wireCarBox(c,changed){
   const known=lastBox(c.amb)?.exp||'', sb=$('#bx'), field=$('#bxe'), note=()=>$('#bxf').classList.toggle('hidden',!known||field.value!==known);
-  const keep=()=>{ if(checkEnded()) return; c.box={state:sb.dataset.seal,exp:field.value}; keepCheck(); clearErr(); note(); changed(); };
+  const kit=carOf(c.amb)?.boxKit;
+  const keep=()=>{ if(checkEnded()) return; if(carOf(c.amb)?.boxKit!==kit) return drawBoxAgain(c,changed); c.box={state:sb.dataset.seal,exp:field.value,...(kit&&{kit})}; keepCheck(); clearErr(); note(); changed(); };
   wireClosed(sb); sb._u(); note();
   $$('.bst',sb).forEach(b=>b.addEventListener('click',keep)); field.addEventListener('input',keep); field.addEventListener('change',keep);
 }
 /** Draws the boxes in הפלוגה: what is not in order above everything else, and a line for each ambulance. Side effects: fills their places on the lead's screen. */
 function drawBoxes(){
   if(!$('#bxs')) return;
-  const cars=carBox()?byLoc(carList()).flatMap(g=>g.cars).filter(a=>boxIn({amb:a.n})).map(a=>({name:carName(a),box:lastBox(a.n)})):[], bad=cars.filter(x=>isBadBox(x.box)), store=cars.length?looseNos('tisp').length:0;
+  const cars=carBox()?byLoc(carList()).flatMap(g=>g.cars).filter(a=>boxIn({amb:a.n})).map(a=>({name:carName(a),kit:a.boxKit,box:lastBox(a.n)})):[], bad=cars.filter(x=>isBadBox(x.box)), store=cars.length?Object.keys(KITS).filter(k=>closedKit(k)).flatMap(looseNos).length:0;
   const state=({box})=>!box?`<span class="sub">${BT.never}</span>`:isBadBox(box)?`<b class="bad">${CAR_BOX[box.state].label}</b>`:`<span class="${expNear(box.exp)?'bad':'ok'}">${monthsTo(box.exp)<0?BT.past:BT.shut} · ${BT.until(box.exp)}</span>`;
   keepPlace($('#bxs'),()=>{
-    $('#bxr').innerHTML=bad.map(({name,box})=>`<div class="alarm" role="status"><b>${BT.bad(box.state,name)}</b><div>${esc(box.by)}, ${BT.day(box.at)} ב-${hourOf(box.at)}</div></div>`).join('');
-    $('#bxs').innerHTML=cars.length?`<div class="card"><h2>${BT.list}</h2><p class="sub">${BT.closed(cars.filter(x=>x.box?.state==='yes').length,cars.length)}</p>${cars.map(x=>`<div class="row"><div class="rtop"><b><bdi>${esc(x.name)}</bdi></b>${state(x)}</div>${x.box?`<div class="sub">${BT.when(x.box.at)}</div>`:''}</div>`).join('')}${store?`<h3>${BT.store}</h3><p class="sub">${BT.stored(store)}</p>`:''}</div>`:'';
+    $('#bxr').innerHTML=bad.map(({name,box})=>`<div class="alarm" role="status"><b>${BT.bad(box.state,name,box.kit)}</b><div>${esc(box.by)}, ${BT.day(box.at)} ב-${hourOf(box.at)}</div></div>`).join('');
+    $('#bxs').innerHTML=cars.length?`<div class="card"><h2>${BT.list}</h2><p class="sub">${BT.closed(cars.filter(x=>x.box?.state==='yes').length,cars.length)}</p>${cars.map(x=>`<div class="row"><div class="rtop"><b><bdi>${esc(x.name)}</bdi>${x.kit?` · ${esc(boxName(x.kit))}`:''}</b>${state(x)}</div>${x.box?`<div class="sub">${BT.when(x.box.at)}</div>`:''}</div>`).join('')}${store?`<h3>${BT.store}</h3><p class="sub">${BT.stored(store)}</p>`:''}</div>`:'';
   });
 }
 /** @param {object[]} done - Counted kits of one type. @returns {string} Where their counts came from, or '' when none is from a daily check. A count from before the box belonged to an ambulance is from neither. */
 const fromText=done=>{ const cars=done.filter(k=>k.box).length; return cars?BT.from(cars,done.filter(k=>!k.amb).length):''; };
-/** @returns {string} HTML for the summary of the drug count: where the counts of the boxes came from, and which are not in order. */
+/** @returns {string} HTML for the summary of the drug count: where the counts of the boxes came from, and which are not in order. Each kind of box has its own line. */
 function boxesFrom(){
-  const done=tally.kits.filter(k=>k.kit==='tisp'&&isIn(k)), text=fromText(done); if(!text) return '';
-  return `<p class="sub">${BT.list}: ${text}</p>${done.filter(k=>k.box&&k.box!=='yes').map(k=>`<p class="bad"><b>${BT.left(boxCar(k.amb),k.box)}</b></p>`).join('')}`;
+  return Object.keys(KITS).filter(k=>closedKit(k)).map(k=>{
+    const done=tally.kits.filter(x=>x.kit===k&&isIn(x)), text=fromText(done); if(!text) return '';
+    return `<p class="sub">${k==='tisp'?BT.list:esc(boxName(k))}: ${text}</p>${done.filter(x=>x.box&&x.box!=='yes').map(x=>`<p class="bad"><b>${BT.left(boxCar(x.amb),x.box)}</b></p>`).join('')}`;
+  }).join('');
 }
 
 /* ============ THE WEEKLY CHECK ============ */
@@ -5470,7 +5489,7 @@ function platoonCount(j){
   const loose=(title,list)=>list.length?`<h3>${title}</h3>${list.map(k=>lvRec(k.holder||kitsIn(j,[k]),k.holder?esc(kitsIn(j,[k])):'',isDone(k)?LV.wasDone:LV.un,isDone(k)?'ok':'wait')).join('')}`:'';
   const boxes=done.filter(k=>k.amb).map(k=>{
     const bad=isBadBox({state:k.box||'yes'})?[CAR_BOX[k.box].label]:oddLines(k).map(lineText);
-    return lvRec(boxCar(k.amb),sub(BT.title,whenText(k.at),LV.by1(k.by))+bad.map(x=>`<br><b class="bad">${esc(x)}</b>`).join(''),bad.length?LV.notFine:DT.ok,bad.length?'bad':'ok');
+    return lvRec(boxCar(k.amb),sub(boxName(k.kit),whenText(k.at),LV.by1(k.by))+bad.map(x=>`<br><b class="bad">${esc(x)}</b>`).join(''),bad.length?LV.notFine:DT.ok,bad.length?'bad':'ok');
   });
   const people=groupBy(done.filter(k=>!k.amb),k=>`${plainName(k.holder)}|${plainName(k.by)}`).map(([,list])=>{
     const bad=list.flatMap(k=>oddLines(k).map(l=>({status:l.status,text:lineText(l)+(list.length>1?`, ${kitsIn(j,[k])}`:'')}))), {holder,by}=list[0];
@@ -5478,7 +5497,7 @@ function platoonCount(j){
   });
   const free=j.loose.filter(k=>!k.holder), noUnit=j.loose.filter(k=>k.holder&&!k.unit), other=j.loose.filter(k=>k.holder&&k.unit);
   return `<div class="card"><h2>${LV.count}</h2>${j.kits.length?`<div class="tally">${done.length} <small>${ST.counted(j.kits.length)}</small></div><p class="sub">${LV.since(dateText(day,false))}</p>`:`<p class="sub">${LV.nobody}</p>`}
-    ${left.length?`<h3>${LV.notDone}</h3>${groupBy(left.filter(k=>!k.amb),k=>plainName(k.holder)).map(([,list])=>lvRec(list[0].holder,sub(placeIn(j,list[0].holder),kitsIn(j,list)),LV.un,'wait')).join('')}${left.filter(k=>k.amb).map(k=>lvRec(boxCar(k.amb),sub(BT.title,LV.inDaily),LV.un,'wait')).join('')}`:''}
+    ${left.length?`<h3>${LV.notDone}</h3>${groupBy(left.filter(k=>!k.amb),k=>plainName(k.holder)).map(([,list])=>lvRec(list[0].holder,sub(placeIn(j,list[0].holder),kitsIn(j,list)),LV.un,'wait')).join('')}${left.filter(k=>k.amb).map(k=>lvRec(boxCar(k.amb),sub(boxName(k.kit),LV.inDaily),LV.un,'wait')).join('')}`:''}
     ${loose(LV.noUnit,noUnit)}${loose(LV.other,other)}${loose(LV.free,free)}${j.loose.length?`<p class="sub">${LV.looseAbout}</p>`:''}</div>${lvFold('done',LV.done,[...people,...boxes])}`;
 }
 /** @param {object} j - From the sheet. @returns {string} HTML of the daily and weekly checks of the platoon's ambulances, and what they found. */
@@ -5486,10 +5505,10 @@ function platoonChecks(j){
   const now=weekOf(Date.now()), cars=carList().filter(a=>a.loc===j.loc), daily=j.daily.filter(c=>dayOf(c.at)===dayOf(Date.now())), own=j.own.filter(c=>weekOf(c.at)===now), weekly=[...j.weekly.filter(c=>weekOf(c.at)===now),...own];
   const kits=(S.cfg.weekly?.kits||[]).filter(k=>!k.personal), at=(c,x)=>[c.person?ownerOf(c):whose(c),c.kit&&kitName(c,''),x.box].filter(Boolean).join(' · ');
   const tile=a=>{ const c=daily.find(x=>x.team===a.n), n=c&&openItems(c); return `<div class="${!c?'':n?'n':'y'}"><bdi>${esc(carName(a))}</bdi> · ${esc(a.type)}<small>${!c?LV.notYet:n?WT.todo(n):DT.ok}</small></div>`; };
-  const lacks=lacksByTeam(weekly,daily), lines=part=>lacks.flatMap(t=>t[part].map(x=>lackRec(x,t.whose))), boxes=state=>daily.filter(c=>isBadBox(c.box)&&(c.box.state==='no')===state).map(c=>lvRec(BT.title,esc(whose(c)),CAR_BOX[c.box.state].label,'bad'));
+  const lacks=lacksByTeam(weekly,daily), lines=part=>lacks.flatMap(t=>t[part].map(x=>lackRec(x,t.whose))), boxes=state=>daily.filter(c=>isBadBox(c.box)&&(c.box.state==='no')===state).map(c=>lvRec(boxName(c.box.kit),esc(whose(c)),CAR_BOX[c.box.state].label,'bad'));
   const lackWeek=lines('weekly'), lackDay=[...lines('daily'),...boxes(false)];
   const faults=[...[...weekly,...daily].flatMap(c=>c.faults.map(f=>lvRec(f.item,esc(at(c,f)),f.text,'bad'))),...boxes(true)];
-  const near=[...j.exps.filter(c=>!weekKit(c.kit)?.personal),...j.own].flatMap(c=>(c.exps||[]).filter(x=>expNear(x.exp)).map(x=>({x,at:at(c,x)}))).concat(daily.filter(c=>expNear(c.box?.exp)).map(c=>({x:{item:BT.title,exp:c.box.exp},at:whose(c)}))).sort((a,b)=>a.x.exp<b.x.exp?-1:1);
+  const near=[...j.exps.filter(c=>!weekKit(c.kit)?.personal),...j.own].flatMap(c=>(c.exps||[]).filter(x=>expNear(x.exp)).map(x=>({x,at:at(c,x)}))).concat(daily.filter(c=>expNear(c.box?.exp)).map(c=>({x:{item:boxName(c.box.kit),exp:c.box.exp},at:whose(c)}))).sort((a,b)=>a.x.exp<b.x.exp?-1:1);
   return `<div class="card"><h2>${LV.daily}</h2><div class="crews two">${cars.map(tile).join('')}</div></div>
     ${kits.length?`<div class="card"><h2>${LV.weekly}</h2><table class="weeks"><thead><tr><th>${MT.one}</th>${kits.map(k=>`<th>${esc(k.short)}</th>`).join('')}</tr></thead><tbody>${cars.map(a=>`<tr><th class="car">${esc(carName(a))}</th>${kits.map(k=>weekCell(weekly.filter(c=>c.team===a.n),a.type,k)).join('')}</tr>`).join('')}</tbody></table></div>`:''}
     ${foldHtml('lv lacks',`<h2>${LV.lacks} (${lackWeek.length+lackDay.length})</h2>`,`<p class="sub">${LV.only}</p>${fromHtml(WT.fromWeek,lackWeek)}${fromHtml(WT.fromDay,lackDay)}`,'card')}
@@ -5751,7 +5770,7 @@ function wireUnitNote(){
 
 /* ---- the lead's list ---- */
 /** @param {object} a @returns {object} An ambulance as it is sent. */
-const carOut=({n,car,type,bag,box,loc})=>({n,car:car.trim(),type,bag,...(box&&{box}),loc});
+const carOut=({n,car,type,bag,box,boxKit,loc})=>({n,car:car.trim(),type,bag,...(box&&{box}),...(box&&boxKinds(Object.entries(KITS).map(([k,{n}])=>({k,n}))).length>1&&{boxKit:boxKit||''}),loc});
 /**
  * The platoons of each place as the lead changes them.
  * @param {object[]} sites - As sitesNow(), or none. @param {string[]} locs - Every place. @param {Object<string, number[]>} [pairs] - The platoons that take turns in a place, when the receiver knows them.
@@ -5768,23 +5787,34 @@ function siteHtml(x,first){
     +(first&&x.now?`<label>${UT.since}<input type="date" data-f="since" max="${dayOf(Date.now())}" value="${esc(x.since)}"></label><p class="sub">${UT.sinceAbout}</p>`:'');
 }
 /** @param {object} a - An ambulance. @param {number} unit - Its platoon, or 0. @param {object[]} [list] - As for carName(). @returns {string} HTML of it in one line, with the team it was. */
-const carLine=(a,unit,list)=>`<div>${a.teams?`${UT.team(a.teams)} ← `:''}${unit?`<b><bdi>${esc(carName(a,unit,list))}</bdi></b> · `:''}${esc(a.type)} · ${UT.car} <bdi>${esc(a.car)}</bdi> · ${a.bag?MT.bag(a.bag):UT.noBag}${a.box?` · ${BT.no(a.box)}`:''}</div>`;
+const carLine=(a,unit,list)=>`<div>${a.teams?`${UT.team(a.teams)} ← `:''}${unit?`<b><bdi>${esc(carName(a,unit,list))}</bdi></b> · `:''}${esc(a.type)} · ${UT.car} <bdi>${esc(a.car)}</bdi> · ${a.bag?MT.bag(a.bag):UT.noBag}${a.box?` · ${a.boxKit?esc(`${boxName(a.boxKit)} ${a.box}`):BT.no(a.box)}`:''}</div>`;
+/** @param {{box?: number, boxKit?: string}} a - An ambulance. @param {object[]} boxes - From boxKinds(). @returns {string} Its box as the lead chooses it: a number, after the name when it is not an exchange box. '' when it has none. */
+const boxText=(a,boxes)=>!a.box?'':boxKind(a)==='tisp'?String(a.box):`${boxes.find(x=>x.k===a.boxKit)?.label||boxName(a.boxKit)} ${a.box}`;
+/** @param {{box?: number, boxKit?: string}} a - An ambulance. @returns {string} Its box as the value of an option: a number, after the key of its kit when it is not an exchange box. '' when it has none. */
+const boxValue=a=>!a.box?'':boxKind(a)==='tisp'?String(a.box):`${a.boxKit}|${a.box}`;
+/** @param {object} a - An ambulance, changed here. @param {string} value - From boxValue(). */
+function setBox(a,value){ const [no,kit]=value.split('|').reverse(); delete a.boxKit; a.box=+no; if(kit) a.boxKit=kit; }
+/** @param {object[]} list - The ambulances. @param {object[]} boxes - From boxKinds(). @returns {object} The box of a second ALS ambulance: a free one of the other kind, because those ambulances came with it. Otherwise no box, because a free number of an exchange box may be of one in the storage room. */
+function extraBox(list,boxes){
+  const kind=boxes.find(x=>x.k!=='tisp'), no=kind&&upTo(kind.n).find(n=>!list.some(a=>a.boxKit===kind.k&&a.box===n));
+  return no?{box:no,boxKit:kind.k}:{box:0};
+}
 /**
  * The platoons and the ambulances for changing, by place.
- * @param {{list: object[], sites: object[], locs: string[], bags: number, boxes: number, first?: boolean, shut?: boolean}} o - The ambulances, as carList(), with `teams` when they were filled in from the checks. The platoons, from editSites(). The places, the highest bag number, and how many exchange boxes there are.
+ * @param {{list: object[], sites: object[], locs: string[], bags: number, boxes: object[], first?: boolean, shut?: boolean}} o - The ambulances, as carList(), with `teams` when they were filled in from the checks. The platoons, from editSites(). The places, the highest bag number, and the kinds of boxes, from boxKinds().
  *   `first` as for siteHtml(). `shut` shows the ambulances without fields.
  * @param {Function} [extra] - HTML beside a place, by its index and name.
  * @returns {string} HTML.
  */
 function fleetHtml({list,sites,locs,bags,boxes,first,shut},extra=()=>''){
-  const pick=(i,f,label,options,now)=>`<div><label for="f${f}${i}">${label}</label><select id="f${f}${i}" data-f="${f}"><option value="">—</option>${options.map(o=>`<option ${String(o)===String(now||'')?'selected':''}>${o}</option>`).join('')}</select></div>`;
+  const pick=(i,f,label,options,now)=>`<div><label for="f${f}${i}">${label}</label><select id="f${f}${i}" data-f="${f}"><option value="">—</option>${options.map(o=>o.text?o:{text:o,value:o}).map(({text,value})=>`<option value="${esc(value)}" ${String(value)===String(now||'')?'selected':''}>${esc(text)}</option>`).join('')}</select></div>`;
   const unitAt=loc=>sites.find(x=>x.loc===loc)?.now||0;
   const row=a=>{ const i=list.indexOf(a), nos=Array.from({length:Math.max(bags,a.bag||0)},(_,x)=>x+1), name=unitAt(a.loc)&&a.type?carName(a,unitAt(a.loc),list):'';
-    return `<div class="fcar" data-i="${i}"><div class="amrow ${boxes?'boxed':''}"><div><label for="fcar${i}">${MT.car}</label><input id="fcar${i}" data-f="car" maxlength="20" autocomplete="off" value="${esc(a.car)}"></div>${pick(i,'type',MT.type,Object.keys(DT.types),a.type)}${pick(i,'bag',MT.bagNoLabel,nos,a.bag)}${boxes?pick(i,'box',BT.noLabel,upTo(boxes),a.box):''}</div>
+    return `<div class="fcar" data-i="${i}"><div class="amrow ${boxes.length?'boxed':''}"><div><label for="fcar${i}">${MT.car}</label><input id="fcar${i}" data-f="car" maxlength="20" autocomplete="off" value="${esc(a.car)}"></div>${pick(i,'type',MT.type,Object.keys(DT.types),a.type)}${pick(i,'bag',MT.bagNoLabel,nos,a.bag)}${boxes.length?pick(i,'box',boxes.length>1?BT.anyLabel:BT.noLabel,boxes.flatMap(x=>upTo(x.n).map(no=>({box:no,boxKit:x.k})).map(b=>({text:boxText(b,boxes),value:boxValue(b)}))),boxValue(a)):''}</div>
       <div class="amend"><span>${[name&&`<b><bdi>${name}</bdi></b>`,a.teams&&MT.from(a.teams)].filter(Boolean).join(' · ')}</span>${locs.length>1||!locs.includes(a.loc)?`<select data-f="loc" aria-label="${MT.other}"><option value="">${locs.includes(a.loc)?MT.other:MT.pickLoc}</option>${locs.filter(l=>l!==a.loc).map(l=>`<option>${esc(l)}</option>`).join('')}</select>`:''}<button type="button" class="lotdel rm">${MT.remove}</button></div></div>`; };
   const spot=({loc,cars})=>`<div class="spot" data-at="${esc(loc)}"><div class="rtop"><b>📍 ${esc(loc||MT.noLoc)}</b>${loc?extra(locs.indexOf(loc),loc):''}</div>${loc&&cars.length?siteHtml(sites.find(x=>x.loc===loc),first):''}
     ${shut?`<div class="sub">${cars.map(a=>carLine(a,unitAt(loc),list)).join('')}</div>`:cars.map(row).join('')}${loc&&!shut&&cars.length<MAX_CARS?`<button type="button" class="soft lotadd" data-l="${esc(loc)}" style="width:100%">${MT.add}</button>`:''}</div>`;
-  return byLoc(list,locs).map(spot).join('')+(boxes&&!shut?`<p class="sub">${BT.filled}</p>`:'');
+  return byLoc(list,locs).map(spot).join('')+(boxes.length&&!shut?`<p class="sub">${BT.filled}</p>`:'');
 }
 /**
  * Puts an ambulance that changed its type or place after the other ALS one there, so that the one that was there stays A. One that is back where it was saved gets its old place in the order, so that undoing a mistake renames nobody.
@@ -5798,24 +5828,26 @@ function joinTwins(list,a){
 }
 /**
  * Wires fleetHtml().
- * @param {HTMLElement} box @param {{list: object[], sites: object[], bags: number}} o - The ambulances and the platoons, changed here, and the highest bag number. A new ambulance starts with no box, because a free number may be of one in the storage room.
+ * @param {HTMLElement} box @param {{list: object[], sites: object[], bags: number, boxes: object[]}} o - The ambulances and the platoons, changed here, the highest bag number and the kinds of boxes. For the box of a new ambulance see extraBox().
  * @param {Function} draw - Draws it again after a change that shows elsewhere too.
  */
-function wireFleet(box,{list,sites,bags},draw){
+function wireFleet(box,{list,sites,bags,boxes},draw){
   const siteBy=el=>sites.find(x=>x.loc===el.closest('.spot').dataset.at), again=()=>keepPlace(box,draw);
   box.oninput=box.onchange=e=>{
     const f=e.target.dataset.f, a=list[e.target.closest('.fcar')?.dataset.i]; if(!f) return;
     if(!a){ if(e.type==='change') setSite(siteBy(e.target),f,e.target.value,again); return; }
     const joined=()=>{ joinTwins(list,a); again(); };
     if(f==='loc'){ if(e.type==='change'&&e.target.value){ a.loc=e.target.value; joined(); } return; }
-    a[f]=['bag','box'].includes(f)?+e.target.value:e.target.value; if(f==='type'&&e.type==='change') joined();
+    if(f==='box') return setBox(a,e.target.value);
+    a[f]=f==='bag'?+e.target.value:e.target.value; if(f==='type'&&e.type==='change') joined();
   };
   $$('[data-now]',box).forEach(b=>b.onclick=()=>{ siteBy(b).now=+b.dataset.now; again(); });
   $$('[data-pair]',box).forEach(b=>b.onclick=()=>{ const x=siteBy(b); x.open=true; if(!x.now) x.units=[0,0]; again(); });
   $$('.rm',box).forEach(b=>b.onclick=()=>{ list.splice(+b.closest('.fcar').dataset.i,1); draw(); });
   $$('[data-l]',box).forEach(b=>b.onclick=()=>{
     const used=new Set(list.map(a=>a.bag)), bag=upTo(bags).find(n=>!used.has(n))||0, there=list.filter(a=>a.loc===b.dataset.l);
-    list.push({n:0,car:'',type:there.length?Object.keys(LETTERS).find(t=>!there.some(a=>a.type===t))||'ALS':'',bag,box:0,loc:b.dataset.l}); draw(); $(`#fcar${list.length-1}`).focus();
+    const type=there.length?Object.keys(LETTERS).find(t=>!there.some(a=>a.type===t))||'ALS':'';
+    list.push({n:0,car:'',type,bag,...(there.some(a=>a.type===type)?extraBox(list,boxes):{box:0}),loc:b.dataset.l}); draw(); $(`#fcar${list.length-1}`).focus();
   });
 }
 /** Keeps a change of a place's platoons. @param {object} x - From editSites(). @param {string} f - now, other or since. @param {string} value @param {Function} draw Side effects: changes x, and draws it again when names change. */
@@ -5832,7 +5864,7 @@ const spotOf=loc=>$$('.spot').find(el=>el.dataset.at===loc);
 function fleetError(list,sites,locs){
   if(!list.length) return {i:-1,text:MT.noCars};
   const again=(get,i)=>list.findIndex(a=>get(a)===get(list[i]))<i;
-  const tests=[[a=>!a.car.trim(),MT.noNo],[(a,i)=>again(x=>carKey(x.car),i),MT.twice],[a=>!DT.types[a.type],MT.noType],[a=>!locs.includes(a.loc),MT.needLoc],[a=>twinsBefore(a,list).length>=LETTERS[a.type].length,UT.sameType],[(a,i)=>!!a.bag&&again(x=>x.bag,i),MT.bagTwice],[(a,i)=>!!a.box&&again(x=>x.box,i),BT.twice]];
+  const tests=[[a=>!a.car.trim(),MT.noNo],[(a,i)=>again(x=>carKey(x.car),i),MT.twice],[a=>!DT.types[a.type],MT.noType],[a=>!locs.includes(a.loc),MT.needLoc],[a=>twinsBefore(a,list).length>=LETTERS[a.type].length,UT.sameType],[(a,i)=>!!a.bag&&again(x=>x.bag,i),MT.bagTwice],[(a,i)=>!!a.box&&again(x=>`${boxKind(x)}|${x.box}`,i),BT.twice]];
   for(const [bad,text] of tests){ const i=list.findIndex(bad); if(i>=0) return {i,text}; }
   const seen=new Set();
   for(const x of sitesOut(sites,list)){
@@ -5850,7 +5882,7 @@ let unclear=[];
 /* The ambulances as the sheet last offered them to the lead: with a box for each one that has none. */
 let offered=[];
 /** @returns {object[]} A copy of the listed ambulances to change. One with no box gets the offered one, because every ambulance has a box. The lead sees it before it is saved. */
-const carsToEdit=()=>carList().map(a=>{ const box=a.box||offered.find(x=>x.n===a.n)?.box; return {...a,...(box?{box}:{})}; });
+const carsToEdit=()=>carList().map(a=>{ const {box,boxKit}=(a.box?a:offered.find(x=>x.n===a.n))||{}; return {...a,...(box&&{box}),...(box&&boxKit&&{boxKit})}; });
 /** @returns {string[]} The places an ambulance can be in. */
 const carLocs=()=>LOCS.filter(l=>!isStore(l));
 /** Shows the lead the ambulances and where they are. Side effects: fills its place on the הפלוגה screen, and asks the sheet for checks that fit none. */
@@ -5900,10 +5932,10 @@ function vFleet(){
 }
 /** The platoons and the ambulances. @param {HTMLElement} box @param {HTMLButtonElement} next Side effects: fills the box and changes `fleet`. */
 function fleetList(box,next){
-  const {list,sites,first}=fleet, locs=carLocs(), bags=Math.max(...BAGS.map(k=>KITS[k].n)), boxes=closedKit()?KITS.tisp.n:0, filled=list.some(a=>a.teams);
+  const {list,sites,first}=fleet, locs=carLocs(), bags=Math.max(...BAGS.map(k=>KITS[k].n)), boxes=boxKinds(Object.entries(KITS).map(([k,{label,n}])=>({k,label,n}))), filled=list.some(a=>a.teams);
   const draw=()=>{
     box.innerHTML=`${first?`<p class="sub">${filled?MT.filled:MT.kept}</p>`:`<p class="sub">${MT.editAbout}</p>`}${fleetHtml({list,sites,locs,bags,boxes,first,shut:fleet.shut})}${fleet.shut?`<button type="button" class="link" id="fo" style="min-height:44px">${UT.open}</button>`:''}${first?`<div class="okmsg">${UT.kept}</div>`:''}`;
-    wireFleet(box,{list,sites,bags},draw); if($('#fo')) $('#fo').onclick=()=>{ fleet.shut=false; draw(); };
+    wireFleet(box,{list,sites,bags,boxes},draw); if($('#fo')) $('#fo').onclick=()=>{ fleet.shut=false; draw(); };
   };
   draw(); next.textContent=first?UT.move:MT.save;
   next.onclick=async()=>{
@@ -6121,10 +6153,10 @@ function startKits(box,next){
   });
   next.onclick=()=>{ clearErr(); const bad=start.kits.findIndex(x=>x.n===null); if(bad>=0) return errAt(next,WHOLE,$$('.step',box)[bad]); vStart(2); };
 }
-/** @returns {number} How many exchange boxes the company will have, when each belongs to an ambulance. */
-const startBoxes=()=>closedKit()?start.kits.find(x=>x.k==='tisp').n:0;
+/** @returns {object[]} The boxes the company will have, as boxKinds(), when each belongs to an ambulance. */
+const startBoxes=()=>boxKinds(start.kits);
 /** @returns {object[]} The ambulances of the setup, without box numbers that the company will not have. They are kept in `start`, because the number of boxes can still be corrected. */
-const startCars=()=>start.cars.list.map(a=>a.box>startBoxes()?{...a,box:0}:a);
+const startCars=()=>start.cars.list.map(a=>a.box>(startBoxes().find(x=>x.k===boxKind(a))?.n||0)?{...a,box:0}:a);
 /** Step 2: the places soldiers choose from, with the platoons and the ambulances of each. @param {HTMLElement} box @param {HTMLButtonElement} next Side effects: fills the box and changes `start`. */
 function startPlaces(box,next){
   const {cars,locs}=start, bags=Math.max(...start.kits.filter(x=>BAGS.includes(x.k)).map(x=>x.n)), boxes=startBoxes(), draw=()=>startPlaces(box,next);
@@ -6135,7 +6167,7 @@ function startPlaces(box,next){
   const take=()=>{ const l=$('#nl').value.trim(); if(l&&!isStore(l)&&!locs.includes(l)){ locs.push(l); cars?.sites.push(...editSites([],[l])); } };
   $$('.lx',box).forEach(b=>b.onclick=()=>{ const i=+b.dataset.i, [gone]=locs.splice(i,1); if(cars){ cars.sites.splice(i,1); cars.list.filter(a=>a.loc===gone).forEach(a=>{ a.loc=''; }); } draw(); });
   $('#la').onclick=()=>{ take(); draw(); };
-  if(cars) wireFleet($('#fl'),{...cars,bags},draw);
+  if(cars) wireFleet($('#fl'),{...cars,bags,boxes},draw);
   next.onclick=()=>{
     clearErr(); take(); if(!locs.length) return errAt(next,AT.noPlace,$('#nl')); // a place typed and not added would otherwise be lost
     const bad=cars?.list.length&&fleetError(cars.list,cars.sites,locs); if(bad){ draw(); return errAt(next,bad.text,bad.loc?spotOf(bad.loc):rowOf(bad.i)); }

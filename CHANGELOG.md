@@ -5,6 +5,7 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 ## Version 54
 
 - A platoon can have a second ALS ambulance, named C: 1A and 1C are ALS, and 1B is BLS. The lead adds it in הפלוגה, under "שינוי לבנה, רכב או מספר תיק", with "+ אמבולנס". The names, checks and expiries of the other ambulances stay as they were.
+- An ambulance can have another kind of closed box in the place of the exchange box, with its own drugs. The daily check asks about it by its name.
 
 ## Version 53
 

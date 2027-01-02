@@ -125,7 +125,7 @@ function leadReply(r, body) {
   if (body.action === 'leadHolders') return leadHolders(r); // only a question, so tests that look for changes do not see it
   if (body.action === 'leadCount') return leadCount(r);
   if (body.action === 'leadRoom') return leadRoom(r);
-  if (body.action === 'leadCars') { const list = body.list || (r.company.cars.list.length ? r.company.cars.list.map(a => (a.box || !r.freeBoxes[a.n] ? a : { ...a, box: r.freeBoxes[a.n] })) : r.suggested); return { ok: true, list, pairs: r.pairs, unclear: unclearIn(r, list) }; }
+  if (body.action === 'leadCars') { const list = body.list || (r.company.cars.list.length ? r.company.cars.list.map(a => (a.box || !r.freeBoxes[a.n] ? a : { ...a, ...(r.freeBoxes[a.n].box ? r.freeBoxes[a.n] : { box: r.freeBoxes[a.n] }) })) : r.suggested); return { ok: true, list, pairs: r.pairs, unclear: unclearIn(r, list) }; }
   if (body.action === 'leadPeople') return people(r);
   if (body.action === 'leadLacks') return leadLacks(r);
   r.lead.push(body);
@@ -155,7 +155,7 @@ function holdReply(r, body) {
   if (body.action === 'holders') return { ok: true, holders: r.holds.filter(h => h.kit === body.kit && h.by && h.part === 'drugs').map(h => ({ no: h.no, by: h.by })) };
   if (body.act < (r.company?.activation?.at || 0)) return { ok: true, again: true };
   notePerson(r, body);
-  if (boxed(r)) body.kits = body.kits.filter(k => k.kit !== r.config.kits.tisp.name); // the box belongs to an ambulance
+  if (boxed(r)) body.kits = body.kits.filter(k => !Object.values(r.config.kits).some(K => K.name === k.kit && K.groups[0].closed)); // a box belongs to an ambulance
   const { by, phone, loc, unit } = body, who = { by, phone, loc, ...(unit && { unit }) }, own = h => h.phone === phone, at = k => r.holds.find(h => sameHold(h, k));
   const put = (k, holder) => { const h = at(k); if (h) Object.assign(h, holder, { at: clockOf(r) }); else r.holds.push({ kit: k.kit, no: k.no, part: k.part, ...holder, at: clockOf(r) }); };
   const release = h => Object.assign(h, { by: '', phone: '', at: clockOf(r) });
@@ -228,7 +228,7 @@ function passHolds(r, records) {
  */
 function leadCount(r) {
   const kits = Object.entries(r.config.kits).flatMap(([kit, K]) => Array.from({ length: K.n }, (_, i) => {
-    const no = i + 1, h = r.holds.find(x => x.by && sameHold(x, { kit: K.name, no })), car = kit === 'tisp' && boxed(r) ? r.company.cars.list.find(a => a.box === no) : null;
+    const no = i + 1, h = r.holds.find(x => x.by && sameHold(x, { kit: K.name, no })), car = K.groups[0].closed && boxed(r) ? r.company.cars.list.find(a => a.box === no && (a.boxKit || 'tisp') === kit) : null;
     const c = [...r.log, ...boxCounts(r)].filter(x => x.kit === K.name && +x.no === no && x.rows?.length).sort((a, b) => (a.ts < b.ts ? 1 : -1))[0];
     const lines = (c?.rows || []).map(l => ({ sub: l.sub, drug: l.drug, count: l.count, std: l.tak, status: l.status }));
     return { kit, no, holder: h?.by || '', place: h?.loc || '', by: c?.by || '', at: c ? new Date(c.ts).toISOString() : '', loc: c?.loc || '', lines, ...(car && { amb: car.n, place: car.loc }), ...(c?.box && { box: c.box }) };
@@ -240,9 +240,9 @@ function leadCount(r) {
 const boxed = r => !!(r.company?.cars?.on && r.company.cars.sites && r.config.kits.tisp?.groups[0].closed);
 /** @param {object} r - The stand-in receiver. @returns {object[]} The drug counts that Code.js makes of what the daily checks say about the boxes. */
 const boxCounts = r => !boxed(r) ? [] : r.log.filter(x => x.daily?.box).flatMap(x => {
-  const { state, exp } = x.daily.box, a = r.company.cars.list.find(y => y.n === carOf(r.company.cars.list, x.daily)), K = r.config.kits.tisp;
+  const { state, exp } = x.daily.box, a = r.company.cars.list.find(y => y.n === carOf(r.company.cars.list, x.daily)), K = r.config.kits[a?.boxKit || 'tisp'];
   const status = { given: 'חסר', no: 'בבדיקה', gone: 'חסר' }[state] || 'תקין';
-  return a?.box ? [{ kit: K.name, no: a.box, ts: x.ts, by: x.by, loc: a.loc, box: state, rows: K.groups[0].rows.map(d => ({ sub: '', drug: d.drug, tak: d.pk, count: state === 'yes' ? d.pk : 0, exp, status })) }] : [];
+  return a?.box && (x.daily.box.kit || 'tisp') === (a.boxKit || 'tisp') ? [{ kit: K.name, no: a.box, ts: x.ts, by: x.by, loc: a.loc, box: state, rows: K.groups[0].rows.map(d => ({ sub: '', drug: d.drug, tak: d.pk, count: state === 'yes' ? d.pk : 0, exp, status })) }] : [];
 });
 /** @param {object} r - The stand-in receiver. @returns {object[]} The last thing known about each ambulance's box, as Code.js returns it, with the checks of today. */
 function boxesReply(r) {

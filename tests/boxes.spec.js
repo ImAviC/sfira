@@ -157,7 +157,7 @@ test('the lead gives each ambulance its box, once', async ({ phone, receiver }) 
   await expect(box(0)).toHaveValue('1');
   await box(2).selectOption('1');
   await phone.page.click('#nx');
-  await expect(phone.error()).toContainText('אותו ארגז תספוקת מופיע בשני אמבולנסים');
+  await expect(phone.error()).toContainText('אותו ארגז מופיע בשני אמבולנסים');
   await box(2).selectOption('3');
   await phone.page.click('#nx');
   await expect.poll(() => receiver.company.cars.list.map(a => a.box)).toEqual([1, 2, 3]);
@@ -250,4 +250,85 @@ test('an ambulance with no box is offered one, and the lead sees it before it is
   expect(receiver.company.cars.list.map(a => a.box)).toEqual([1, 2, undefined]);
   await phone.page.click('#nx');
   await expect.poll(() => receiver.company.cars.list.map(a => a.box)).toEqual([1, 2, 3]);
+});
+
+/** Adds another kind of closed box to the lists, as the box of ambulance 3 and with one more that is free. @param {object} receiver */
+function otherKind(receiver) {
+  receiver.config.kits.other = { name: 'ערכת דמה 6', label: 'דמה 6', mkt: 'TEST-6', n: 2, groups: [{ sub: '', label: 'ארגז סגור', closed: NOTE, sealed: true, units: 1, unitName: 'ארגז', rows: [{ drug: 'פריט א', pk: 7 }] }] };
+  platoons(receiver);
+  Object.assign(receiver.company.cars.list[2], { box: 1, boxKit: 'other' });
+}
+
+test('another kind of box is checked by its own name, and counted with its own contents', async ({ phone, receiver }) => {
+  await phone.start(); otherKind(receiver);
+  receiver.log.push(report('old', 3, { state: 'yes', exp: month(20) }, DAY)); // of the exchange box it had before
+  await phone.reopen();
+  await toBox(phone, 3);
+  await expect(phone.page.locator('main')).toContainText('דמה 6');
+  await expect(phone.page.locator('main')).not.toContainText('ארגז תספוקת');
+  await phone.page.click('#bx [data-s="yes"]');
+  await expect(phone.page.locator('#bxe')).toHaveValue('');
+  await phone.page.fill('#bxe', month(9));
+  await finish(phone);
+  await expect.poll(() => receiver.log.at(-1).daily.box).toEqual({ state: 'yes', exp: month(9), kit: 'other' });
+});
+
+test('the lead sees the other kind of box by its name, and in the summary with its own drugs', async ({ phone, receiver }) => {
+  otherKind(receiver);
+  receiver.log.push(report('a', 1, { state: 'yes', exp: month(9) }), report('b', 3, { state: 'given', exp: '', kit: 'other' }));
+  await phone.start(LEAD); await phone.tab('company');
+  await expect(phone.page.locator('#bxr')).toContainText('דמה 6 נמסר לצוות אחר: 3A');
+  await expect(phone.page.locator('#bxs .row').nth(2)).toContainText('3A · דמה 6');
+});
+
+test('a second ALS ambulance starts with a free box of the other kind, and the lead can change it', async ({ phone, receiver }) => {
+  otherKind(receiver);
+  await phone.start(LEAD); await phone.tab('company');
+  await phone.page.click('#ce');
+  const box = i => phone.page.locator(`.fcar[data-i="${i}"] [data-f="box"]`);
+  await expect(box(2)).toHaveValue('other|1');
+  await phone.page.click('[data-l="אתר א"]');
+  await expect(box(3)).toHaveValue('other|2');
+  await box(3).selectOption('דמה 6 1');
+  await phone.page.fill('#fcar3', '11-004');
+  await phone.page.click('#nx');
+  await expect(phone.error()).toContainText('אותו ארגז');
+  await box(3).selectOption('דמה 6 2');
+  await box(2).selectOption('1');
+  await phone.page.click('#nx');
+  await expect(phone.error()).toContainText('אותו ארגז');
+  await box(2).selectOption('3');
+  await phone.page.click('#nx');
+  await expect.poll(() => receiver.company.cars.list.map(a => [a.box, a.boxKit])).toEqual([[1, ''], [2, ''], [3, ''], [2, 'other']]);
+});
+
+test('a box that the lead changed during the check is asked about again, never kept for the other kind', async ({ phone, receiver }) => {
+  await phone.start(); otherKind(receiver); delete receiver.company.cars.list[2].boxKit; await phone.reopen();
+  await toBox(phone, 3);
+  await expect(phone.page.locator('main')).toContainText('ארגז תספוקת');
+  await phone.page.click('#bx [data-s="yes"]');
+  receiver.company.cars.list[2].boxKit = 'other'; receiver.company.cars.rev++;
+  await phone.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(async () => (await company(phone)).cars.list[2].boxKit).toBe('other');
+  await phone.page.fill('#bxe', month(9));
+  await expect(phone.page.locator('main')).toContainText('דמה 6');
+  await expect(phone.page.locator('#bxe')).toHaveValue('');
+  await phone.page.click('#go');
+  await expect(phone.error()).toContainText('מה מצב הארגז?');
+  await phone.page.click('#bx [data-s="given"]');
+  await finish(phone);
+  await expect.poll(() => receiver.log.at(-1)?.daily.box).toEqual({ state: 'given', exp: '', kit: 'other' });
+});
+
+test('a name with markup is shown as text, and its box is still the one that was chosen', async ({ phone, receiver }) => {
+  otherKind(receiver); receiver.config.kits.other.label = 'א  <b>ב</b>';
+  delete receiver.company.cars.list[1].box; receiver.freeBoxes = { 2: { box: 2, boxKit: 'other' } };
+  await phone.start(LEAD); await phone.tab('company');
+  await phone.page.click('#ce');
+  const box = phone.page.locator('.fcar[data-i="1"] [data-f="box"]');
+  await expect(box.locator('option[value="other|2"]')).toContainText('<b>ב</b>');
+  await expect(box).toHaveValue('other|2'); // offered
+  await box.selectOption('2'); await box.selectOption('other|2');
+  await phone.page.click('#nx');
+  await expect.poll(() => receiver.company.cars.list[1]).toMatchObject({ box: 2, boxKit: 'other' });
 });
