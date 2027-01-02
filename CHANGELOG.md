@@ -2,6 +2,10 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 54
+
+- A platoon can have a second ALS ambulance, named C: 1A and 1C are ALS, and 1B is BLS. The lead adds it in הפלוגה, under "שינוי לבנה, רכב או מספר תיק", with "+ אמבולנס". The names, checks and expiries of the other ambulances stay as they were.
+
 ## Version 53
 
 - Nothing changes for soldiers. The app can now serve several companies at once: the access code decides which company a phone belongs to, and each has its own sheet.

@@ -161,6 +161,7 @@ summary{cursor:pointer;min-height:32px}
 .yn .n{background:var(--badbg);border-color:var(--bad);color:var(--badink);font-weight:700}
 .ask{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--bg);border-radius:8px;padding:6px 10px;margin-top:8px;font-size:15px}
 .crews{grid-template-columns:repeat(4,1fr)}
+.crews.trio{grid-template-columns:repeat(3,1fr)}
 .crews button{padding:6px 2px;font-weight:600}
 .crews>div{border:1px solid var(--line);border-radius:10px;padding:6px 2px;text-align:center;font-weight:600}
 .crews button.open{outline:3px solid var(--pri);outline-offset:-1px}
@@ -332,7 +333,7 @@ body.inner{padding-bottom:env(safe-area-inset-bottom)}
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='53';
+const VER='54';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -4261,7 +4262,8 @@ function dayHtml(wait,checks){
   const detail=(teams,name)=>teams.includes(chosen)?dayDetail(of.get(chosen),name(chosen)):'';
   const teams=Array.from({length:all},(_,i)=>i+1), typed=n=>{ const c=of.get(n); return [`${DT.team} ${n}`,c?.type,c?.car].filter(Boolean).join(' · '); }, listed=n=>{ const a=carOf(n); return [...new Set([carName(a),a.type,a.car])].join(' · '); };
   const placed=()=>byLoc(carList()).map(({loc,cars})=>`<h3>${placeName(loc)}</h3><div class="crews two">${cars.map(a=>crew(a.n,`<bdi>${esc(carName(a))}</bdi> · ${esc(a.type)}`,MT.none)).join('')}</div>${detail(cars.map(a=>a.n),listed)}`).join('');
-  const grid=(tiles,below)=>`<div class="chips crews">${tiles.join('')}</div>${below}`;
+  const trio=byUnits()&&sitesNow().every(x=>carList().filter(a=>a.loc===x.loc).length===MAX_CARS); // then each platoon has a line of its own
+  const grid=(tiles,below)=>`<div class="chips crews${trio?' trio':''}">${tiles.join('')}</div>${below}`;
   const crews=byUnits()?grid(byName(carList()).map(a=>crew(a.n,`<bdi>${esc(carName(a))}</bdi>`,MT.none)),detail(carList().map(a=>a.n),n=>`${listed(n)} · ${carOf(n).loc}`))
     :byPlace()?placed():grid(teams.map(n=>crew(n)),detail(teams,typed));
   const list=checks.flatMap(c=>dayLines(c,whereIs(c)));
@@ -5512,9 +5514,10 @@ async function setShare(b){
 /* ============ PLATOONS AND AMBULANCES ============ */
 /* Two platoons take turns in each place, and the equipment stays there. An ambulance has a number that stays with it, in the place of the
    team, so its checks, expiry dates and bag number stay when a platoon is replaced: only its name changes. 1A is the ALS ambulance of
-   platoon 1, and 1B the BLS one. A check chosen from the list also carries that number as `amb`.
+   platoon 1, 1B the BLS one, and 1C a second ALS one, when it has one. A check chosen from the list also carries that number as `amb`.
    Until the lead moves the company to platoons, checks go by a team and a typed car number, or by the list of version 27. */
-const UNITS=6, LETTERS={ALS:'A',BLS:'B'};
+const UNITS=6, LETTERS={ALS:['A','C'],BLS:['B']}; // how many of each type a platoon may have, and their names in the order of the list
+const MAX_CARS=Object.values(LETTERS).flat().length; // in one place
 const UT={
   unit:n=>`לבנה ${n}`, which:'באיזו לבנה את/ה?', yourPlace:loc=>`המיקום שלך: ${loc}`, off:'לא בכוננות', offNow:n=>`<b>לבנה ${n} לא בכוננות כרגע.</b>`, noUnit:'בחר/י לבנה', by:n=>` (לבנה ${n})`,
   ask:'<b>מעכשיו הכול לפי לבנות.</b> באיזו לבנה את/ה?', another:'לבנה אחרת', movedQ:n=>`עברת ללבנה ${n}?`, movedAbout:n=>`את/ה רשום/ה בלבנה ${n}. אם עברת, גם הציוד שרשום עליך יעבור איתך.`, movedYes:'כן, עברתי', movedNo:'לא, רק עוזר/ת בבדיקה', movedOk:n=>`עברת ללבנה ${n}, עם הציוד שלך`,
@@ -5523,7 +5526,7 @@ const UT={
   title:'הלבנות', about:n=>`${n===1?'לבנה אחת':`${n} לבנות`} בכוננות. בכל מקום מתחלפות שתי לבנות.`, swap:n=>`החלפה ל-${n}`, edit:'שינוי לבנה, רכב או מספר תיק', car:'רכב', noBag:'בלי מספר תיק',
   nowTeams:'עכשיו הבדיקות <b>לפי צוותים</b>.', nowPlace:'עכשיו הבדיקות <b>לפי מיקום</b>.', move:'מעבר ללבנות', nowT:'איזו לבנה בכוננות עכשיו?', editT:'הלבנות והאמבולנסים',
   now:'בכוננות עכשיו', other:'מתחלפת עם', others:'לבנות אחרות', since:'מתי היא נכנסה לכוננות? (לא חובה)', sinceAbout:'כך נדע איזו לבנה עשתה את הבדיקות הקודמות. אם הן התחלפו יותר מפעם אחת, להשאיר ריק.', open:'שינוי רכב, סוג או מספר תיק', team:l=>l.length===1?`צוות ${l[0]}`:`צוותים ${l.join(', ')}`,
-  kept:'מה שכבר נבדק ונספר נשמר.', noNow:loc=>`לבחור איזו לבנה בכוננות: ${loc}`, twice:n=>`לבנה ${n} מופיעה פעמיים`, oldSheet:'הגיליון עוד לא מכיר לבנות. לפנות למנהל.', sameType:'בכל לבנה יש אמבולנס ALS אחד ואמבולנס BLS אחד', future:'התאריך עוד לא הגיע',
+  kept:'מה שכבר נבדק ונספר נשמר.', noNow:loc=>`לבחור איזו לבנה בכוננות: ${loc}`, twice:n=>`לבנה ${n} מופיעה פעמיים`, oldSheet:'הגיליון עוד לא מכיר לבנות. לפנות למנהל.', sameType:'בכל לבנה יש אמבולנס BLS אחד, ועד שני אמבולנסי ALS', future:'התאריך עוד לא הגיע',
   swapT:(to,was,loc)=>`לבנה ${to} מחליפה את לבנה ${was} ב${loc}?`, what:'מה יקרה', stay:loc=>`האמבולנסים והציוד נשארים ב${loc}. הבדיקות, התקפים וספירות הסמים נשמרים.`,
   on:(n,was)=>n===1?`עדיין רשום ציוד על אדם אחד מלבנה ${was}:`:`עדיין רשום ציוד על ${n} אנשים מלבנה ${was}:`, noUnitYet:'רשומים במקום הזה, ועוד לא בחרו לבנה:', passes:'הציוד עובר רק כשמוסרים אותו, או כשמשחררים אותו ב"מי מחזיק מה".', noHolders:'אין תשובה מהגיליון, ולכן לא רואים כאן על מי עדיין רשום ציוד.', swapGo:to=>`לבנה ${to} נכנסת לכוננות`,
   places:'המקומות, הלבנות והאמבולנסים', checks:'הבדיקות', byUnits:'לפי לבנות', byTeams:'לפי צוותים, עד שמוסיפים את האמבולנסים במסך הפלוגה',
@@ -5557,8 +5560,10 @@ const siteOf=unit=>sitesNow().find(x=>x.pair.includes(unit));
 const onStandby=unit=>siteOf(unit)?.now===unit;
 /** @param {object} x - A place, as sitesNow() gives it. @returns {number} The platoon that replaces the one on standby, or 0. */
 const nextUnit=x=>x.pair.find(n=>n!==x.now)||0;
-/** @param {object} a - An ambulance. @param {number} [unit] - Its platoon. @returns {string} Its name, such as 1A, or its car number when there are no platoons. */
-const carName=(a,unit=siteAt(a.loc)?.now)=>unit&&LETTERS[a.type]?`${unit}${LETTERS[a.type]}`:a.car;
+/** @param {object} a - An ambulance. @param {object[]} list - The list it is in. @returns {object[]} Those of its type in its place that come before it in the list. The first ALS one is A, so whatever joins a place goes to the end and renames nobody. */
+const twinsBefore=(a,list)=>{ const same=list.filter(x=>x.loc===a.loc&&x.type===a.type); return same.slice(0,Math.max(0,same.findIndex(x=>x===a||(!!a.n&&x.n===a.n)))); };
+/** @param {object} a - An ambulance. @param {number} [unit] - Its platoon. @param {object[]} [list] - The list it is in, when the lead is changing it. @returns {string} Its name, such as 1A, or its car number when there are no platoons. */
+const carName=(a,unit=siteAt(a.loc)?.now,list=carList())=>{ const letters=LETTERS[a.type]; return unit&&letters?`${unit}${letters[twinsBefore(a,list).length]||letters[0]}`:a.car; };
 /** @param {object} c - A check from the sheet. @returns {string} Which platoon made it, when another one is there now. */
 const fromUnit=c=>{ const now=c.unit&&c.amb&&siteAt(carOf(c.amb)?.loc)?.now; return now&&now!==c.unit?UT.by(c.unit):''; };
 /** @returns {object[]} The listed ambulances. */
@@ -5762,8 +5767,8 @@ function siteHtml(x,first){
     :`<div class="amb">${x.units.map(n=>`<button type="button" data-now="${n}" class="${n===x.now?'on':''}" aria-pressed="${n===x.now}">${n}</button>`).join('')}</div><button type="button" class="link" data-pair style="min-height:44px">${UT.others}</button>`)
     +(first&&x.now?`<label>${UT.since}<input type="date" data-f="since" max="${dayOf(Date.now())}" value="${esc(x.since)}"></label><p class="sub">${UT.sinceAbout}</p>`:'');
 }
-/** @param {object} a - An ambulance. @param {number} unit - Its platoon, or 0. @returns {string} HTML of it in one line, with the team it was. */
-const carLine=(a,unit)=>`<div>${a.teams?`${UT.team(a.teams)} ← `:''}${unit?`<b><bdi>${esc(carName(a,unit))}</bdi></b> · `:''}${esc(a.type)} · ${UT.car} <bdi>${esc(a.car)}</bdi> · ${a.bag?MT.bag(a.bag):UT.noBag}${a.box?` · ${BT.no(a.box)}`:''}</div>`;
+/** @param {object} a - An ambulance. @param {number} unit - Its platoon, or 0. @param {object[]} [list] - As for carName(). @returns {string} HTML of it in one line, with the team it was. */
+const carLine=(a,unit,list)=>`<div>${a.teams?`${UT.team(a.teams)} ← `:''}${unit?`<b><bdi>${esc(carName(a,unit,list))}</bdi></b> · `:''}${esc(a.type)} · ${UT.car} <bdi>${esc(a.car)}</bdi> · ${a.bag?MT.bag(a.bag):UT.noBag}${a.box?` · ${BT.no(a.box)}`:''}</div>`;
 /**
  * The platoons and the ambulances for changing, by place.
  * @param {{list: object[], sites: object[], locs: string[], bags: number, boxes: number, first?: boolean, shut?: boolean}} o - The ambulances, as carList(), with `teams` when they were filled in from the checks. The platoons, from editSites(). The places, the highest bag number, and how many exchange boxes there are.
@@ -5774,12 +5779,22 @@ const carLine=(a,unit)=>`<div>${a.teams?`${UT.team(a.teams)} ← `:''}${unit?`<b
 function fleetHtml({list,sites,locs,bags,boxes,first,shut},extra=()=>''){
   const pick=(i,f,label,options,now)=>`<div><label for="f${f}${i}">${label}</label><select id="f${f}${i}" data-f="${f}"><option value="">—</option>${options.map(o=>`<option ${String(o)===String(now||'')?'selected':''}>${o}</option>`).join('')}</select></div>`;
   const unitAt=loc=>sites.find(x=>x.loc===loc)?.now||0;
-  const row=a=>{ const i=list.indexOf(a), nos=Array.from({length:Math.max(bags,a.bag||0)},(_,x)=>x+1), name=unitAt(a.loc)&&a.type?carName(a,unitAt(a.loc)):'';
+  const row=a=>{ const i=list.indexOf(a), nos=Array.from({length:Math.max(bags,a.bag||0)},(_,x)=>x+1), name=unitAt(a.loc)&&a.type?carName(a,unitAt(a.loc),list):'';
     return `<div class="fcar" data-i="${i}"><div class="amrow ${boxes?'boxed':''}"><div><label for="fcar${i}">${MT.car}</label><input id="fcar${i}" data-f="car" maxlength="20" autocomplete="off" value="${esc(a.car)}"></div>${pick(i,'type',MT.type,Object.keys(DT.types),a.type)}${pick(i,'bag',MT.bagNoLabel,nos,a.bag)}${boxes?pick(i,'box',BT.noLabel,upTo(boxes),a.box):''}</div>
       <div class="amend"><span>${[name&&`<b><bdi>${name}</bdi></b>`,a.teams&&MT.from(a.teams)].filter(Boolean).join(' · ')}</span>${locs.length>1||!locs.includes(a.loc)?`<select data-f="loc" aria-label="${MT.other}"><option value="">${locs.includes(a.loc)?MT.other:MT.pickLoc}</option>${locs.filter(l=>l!==a.loc).map(l=>`<option>${esc(l)}</option>`).join('')}</select>`:''}<button type="button" class="lotdel rm">${MT.remove}</button></div></div>`; };
   const spot=({loc,cars})=>`<div class="spot" data-at="${esc(loc)}"><div class="rtop"><b>📍 ${esc(loc||MT.noLoc)}</b>${loc?extra(locs.indexOf(loc),loc):''}</div>${loc&&cars.length?siteHtml(sites.find(x=>x.loc===loc),first):''}
-    ${shut?`<div class="sub">${cars.map(a=>carLine(a,unitAt(loc))).join('')}</div>`:cars.map(row).join('')}${loc&&!shut&&cars.length<2?`<button type="button" class="soft lotadd" data-l="${esc(loc)}" style="width:100%">${MT.add}</button>`:''}</div>`;
+    ${shut?`<div class="sub">${cars.map(a=>carLine(a,unitAt(loc),list)).join('')}</div>`:cars.map(row).join('')}${loc&&!shut&&cars.length<MAX_CARS?`<button type="button" class="soft lotadd" data-l="${esc(loc)}" style="width:100%">${MT.add}</button>`:''}</div>`;
   return byLoc(list,locs).map(spot).join('')+(boxes&&!shut?`<p class="sub">${BT.filled}</p>`:'');
+}
+/**
+ * Puts an ambulance that changed its type or place after the other ALS one there, so that the one that was there stays A. One that is back where it was saved gets its old place in the order, so that undoing a mistake renames nobody.
+ * @param {object[]} list - The ambulances, changed here. @param {object} a - The one that changed.
+ */
+function joinTwins(list,a){
+  const saved=x=>{ const i=carList().findIndex(y=>y.n===x.n&&y.loc===x.loc&&y.type===x.type); return i<0?Infinity:i; };
+  const twins=list.filter(x=>x!==a&&x.loc===a.loc&&x.type===a.type); if(a.type!=='ALS'||!twins.length) return;
+  list.splice(list.indexOf(a),1);
+  const next=twins.find(x=>saved(x)>saved(a)); list.splice(next?list.indexOf(next):list.length,0,a);
 }
 /**
  * Wires fleetHtml().
@@ -5791,15 +5806,16 @@ function wireFleet(box,{list,sites,bags},draw){
   box.oninput=box.onchange=e=>{
     const f=e.target.dataset.f, a=list[e.target.closest('.fcar')?.dataset.i]; if(!f) return;
     if(!a){ if(e.type==='change') setSite(siteBy(e.target),f,e.target.value,again); return; }
-    if(f==='loc'){ if(e.type==='change'&&e.target.value){ a.loc=e.target.value; again(); } return; }
-    a[f]=['bag','box'].includes(f)?+e.target.value:e.target.value; if(f==='type'&&e.type==='change') again();
+    const joined=()=>{ joinTwins(list,a); again(); };
+    if(f==='loc'){ if(e.type==='change'&&e.target.value){ a.loc=e.target.value; joined(); } return; }
+    a[f]=['bag','box'].includes(f)?+e.target.value:e.target.value; if(f==='type'&&e.type==='change') joined();
   };
   $$('[data-now]',box).forEach(b=>b.onclick=()=>{ siteBy(b).now=+b.dataset.now; again(); });
   $$('[data-pair]',box).forEach(b=>b.onclick=()=>{ const x=siteBy(b); x.open=true; if(!x.now) x.units=[0,0]; again(); });
   $$('.rm',box).forEach(b=>b.onclick=()=>{ list.splice(+b.closest('.fcar').dataset.i,1); draw(); });
   $$('[data-l]',box).forEach(b=>b.onclick=()=>{
-    const used=new Set(list.map(a=>a.bag)), bag=upTo(bags).find(n=>!used.has(n))||0, there=list.find(a=>a.loc===b.dataset.l);
-    list.push({n:0,car:'',type:there?Object.keys(LETTERS).find(t=>t!==there.type)||'':'',bag,box:0,loc:b.dataset.l}); draw(); $(`#fcar${list.length-1}`).focus();
+    const used=new Set(list.map(a=>a.bag)), bag=upTo(bags).find(n=>!used.has(n))||0, there=list.filter(a=>a.loc===b.dataset.l);
+    list.push({n:0,car:'',type:there.length?Object.keys(LETTERS).find(t=>!there.some(a=>a.type===t))||'ALS':'',bag,box:0,loc:b.dataset.l}); draw(); $(`#fcar${list.length-1}`).focus();
   });
 }
 /** Keeps a change of a place's platoons. @param {object} x - From editSites(). @param {string} f - now, other or since. @param {string} value @param {Function} draw Side effects: changes x, and draws it again when names change. */
@@ -5816,7 +5832,7 @@ const spotOf=loc=>$$('.spot').find(el=>el.dataset.at===loc);
 function fleetError(list,sites,locs){
   if(!list.length) return {i:-1,text:MT.noCars};
   const again=(get,i)=>list.findIndex(a=>get(a)===get(list[i]))<i;
-  const tests=[[a=>!a.car.trim(),MT.noNo],[(a,i)=>again(x=>carKey(x.car),i),MT.twice],[a=>!DT.types[a.type],MT.noType],[a=>!locs.includes(a.loc),MT.needLoc],[(a,i)=>again(x=>`${x.loc}|${x.type}`,i),UT.sameType],[(a,i)=>!!a.bag&&again(x=>x.bag,i),MT.bagTwice],[(a,i)=>!!a.box&&again(x=>x.box,i),BT.twice]];
+  const tests=[[a=>!a.car.trim(),MT.noNo],[(a,i)=>again(x=>carKey(x.car),i),MT.twice],[a=>!DT.types[a.type],MT.noType],[a=>!locs.includes(a.loc),MT.needLoc],[a=>twinsBefore(a,list).length>=LETTERS[a.type].length,UT.sameType],[(a,i)=>!!a.bag&&again(x=>x.bag,i),MT.bagTwice],[(a,i)=>!!a.box&&again(x=>x.box,i),BT.twice]];
   for(const [bad,text] of tests){ const i=list.findIndex(bad); if(i>=0) return {i,text}; }
   const seen=new Set();
   for(const x of sitesOut(sites,list)){
@@ -5906,7 +5922,7 @@ const sendFirst=btn=>sendCars(btn,fleet,{on:true,list:fleet.list.map(carOut),sit
 /** What a replacement changes, and who of the platoon that leaves still has equipment. @param {HTMLElement} box @param {HTMLButtonElement} next Side effects: fills the box, and asks the sheet who holds what. */
 function fleetSwap(box,next){
   const {loc,sites,list}=fleet, site=sites.find(x=>x.loc===loc), to=nextUnit(site);
-  const line=a=>`<div class="rtop line"><div class="name"><bdi>${esc(carName(a,site.now))}</bdi> ← <b><bdi>${esc(carName(a,to))}</bdi></b> · ${UT.car} <bdi>${esc(a.car)}</bdi> · ${a.bag?MT.bag(a.bag):UT.noBag}</div></div>`;
+  const line=a=>`<div class="rtop line"><div class="name"><bdi>${esc(carName(a,site.now,list))}</bdi> ← <b><bdi>${esc(carName(a,to,list))}</bdi></b> · ${UT.car} <bdi>${esc(a.car)}</bdi> · ${a.bag?MT.bag(a.bag):UT.noBag}</div></div>`;
   box.innerHTML=`<h3>${UT.what}</h3>${list.filter(a=>a.loc===loc).map(line).join('')}<div class="okmsg">${UT.stay(esc(loc))}</div><div id="swh"></div>`;
   next.textContent=UT.swapGo(to); next.onclick=()=>{ clearErr(); sendCars(next,fleet,{sites:sites.map(x=>x===site?{...x,now:to}:x)}); };
   showLeft(site);
@@ -5929,7 +5945,7 @@ function fleetWhose(box,next){
   const {list,picks,first,sites}=fleet, all=new Set(), unitAt=a=>sites.find(x=>x.loc===a.loc)?.now;
   const near=c=>{ const some=list.filter(a=>a.n===c.guess||a.n===c.team||carKey(a.car)===carKey(c.car)); return all.has(c.id)||some.length<2?list:some; };
   const ask=c=>`<div class="slot" data-id="${esc(c.id)}"><b>${esc(c.part==='daily'?DT.title:c.kit)}</b><div class="sub">${esc([`${MT.sent}: ${DT.team} ${c.team}`,c.type,c.car,`${c.by}, ${WT.when(c.at,'')}`].filter(Boolean).join(' · '))}</div><p class="sub" style="color:var(--warn)">${esc(whyUnclear(c))}</p>
-    <div class="amb">${near(c).map(a=>`<button type="button" data-n="${a.n}" class="${picks[c.id]===a.n?'on':''}" aria-pressed="${picks[c.id]===a.n}"><bdi>${esc(carName(a,unitAt(a)))}</bdi><small>${esc(a.type)}${unitAt(a)?` · <bdi>${esc(a.car)}</bdi>`:''}</small></button>`).join('')}</div>${near(c).length<list.length?`<button type="button" class="link more" style="min-height:44px">${MT.all}</button>`:''}</div>`;
+    <div class="amb">${near(c).map(a=>`<button type="button" data-n="${a.n}" class="${picks[c.id]===a.n?'on':''}" aria-pressed="${picks[c.id]===a.n}"><bdi>${esc(carName(a,unitAt(a),list))}</bdi><small>${esc(a.type)}${unitAt(a)?` · <bdi>${esc(a.car)}</bdi>`:''}</small></button>`).join('')}</div>${near(c).length<list.length?`<button type="button" class="link more" style="min-height:44px">${MT.all}</button>`:''}</div>`;
   const draw=()=>{
     box.innerHTML=fleet.unclear.length?`<p class="sub">${MT.whose}</p><p class="sub">${MT.skip}</p>${fleet.unclear.map(ask).join('')}`:`<p class="sub">${MT.nothing}</p>`;
     $$('.slot',box).forEach(el=>{ el.onclick=e=>{ const b=e.target.closest('button'), id=el.dataset.id; if(!b) return;
@@ -6127,7 +6143,7 @@ function startPlaces(box,next){
   };
 }
 /** @param {{list: object[], sites: object[]}} cars @returns {string} HTML of the platoon and the ambulances of each place, to look over. */
-const startUnits=({list,sites})=>sitesOut(sites,list).map(x=>`<div style="padding:6px 0"><b>${UT.unit(x.now)} · 📍 ${esc(x.loc)}</b><div class="sub">${list.filter(a=>a.loc===x.loc).map(a=>carLine(a,x.now)).join('')}</div></div>`).join('');
+const startUnits=({list,sites})=>sitesOut(sites,list).map(x=>`<div style="padding:6px 0"><b>${UT.unit(x.now)} · 📍 ${esc(x.loc)}</b><div class="sub">${list.filter(a=>a.loc===x.loc).map(a=>carLine(a,x.now,list)).join('')}</div></div>`).join('');
 /** Step 3: everything once more, with the lead's code. @param {HTMLElement} box @param {HTMLButtonElement} next Side effects: fills the box. */
 function startCheck(box,next){
   const row=(a,b)=>`<div class="rtop" style="padding:4px 0"><span>${esc(a)}</span><b>${esc(b)}</b></div>`;

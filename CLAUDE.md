@@ -85,6 +85,7 @@ Offline-first phone web app (Hebrew, RTL) for counting the controlled drugs in a
 - An item can stand in for another one (`or`). Decide what is missing through `isLow()`, never by comparing a quantity with `n`.
 - An item of the daily check with `more` has only a least number. How many there are is typed each time (`isTyped()`), and no button fills it in.
 - Soldiers belong to a platoon (`S.unit`), and two platoons take turns in each place (`sitesNow()`). The equipment stays in the place, so a replacement changes names and never numbers. An ambulance's number (`amb`) stays with it and sits in `team` too. Get the chosen one through `crewNow()`, never from `S.crew`, and name it only through `carName()`, `whose()` or `whereIs()`.
+- A place has at most one BLS ambulance (B) and two ALS ones (A and C, `LETTERS`). The order of the list decides which is C, so whatever joins a place goes to the end. Name an ambulance that the lead is changing with the list being changed: `carName(a, unit, list)`.
 - Teams are only for a company whose lead has not moved it to platoons (`byUnits()`), and a list with no platoons is from versions 27 to 35. Both have to go on working, and neither is offered.
 - An event manager (`event`) is a medic in everything about kits. Ask `isMedic()`, never the role itself. In code this is not the admin, who is called "מנהל" on the screen.
 - A platoon commander (`platoon`, `isCommander()`) carries no kit, never counts drugs, and checks only the ambulances in `ownCars()`. The code is checked by the receiver on every request.

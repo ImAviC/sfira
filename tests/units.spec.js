@@ -238,7 +238,7 @@ test('platoons and ambulances that make no sense are not sent', async ({ phone, 
   await says('צריך לבחור מקום');
   await phone.page.locator('.fcar[data-i="0"] [data-f="loc"]').selectOption('אתר א');
   await phone.page.selectOption('#ftype0', 'BLS');
-  await says('אמבולנס ALS אחד ואמבולנס BLS אחד');
+  await says('אמבולנס BLS אחד, ועד שני אמבולנסי ALS');
   await phone.page.selectOption('#ftype0', 'ALS');
   await phone.page.selectOption('#fbag0', '2');
   await says('אותו מספר תיק');
@@ -426,4 +426,65 @@ test('the daily check in הפלוגה is one grid of the ambulances on standby, 
   await expect(phone.page.locator('#dy h3')).toHaveCount(0);
   await phone.page.click('#dy [data-crew="3"]');
   await expect(phone.page.locator('#dy .daybox > b')).toHaveText('3A · ALS · 11-003 · אתר ב');
+});
+
+test('the lead adds a second ALS ambulance to each place, and the names of the others stay', async ({ phone, receiver }) => {
+  platoons(receiver);
+  receiver.company.cars.list.push(amb(4, '11-004', 'BLS', 'אתר ב'));
+  receiver.company.cars.last = 4;
+  await lead(phone);
+  await phone.page.click('#ce');
+  for (const [i, loc] of ['אתר א', 'אתר ב'].entries()) {
+    await phone.page.click(`[data-l="${loc}"]`);
+    await expect(phone.page.locator(`#ftype${4 + i}`)).toHaveValue('ALS');
+    await phone.page.fill(`#fcar${4 + i}`, `11-00${5 + i}`);
+    await phone.page.selectOption(`#fbag${4 + i}`, '');
+    await expect(spot(phone, loc).locator('.fcar .amend b')).toHaveText(i ? ['3A', '3B', '3C'] : ['2A', '2B', '2C']);
+    await expect(phone.page.locator(`[data-l="${loc}"]`)).toHaveCount(0);
+  }
+  await phone.page.click('#nx');
+  await expect(phone.page.locator('#dy .crews button')).toHaveText(['2A', '2B', '2C', '3A', '3B', '3C'].map(name => `${name}לא נבדק`));
+  expect(receiver.company.cars.list.map(a => [a.n, a.type, a.loc])).toEqual([[1, 'ALS', 'אתר א'], [2, 'BLS', 'אתר א'], [3, 'ALS', 'אתר ב'], [4, 'BLS', 'אתר ב'], [5, 'ALS', 'אתר א'], [6, 'ALS', 'אתר ב']]);
+  await phone.page.click('[data-sw="אתר א"]');
+  await expect(phone.page.locator('#sb')).toContainText('2C ← 1C');
+});
+
+test('an ALS ambulance that moves to a place with another one is the second there', async ({ phone, receiver }) => {
+  platoons(receiver);
+  receiver.company.cars.list.push(amb(4, '11-004', 'ALS', 'אתר א'));
+  await lead(phone);
+  await phone.page.click('#ce');
+  await phone.page.locator('.fcar[data-i="0"] [data-f="loc"]').selectOption('אתר ב');
+  await expect(spot(phone, 'אתר ב').locator('.fcar .amend b')).toHaveText(['3A', '3C']);
+  await expect(spot(phone, 'אתר ב').locator('[data-f="car"]').nth(1)).toHaveValue('11-001');
+  await expect(spot(phone, 'אתר א').locator('.fcar .amend b')).toHaveText(['2B', '2A']);
+});
+
+test('a soldier checks the second ALS ambulance as 3C', async ({ phone, receiver }) => {
+  platoons(receiver);
+  receiver.company.cars.list.push(amb(4, '11-004', 'ALS', 'אתר ב'));
+  await medic(phone);
+  await phone.tab('daily');
+  await expect(phone.page.locator('#cp button')).toHaveText(['3AALS', '3CALS']);
+  await phone.page.click('#cp [data-n="4"]');
+  await phone.page.click('#go');
+  await expect(phone.page.locator('body')).toContainText('3C · ALS');
+  expect((await phone.stored()).crew).toMatchObject({ amb: 4, team: 4, type: 'ALS', car: '11-004' });
+});
+
+test('undoing a wrong type or place gives the ambulance its name back', async ({ phone, receiver }) => {
+  platoons(receiver);
+  receiver.company.cars.list.push(amb(4, '11-004', 'ALS', 'אתר א'));
+  await lead(phone);
+  await phone.page.click('#ce');
+  const row = () => phone.page.locator('.fcar').filter({ has: phone.page.locator('input[value="11-001"]') });
+  for (const [field, wrong, right] of [['type', 'BLS', 'ALS'], ['loc', 'אתר ב', 'אתר א']]) {
+    await row().locator(`[data-f="${field}"]`).selectOption(wrong);
+    await row().locator(`[data-f="${field}"]`).selectOption(right);
+    await expect(row().locator('.amend b')).toHaveText('2A');
+  }
+  await phone.page.click('#nx');
+  await expect(phone.page.locator('#dy')).toContainText('2C');
+  const named = receiver.company.cars.list.filter(a => a.loc === 'אתר א' && a.type === 'ALS').map(a => a.n);
+  expect(named).toEqual([1, 4]);
 });
