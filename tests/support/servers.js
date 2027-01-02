@@ -1,4 +1,5 @@
 const http = require('http');
+const { officerReply } = require('./officers');
 const fs = require('fs');
 const path = require('path');
 const { config, CODE, ADMIN_CODE, LEAD_CODE, PLATOON_CODE } = require('./kits');
@@ -74,7 +75,7 @@ const lists = config => ({ ok: true, config, version: JSON.stringify(config) });
  * Side effects: adds the request to `r.admin`, and changes `r.rows` or `r.config`.
  */
 function adminReply(r, body) {
-  if (body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד מנהל שגוי' };
+  if (body.adminCode !== ADMIN_CODE) return { ok: false, error: 'קוד מנהל שגוי', ...(r.officers.some(o => o.code === body.adminCode) && { officer: true }) };
   r.admin.push(body);
   if (body.action === 'adminLogin') return lists(r.config);
   if (body.action === 'adminConfig') { r.config = body.config; return { ...lists(r.config), summary: r.summaryFails }; }
@@ -433,6 +434,8 @@ async function startReceiver() {
       const reply = o => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(o)); };
       const body = JSON.parse(raw);
       if (r.mode === 'down') return req.socket.destroy();
+      if (body.action?.startsWith('officer')) { const answer = officerReply(r, body); return r.mode === 'loseReply' ? req.socket.destroy() : reply(answer); }
+      if (r.officers.some(o => o.code === body.code)) return reply({ ok: false, error: 'קוד כניסה שגוי', received: [], officer: true });
       if (body.code !== r.code) return reply({ ok: false, error: 'קוד כניסה שגוי', received: [] });
       if (body.action === 'config') return reply(lists(r.config));
       if (body.action === 'company') { r.companyAsks++; return reply({ ok: true, ...(r.company && { company: r.company }), ...(r.now && { now: r.now() }) }); }
@@ -463,7 +466,7 @@ async function startReceiver() {
       reply({ ok: true, received, ...(!r.beforeHandovers && { hands: received }), missing: missingIn(r, body.records) });
     });
   });
-  return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], holds: [], photos: [], asks: [], counting: [], roles: {}, views: {}, platoonCode: PLATOON_CODE, platoonAsks: [], old: false, lead: [], companyAsks: 0,
+  return Object.assign(r, { mode: 'ok', code: CODE, missing: [], hangs: () => false, config: structuredClone(config), log: [], posts: [], admin: [], last: [], moved: [], holds: [], photos: [], asks: [], counting: [], roles: {}, views: {}, officers: [], companies: [], signedLog: [], officerAsks: [], platoonCode: PLATOON_CODE, platoonAsks: [], old: false, lead: [], companyAsks: 0,
     company: { opened: Date.now(), closed: 0, auto: [], handover: true, activation: { id: '', at: 0 }, cars: { on: false, rev: 0, id: '', last: 0, list: [] } }, places: {}, lackStates: {}, suggested: [], freeBoxes: {}, pairs: {},
     rows: [{ sub: '', drug: 'פריט א', tak: 9, count: '7', batch: 'T1', exp: '01/2090', loc: 'אתר א', status: 'חסר' }], release: () => {} });
 }

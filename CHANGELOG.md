@@ -2,6 +2,11 @@
 
 Changes soldiers will notice, newest first. The version is at the bottom of the הגדרות screen.
 
+## Version 53
+
+- Nothing changes for soldiers. The app can now serve several companies at once: the access code decides which company a phone belongs to, and each has its own sheet.
+- Medical equipment officers have screens of their own, opened by a personal code. They call up companies, record what each signed for from its emergency store, add signatures later for people who arrive late, and see how far each company is today.
+
 ## Version 52
 
 - Equipment lead: the storage room is counted by quantity. "ספירת המחסן" shows, for each type, how many the company has, how many are registered to people and how many should be in the storage room. Kit numbers are no longer needed there.

@@ -13,7 +13,7 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 
 | Part | Where | Role |
 |---|---|---|
-| App | `index.html`, `config.js`, `guides.js` (texts of the guides), `guide-pics.js` (their pictures, generated), `sw.js`, `manifest.webmanifest`, icons, two font files | The whole phone app, with no build step |
+| App | `index.html`, `config.js`, `guides.js` (texts of the guides), `guide-pics.js` (their pictures, generated), `officers.js` (screens of the medical equipment officers), `sw.js`, `manifest.webmanifest`, icons, two font files | The whole phone app, with no build step |
 | Receiver | `sfira-backend/Code.js`, deployed as an Apps Script web app | Checks the code, hands out the kits, writes to the sheet |
 | Sheet tab `ספירות` | Google Sheet | The full log: one line per item and batch per report, never overwritten |
 | Sheet tab `סמים` | Google Sheet | The current state: one line per item per kit, or one for each of its batches, updated by each report |
@@ -26,6 +26,8 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 | Sheet tab `בדיקה שבועית` | Google Sheet | One line for each kit of an ambulance checked in the weekly check, with permanent equipment that is missing in a column of its own. Created with the first check |
 | Sheet tab `טיפול בחוסרים` | Google Sheet | What the lead said about each thing that is missing, not in order or about to expire: where, the kit, the item, since when, its state, who said so and when. One line for each shortage, changed in place. Created with the first choice. The last column is for the app |
 | Sheet tab `תקני בדיקות` | Google Sheet | The standards of the checks that people changed, one line for each item. Everything else is as in the script. Created with the first change |
+| A Google Sheet for each added company | Google Sheet, private to the owner | The same tabs as above, for a company that the medical equipment officers called up. Created by the receiver |
+| A Google Sheet of the officers | Google Sheet, private to the owner | Tab `חתימות מהימ״ח`: every signature, never overwritten. Tab `תמונת מצב`: what each company's store has and what it signed for |
 | Private folder in the owner's Google Drive | Google Drive | The photos of each handover |
 | Sheet tab `יומן שינויים` | Google Sheet | Every change to those lists, and every choice of the equipment lead: when, who, why, what |
 
@@ -190,6 +192,30 @@ The admin sees every kit and carries none, so admin mode never asks for a role, 
 - **ערכות ותקנים**: short name, number of kits (0 when the company has none, and then the count does not show it), packs per kit, standards, adding and removing drugs, adding and removing kits. The four kits above cannot be removed. The full name and catalogue number of an existing kit cannot change, because they identify its lines in `סמים`. Kits with no drugs are listed apart, by number only. They are not in the drug count or in `סמים`.
 - **מיקומים**: adding and removing places. `מחסן פלוגתי` cannot be removed.
 - List edits are saved together with one reason. The receiver then rebuilds `סיכום סמים`. If that fails, the lists are still saved and the app says so.
+
+### Several companies at once
+
+In a war several companies are called up in several sectors, each by whole platoons or by single teams. The company that the app was built for (the line) goes on exactly as before, with its own sheet and codes. Each other company gets a sheet and codes of its own, and the access code decides which one a phone belongs to.
+
+**Who.** Medical equipment officers look after all of them. They are not in the role list and the app never mentions them. An officer types a personal code where any code is typed: at the first entry, at "the code was changed", or at the admin's sign-in. The first officer's code comes from `setupOfficers()`, which must run before a receiver with this is published. That officer adds the others by name in the app, gives each a code that is shown once, and can replace or remove it. A removed code stops working at the next request.
+
+**Their screens** lie over the app and never change what is under them, so an officer's phone can also be a soldier's. They open by themselves until "יציאה", and "לאפליקציה הרגילה" leaves them open for later. They need reception, and nothing is queued: a signature must not land hours later. What was typed and not saved is kept on the phone (`sfira.signing`), and so is the personal code (`sfira.officer`), unlike the admin's, because it is personal and can be taken away.
+
+- **הפלוגות**: every company with its sector, how many kits it signed for out of its emergency store (ימ״ח), and how far it is today.
+- **הפעלת פלוגה**: name, sector, and platoons (which, and where if not with the rest) or a number of teams. Teams can be added later and never taken away.
+- **ציוד מהימ״ח**: for each kit, how many the store has and how many are signed for altogether. This is also where numbers are corrected and kits given back. A number that was saved cannot be wiped, only changed. If another phone changed it meanwhile, nothing is written, the new numbers are shown, and a number that was typed is asked for again.
+- **החתמה נוספת**: people are called up late and sign for more, so more can be added at any time and as often as needed. Only what was added is typed, and the receiver adds it to what is written by then. The same request again, after a lost reply or after the app was closed, never adds twice. Neither does a save that was corrected after a lost reply: it is refused when the first one was written, and the screen says so.
+- **כל הציוד**: a table of all companies, and the log.
+
+Signing for more than the store has is warned about and never blocked. Who signed is required, and the officer's own name comes from the code.
+
+**What a signature does.** It never changes the lists of the line. For an added company, the numbers in its lists of the kits in that signature follow what it signed for, and other kits stay as its lead or the admin set them. A kind of kit that it does not know yet comes from the lists of the line. The first kit with drugs creates its sheet, with the kits and standards of the line and no counts, names or history, and its codes: for soldiers, for its equipment lead and, by platoons, for its commanders. If this stops halfway, "המשך פתיחת הגיליון" goes on with the same sheet. A kit that was already counted is not taken off the lists, and does not hold up the others. Then the signature stays, and the screen says that the numbers differ.
+
+By platoons, a company starts with an ALS and a BLS ambulance in each. Their vehicle numbers are "לא הוזן" until the lead types them. Two platoons in one place get places of their own, because a place has one on standby. The logo belongs to the line alone.
+
+Ending an activation only moves the company to the bottom. Nothing is deleted and its codes go on working, because phones may hold reports. The admin's code works in every company.
+
+A phone that belongs to one company does not take the code of another as "the new code", because its waiting reports would go to the wrong sheet.
 
 ### A new activation
 
@@ -631,6 +657,13 @@ The app tries to send after each report, when it opens, when reception returns, 
   - `platoonLogin` changes nothing and returns `{ok}`.
   - `platoonView` takes `phone`, and `platoonCode` only from a commander. It returns `{ok, company, clock, unit, loc, now, lists, holders, kits, loose, daily, weekly, exps, own}`, or `{ok, ended: true}` to a phone without a code that is not let in. `company` is as in that request, and `clock` the receiver's time. `loc` is its place and `now` the platoon on standby there, or 0. `kits` and `lists` are as in `leadCount`, only of this platoon's people and the boxes (`amb`) of its ambulances, and `loose` the kits listed apart. `daily` can carry `box`. `daily`, `weekly` and `exps` are as in those requests, only of its ambulances, and `own` the checks of its people's personal kits. `loose`, `own`, the checks and their dates are empty when it is not on standby. `holders` is `[{by, event, kits: [{kit, no, part}], who?, view?}]`. `who` stands for a person who can be let in, and is not their phone's id, because that id is what lets them in. Only a commander gets `who` and `view`, and someone who is let in and has no kit any more.
   - `platoonShare` takes `who` and `on` and returns `{ok, holders}`. Sending it again changes nothing.
+- The officers: `{code: "-", officerCode, action, ...}`. A wrong `officerCode` returns `{ok: false, error, wrongOfficer: true}`. An officer's code sent as `code` or `adminCode` is refused like any wrong one, with `officer: true`.
+  - The lists of an added company have `book`, its key. The line's have none.
+  - `officerHome` returns `{ok, me: {id, name, owner}, items: [{key, label, drugs, n}], companies: [{key, name, area, way, teams?, units?: [{n, loc}], at, by, ready?, ended?, code?, lead?, commander?, url?, line?}], signed: {company: {kit: {stock?, signed?}}}, log: [{id, at, key, company, what, kit, was, now, who, by}], book, team?}`. The line has `key: "line"`. `log` is the last 60 lines. `team` is only for the first officer. The next ones return the same.
+  - `officerOpen` takes `id`, `name`, `area`, `way` (`units` or `teams`), `teams` or `units`, and adds `key`.
+  - `officerSign` takes `id`, `key`, `who` and `list: [{kit, what: "stock" or "signed", was, now}]` or `[{kit, what: "signed", add}]`. `was` is the number on the screen, or null, and another one returns `stale: true`. An `id` that is in the log is not written again. `prev` are ids of tries that got no answer: when one of them is in the log, nothing is written and the reply has `written: true`. An empty list only finishes what stopped. `warn` says that the company's lists could not follow.
+  - `officerEdit` takes `key` and any of `name`, `teams` and `ended`. `officerTeam` takes `do` (`add`, `renew` or `remove`), `id` and `name`, or `who`, and returns `given: {name, code}`.
+  - `officerState` takes `key` and returns `{ok, key, kits, counted, people, daily, of, lists}` of today. It is asked for each company apart, because each has another sheet.
 - Standards of the checks: `{code, leadCode or adminCode, action: "leadStandards", by, changes: [{check: "daily" or "weekly", kit, item, n, optional}]}`, at most 200 changes, returns `{ok, config, version}` or `{ok: false, error, wrongLead?}`. `kit` is the label of the kit or of the sealed kit, and empty for the daily check. `n` is null for no standard. One change that makes no sense refuses them all. Sending the same again changes nothing.
 - Who else counted: `{code, action: "today", phone, by, kits: [{kit, no, ago?}]}`, at most 100 kits. `ago` is the milliseconds since the last change in an open count, and is missing when the phone is not counting that kit. Returns `{ok, counted: [{id, kit, no, by, at, hand?}], counting: [{kit, no, by}]}`, without the asking phone in `counting`. `hand` marks a received bag.
 - The daily checks of one day: `{code, action: "daily", before?}` returns `{ok, day, checks: [...], boxes: [{n, state, exp, by, at}]}`. The day is today, or the day before with `before: true`, and `day` names it (`yyyy-MM-dd`, in Israel). A receiver from before version 40 always sends today's and no `day`, and then the app does not show them as yesterday's. `boxes` is the last thing known about the exchange box of each ambulance since the activation started, whichever day was asked for. `checks` are the newest of each team, by the time it was made: `id`, `by`, `at` and the fields of `daily` in a report. By place it is the newest of each ambulance, with its `n` in both `team` and `amb`, and unclear checks are left out. The same holds for the weekly checks and their `exps`.
@@ -770,6 +803,8 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 20. **After the lead changes the number of a box, `סמים` and `סיכום סמים` keep the old number's quantity** until the next daily check and the next count of the storage room. The summary in הפלוגה is right at once.
 21. **A count of the storage room with no reception can use a number that was given elsewhere since the phone last heard from the sheet**, to a person or by another lead. Then only the newer count of that number stays in `סמים`. Until the person counts, they are shown as not counted, and one kit is missing from the storage room and has to be counted again. With reception the phone asks before it saves.
 22. **Some screens of the lead still show numbers**: "לפי מספר" in "מי מחזיק מה", the page that sums up the count, and the check of the storage room.
+23. **A phone that is set up with one company has no button for moving to another.** Its soldier needs the app's data cleared, after everything was sent.
+24. **The codes of an added company cannot be replaced in the app.** That needs the script's properties, by hand.
 
 ## 10. Planned, not built
 

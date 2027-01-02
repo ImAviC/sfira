@@ -328,10 +328,11 @@ body.inner{padding-bottom:env(safe-area-inset-bottom)}
 <script src="config.js"></script>
 <script defer src="guides.js"></script>
 <script defer src="guide-pics.js"></script>
+<script defer src="officers.js"></script>
 <script>
 {
 /* Kits, quantities and locations are NOT in this file: they arrive from the sheet's script after the access code. */
-const VER='52';
+const VER='53';
 let KITS={}, LOCS=[];
 /* The company's storage room. Lists kept on a phone from before version 14 still have its old name. */
 const STORE='מחסן פלוגתי', OLD_STORE='מחסן';
@@ -748,6 +749,16 @@ async function post(o,ms=REPLY_MS){
     return j;
   }finally{ clearTimeout(timer); }
 }
+/* The screens of the medical equipment officers are in officers.js, and lie over the app. This is what they use of it. */
+const openOfficers=code=>window.Officers?.open({post,esc,icon,toast,errAt,clearErr,tryId,uid},code);
+/**
+ * Opens the officers' screens when a code that was refused is the personal code of an officer. The receiver says so, because nothing in the app tells that there are officers.
+ * @param {object} j - The reply.
+ * @param {string} code - What was typed.
+ * @returns {boolean} True when they opened. Side effects: as openOfficers().
+ */
+function isOfficer(j,code){ if(!j.officer||!window.Officers) return false; openOfficers(code); return true; }
+document.addEventListener('DOMContentLoaded',()=>{ if(window.Officers?.signedIn()) openOfficers(); });
 const WRONG_CODE='קוד כניסה שגוי'; // the receiver's words, see doPost in sfira-backend
 /**
  * Shows or hides the note above every screen that the access code was changed, by what the receiver last said.
@@ -774,7 +785,10 @@ function vCode(){
     const code=$('#cd').value.trim().toUpperCase(), say=$('#jr'); if(!code) return;
     say.textContent='בודק…';
     let j; try{ j=await post({code,action:'config'}); }catch(e){ say.textContent='אין חיבור לגיליון. בדוק/י קליטה ונסה/י שוב.'; return; }
+    if(isOfficer(j,code)){ say.textContent=''; return; }
     if(!j.ok){ say.textContent=j.error||'הכניסה נכשלה'; return; }
+    // Another company's code would send what waits on this phone to its sheet.
+    if((j.config?.book||'')!==(S.cfg?.book||'')){ say.textContent='הקוד הזה שייך לפלוגה אחרת. צריך את הקוד החדש של הפלוגה שלך.'; return; }
     S.code=code; S.codeAt=Date.now(); noteCode(false); await save();
     if(view==='code') go('outbox');
     trySync().then(askOthers); refreshCfg(); refreshKits(); refreshCompany(); refreshLast(); refreshExps();
@@ -789,7 +803,7 @@ function vJoin(){
   $('#jn').onclick=async()=>{
     const c=$('#cd').value.trim().toUpperCase(); if(!c||!SYNC()) return;
     $('#jr').textContent='בודק…';
-    try{ const j=await post({code:c,action:'config'}); if(!j.ok){ $('#jr').textContent=j.error||'הכניסה נכשלה'; return; }
+    try{ const j=await post({code:c,action:'config'}); if(isOfficer(j,c)){ $('#jr').textContent=''; return; } if(!j.ok){ $('#jr').textContent=j.error||'הכניסה נכשלה'; return; }
       S.code=c; S.codeAt=Date.now(); S.cfg=j.config; S.cfgV=j.version||''; KITS=S.cfg.kits; LOCS=S.cfg.locs; save(); go('setup'); refreshCompany();
     }catch(e){ $('#jr').textContent='אין חיבור לגיליון. בדוק/י קליטה ונסה/י שוב.'; }
   };
@@ -815,8 +829,8 @@ function vSetup(){
     <div style="margin-top:14px"><button type="button" class="primary" id="sv">שמירה</button></div></div>
     ${lookHtml()}<div class="card"><h3 style="margin-top:0">התקנה על הטלפון</h3>
     <p class="sub">אייפון: לפתוח ב-Safari ← כפתור השיתוף ← "הוספה למסך הבית".<br>אנדרואיד: לפתוח ב-Chrome ← תפריט ⋮ ← "הוספה למסך הבית" / "התקנת אפליקציה".<br>אחרי ההתקנה לפתוח רק מהאייקון ולמלא כאן שוב את ההגדרות.</p>
-    <p class="sub">${SYNC()?'כתובת שליחה מוגדרת ✓':'<span class="bad">כתובת השליחה עוד לא הוגדרה (config.js). הדיווחים נשמרים במכשיר.</span>'}<br>גרסה ${VER}</p></div><button type="button" class="quiet" id="adm">כניסת מנהל</button>`;
-  $('#adm').onclick=()=>go('admin'); wireLook();
+    <p class="sub">${SYNC()?'כתובת שליחה מוגדרת ✓':'<span class="bad">כתובת השליחה עוד לא הוגדרה (config.js). הדיווחים נשמרים במכשיר.</span>'}<br>גרסה ${VER}</p></div><button type="button" class="quiet" id="adm">כניסת מנהל</button>${window.Officers?.signedIn()?'<button type="button" class="quiet" id="ofb">קציני ציוד</button>':''}`;
+  $('#adm').onclick=()=>go('admin'); if($('#ofb')) $('#ofb').onclick=()=>openOfficers(); wireLook();
   $('#rl').onclick=e=>{const k=e.target.closest('button')?.dataset.r; if(!k)return; S._r=k; ownKit=''; $$('#rl button').forEach(b=>b.classList.toggle('on',b.dataset.r===k)); $('#tk').innerHTML=''; drawCode(); drawWhere(); drawMine();};
   drawRoles(); drawCode(); drawWhere(); drawMine(); $('#sv').onclick=()=>saveSettings();
 }
@@ -3107,7 +3121,7 @@ function vAdminLogin(){
     const b=$('#al'), c=$('#ac').value.trim().toUpperCase(), typed=$('#nm'), name=typed?typed.value.trim():S.name;
     if(!name) return errAt(b,'מלא/י שם. הוא נרשם ליד כל שינוי.',typed); if(!c) return;
     // Only a confirmed code opens admin mode. Until then a count could be sent from a phone that has no role.
-    const j=await adminSave(b,()=>adminPost('adminLogin',{adminCode:c,by:name})); if(!j) return;
+    let officer=false; const j=await adminSave(b,async()=>{ const j=await adminPost('adminLogin',{adminCode:c,by:name}); officer=isOfficer(j,c); return j; }); if(officer){ clearErr(); $('#ac').value=''; } if(!j) return;
     admin=c; if(!S.name) S.name=name; // settings may have saved another name while the code was checked
     if(!S.role&&!S.act&&!S.records.length) joinActivation(); save();
     showTabs(); go('admin');
