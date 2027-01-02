@@ -5769,8 +5769,8 @@ function wireUnitNote(){
 }
 
 /* ---- the lead's list ---- */
-/** @param {object} a @returns {object} An ambulance as it is sent. */
-const carOut=({n,car,type,bag,box,boxKit,loc})=>({n,car:car.trim(),type,bag,...(box&&{box}),...(box&&boxKinds(Object.entries(KITS).map(([k,{n}])=>({k,n}))).length>1&&{boxKit:boxKit||''}),loc});
+/** @param {object} a @returns {object} An ambulance as it is sent. An exchange box is named as such (an empty boxKit) once the lists have another kind, so that the receiver can tell it from an older app that knows of none. */
+const carOut=({n,car,type,bag,box,boxKit,loc})=>({n,car:car.trim(),type,bag,...(box&&{box}),...(box&&(boxKit||Object.keys(KITS).filter(k=>closedKit(k)).length>1)&&{boxKit:boxKit||''}),loc});
 /**
  * The platoons of each place as the lead changes them.
  * @param {object[]} sites - As sitesNow(), or none. @param {string[]} locs - Every place. @param {Object<string, number[]>} [pairs] - The platoons that take turns in a place, when the receiver knows them.

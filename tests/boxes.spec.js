@@ -332,3 +332,16 @@ test('a name with markup is shown as text, and its box is still the one that was
   await phone.page.click('#nx');
   await expect.poll(() => receiver.company.cars.list[1]).toMatchObject({ box: 2, boxKit: 'other' });
 });
+
+test('a new activation can give an ambulance the other kind of box when there were none of it before', async ({ phone, receiver }) => {
+  otherKind(receiver); receiver.config.kits.other.n = 0;
+  Object.assign(receiver.company.cars.list[2], { box: undefined, boxKit: undefined });
+  await phone.start(LEAD); await phone.tab('settings');
+  await phone.page.click('#ns');
+  await phone.page.locator('.line', { hasText: 'דמה 6' }).locator('input').fill('1');
+  await phone.page.click('#nx');
+  await phone.page.locator('.fcar[data-i="2"] [data-f="box"]').selectOption('other|1');
+  await phone.page.click('#nx'); await phone.page.fill('#ac', LEAD_CODE); await phone.page.click('#nx');
+  await expect.poll(() => receiver.company.activation.id).not.toBe('');
+  expect(receiver.company.cars.list.map(a => [a.box, a.boxKit])).toEqual([[1, ''], [2, ''], [1, 'other']]);
+});
