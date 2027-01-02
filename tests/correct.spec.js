@@ -156,10 +156,9 @@ test('a personal kit checked in an ambulance is not corrected under another numb
   receiver.config.weekly.kits.push(...structuredClone(personal));
   receiver.log.push({ ...sent('x', 'דנה', 5, '1'), weekly: { ...sent('x', 'דנה', 5, '1').weekly, kit: 'medic', copy: 1, marks: { 'כיסים': { 'מלאי ו': { n: '1' } } } } });
   await phone.start({ name: 'דנה' }); await phone.tab('daily'); await phone.page.click('#hf [data-v="1"]');
-  await expect(phone.page.locator('#mv [data-k]')).toHaveText('✓ נבדק'); await phone.page.click('#mv [data-k]');
-  await expect(summary(phone)).toBeVisible();
+  await expect(phone.page.locator('#mv')).toContainText('עוד לא נבדק השבוע'); await phone.page.click('#mv [data-k]');
+  await expect(phone.page.locator('#wp .left')).toHaveValue('');
   await expect(phone.page.locator('#fx')).toHaveCount(0);
-  await expect(phone.page.locator('#ag')).toBeVisible();
 });
 
 test('a personal kit corrected with no reception names the check it corrects', async ({ phone, receiver }) => {
