@@ -60,7 +60,7 @@ Sections 1 to 8 are how the app behaves today and what a change must not break. 
 | Medic | `medic` | How the kit was received, see below, or "לא בכוננות" | Only that kit |
 | Event manager ("מנהל/ת אירוע"), a commanding medic | `event` | As a medic | As a medic, in everything about kits, numbers and counting |
 | Platoon commander ("מפקד/ת לבנה") | `platoon` | The commanders' code, once, and a platoon | No kit and no count. See "The state of a platoon" |
-| Company medical equipment lead | `q` | The lead's code, once | Every kit, in storage mode |
+| Company medical equipment lead | `q` | The lead's code, once | The storage room, by quantity (section 5) |
 
 The event manager and the platoon commander are offered only when the receiver names them in `roles`, and the commander only in a company that goes by platoons. A commander on a phone whose company has none any more is told so on saving. An event manager is never required, and there may be several.
 
@@ -101,7 +101,7 @@ A number of a vest, an אר״ן bag, an exchange box or a medic's kit belongs to
 - A number with an open count cannot be given up or changed before the count is sent or started over.
 - When it opens, returns to the screen or regains reception, the phone compares its numbers with the sheet. One that is now written on someone else, or that the lead released, leaves the phone with a note. Never during a count or a handover, and never what was received and not sent yet.
 - Phones from before version 25 keep their numbers. The first one to connect is registered, and a second one with the same number is told to whom it belongs.
-- Counts by the lead and the admin, and storage mode, work for every kit and never change a holder. A count is never refused because of its number.
+- Counts by the lead and the admin work for every kit and never change a holder. In the storage room the lead counts only what is registered to nobody. A count is never refused because of its number.
 - With a receiver from before version 25 none of this happens, and a medic picks a number as before.
 
 **"מי מחזיק מה" in הפלוגה** shows the lead everyone who holds something. It needs reception.
@@ -113,6 +113,22 @@ A number of a vest, an אר״ן bag, an exchange box or a medic's kit belongs to
 | "לפי מספר" | Every number and its holder, or "פנוי". "שחרור" frees a number after a question. Counts are not deleted, and it is logged in `יומן שינויים` |
 
 "רק מי שיש אצלו בעיה" leaves only people with something missing, expired or about to expire. The place is the one of the kit's last count, or the one in settings when there was no count since the kit was taken.
+
+### What people carry, by name
+
+People do not know the numbers of their kits. So by platoons, while "קבלת תיק באפליקציה" is off, people see what they have by name and never by number. The receiver and the reports work as in "One holder for each number", and the numbers stay in the sheet. By teams, with the full handover, and for the admin, the numbers show as before.
+
+1. **What belongs to whom.** A vest belongs to a person. So do the drugs of an אר״ן bag, which are always with the senior medic of the platoon. The bag itself, its equipment and the exchange box belong to the ambulance. Anyone may check those, and each check keeps the name of who made it.
+2. **Settings** ask "מה עליך?". A medic answers "יש לי ווסט" or "קיבלתי ווסט ממישהו". A senior medic ticks the vest, the drugs of the bag or both, and says of which ambulance the bag is. The number of the bag comes from the list of ambulances. An ambulance with no number of a bag cannot be chosen, and the app says to ask the lead. A vest gets a free number from the receiver (`auto`), its drugs and equipment together. "לא בכוננות" means nothing.
+3. **Who already has something** sees it there with ✓, and keeps the same number whatever else changes. A phone that held the equipment of an אר״ן bag gives it up when it next has reception, because it belongs to the ambulance. Its drugs stay.
+4. **The count** has a card for each: "הווסט שלי" and "הסמים של תיק אר״ן".
+5. **"החלפה בלבנה"**, under the count, moves things between people:
+   - "קיבלתי ווסט ממישהו" or "קיבלתי ממט״ב אחר/ת" shows who has such equipment, by name. A senior medic ticks what passed. "קיבלתי" moves it to this phone, and it leaves the giver's phone by itself. People sign on paper. It needs reception.
+   - A kind that this person already has is not received: one of each is enough, and two who exchanged one for one have nothing to do.
+   - Someone who is not in the list had nothing registered, so the app leads to settings.
+   - The card is also there while counting is closed.
+   - "מסרתי" explains that the receiver does it, and can take it off at once. "החזרתי למחסן" takes it off after a question. Both can be done with no reception, and the sheet hears of it later. Neither during an unfinished count of it.
+6. When the lead registers that something came back, its holder is told so, and to register it again if it is still with them.
 
 ### The equipment lead opens counting
 
@@ -139,7 +155,7 @@ The first two are on היום too, with the number of kits that were counted. "�
 - While counting is closed, the count screen says so. It asks the sheet every 60 seconds and opens by itself.
 - When the phone cannot reach the sheet, the count screen offers "אמרו לי שנפתחה, להתחיל". It holds until the end of the day, or until the sheet answers. With no answer for 8 seconds the same choice appears.
 - Closing never stops a count under way, a report waiting to be sent, or receiving a bag. The receiver accepts reports whether counting is open or not.
-- An open screen that nobody touched moves to the closed one when the app next hears about it. Kits being marked in storage mode are left alone.
+- An open screen that nobody touched moves to the closed one when the app next hears about it. A count under way in the storage room, and kits being marked by number, are left alone.
 - With a receiver from before version 13 counting is always open, the full handover is on, and the lead needs no code.
 
 ### The summary of the drug count
@@ -225,7 +241,7 @@ With reception, the app checks for newer lists when it opens, when it comes back
 - Each step has a picture, a sentence or a few, and "הקודם" and "הבא". The pictures are copies of the app's own screens with invented data, drawn with the app's own styles. They cannot be pressed.
 - The guides describe a company that goes by platoons. They do not cover the full handover with photos and signatures, or the admin. While the lead has the full handover on, the steps about receiving are hidden, because they describe signing on paper.
 - For a moment after a guide or the offer was closed, the screen under it cannot be pressed, so that one tap too many does not fill in a count.
-- A guide may have a film. It needs reception, is never stored on the phone, and says so when it cannot play. A guide with no film does not mention one. The guide of each role has one, with narration (`films/`), and the subjects have none. A film shows every step of its guide, so it is not offered while one of them is hidden, as receiving is while the full handover is on.
+- A guide may have a film. It needs reception, is never stored on the phone, and says so when it cannot play. A guide with no film does not mention one. Only the guide of the platoon commander has one now, with narration (`films/`). Those of the other roles showed kit numbers and were taken out in version 52. A film shows every step of its guide, so it is not offered while one of them is hidden, as receiving is while the full handover is on.
 - The files of the guides load after the app. Without them the button is hidden and everything else works.
 
 ## 4. Counting a kit
@@ -564,7 +580,24 @@ The equipment lead and the admin open "כמויות תקן" from הפלוגה. F
 - The phone that saved uses the new standards at once, and only the lists of the checks change on it. Other phones get them as they get new lists. A report is compared with the standard on the phone that made it, and carries that standard.
 - The standards of the drugs are not here. They stay in the admin's screen.
 
-## 5. Storage mode
+## 5. Counting the storage room
+
+The equipment lead counts how many there are, because nobody knows the numbers and only the total matters. It needs a receiver that keeps who holds each number (`cfg.holds`), and is the same by teams and by platoons.
+
+1. **What should be there** is what the company has without what is registered to people. Of an אר״ן bag only the drugs count. By platoons, exchange boxes that are in ambulances are left out. "ספירת המחסן" has a card for each type with the three numbers, and היום shows how many were counted of all.
+2. The list comes from `leadCount` and is kept in `stock`, without the names of holders, so the count works with no reception after it was once opened with it. When it is old the screen says from when. Before the first answer nothing can be counted there, because what people have is not known.
+3. **An open kit** is counted by what is in it, one at a time, as "פתוח 1", "פתוח 2". The card opens empty, with no batches or expiries from before, because nothing says which kit it was last time.
+4. **Closed kits** ("בפלומבה או בשקית") are counted together: how many, the earliest expiry, and a batch or seal number that is optional. Those with another expiry are saved separately. Each becomes its own report, all at standard, with "דיווח מרוכז" in the reason. A type that is always closed offers this first.
+5. **The numbers.** Each kit that was counted gets a free number by itself, and it is not shown. A number registered to a person is never used, and one that someone is counting now, or that a person who is not registered counted, comes last. High numbers are used first, because the receiver gives people the lowest. Before saving, the phone asks the sheet again for up to 4 seconds, and uses another number if this one was taken, also in a correction. The place is always the storage room and is not asked.
+6. What was counted since counting was opened is listed, with what is wrong in it and who counted it. "לספור שוב" opens one again. "תיקון" changes how many closed ones there are. What was counted by mistake is reported with quantity 0 and "תיקון: לא נמצא במחסן", and then counts as not counted. What another phone counted is listed as "נספר בטלפון אחר", because the sheet does not say whether it was open, and one in which everything is 0 is taken as such a mistake.
+7. **More than expected.** Nobody can save more than what should be there. "יש כאן יותר ממה שרשום" lists who has such a kit, first those who have not counted it. "הוחזרה", after a question, releases it (`leadFree`), and then one more should be there. If it is nobody's, the company has more than the lists say, and only the admin can change that.
+8. A type with a single kit opens its count directly, filled in from the last one, with its place, and counts as counted wherever it is.
+9. A count begun by number, before version 52 or by the admin, goes on under its own number and place.
+10. **A person who takes a kit later** may get a number that was counted in the storage room. That count is not theirs: they are among those who did not count until they do, and nothing is filled in from it on their phone. So a count that the admin makes of a person's kit has to name the place where it is, and not the storage room.
+
+### By number
+
+With a receiver that does not keep the holders, and for the admin under "לפי מספר ערכה (למנהל)":
 
 - A kit type with a single kit opens the detailed count directly.
 - For other types, the equipment lead marks any number of kits and reports them together as "all at standard, sealed kits intact".
@@ -588,7 +621,8 @@ This is the part that must never lose a report.
 8. The app may be open twice on one phone. Before every save and every send, and when the שליחה screen opens, the reports already stored are combined with those in memory, by id and in order of count time, so neither copy erases the other's. A report sent by either copy stays sent. Only a report whose save failed is taken back. What this person carries, and settings, are combined too: the last change of each wins. The rest is not, see gap 3 in section 9.
 9. Handover photos are too big for the first copy. They are kept only in IndexedDB, each under `photo:` and its id, and stored before the handover's report. If they cannot be stored, the handover is not saved. A photo is removed when the receiver returns its id, or after a day if the sheet does not have its handover.
 10. Signatures are part of the report until it is marked as sent, and are then removed from the phone. A handover is marked as sent only when the receiver returns its id in `hands` too.
-11. Changing the storage key or the shape of the data needs a migration, because phones may hold unsent reports.
+11. The last list for counting the storage room is kept in `stock`, and replaced by each new answer. A new activation forgets it.
+12. Changing the storage key or the shape of the data needs a migration, because phones may hold unsent reports.
 
 ## 7. Sending
 
@@ -767,8 +801,10 @@ None is fixed here, because each changes what soldiers see or how the receiver b
 18. **A phone that already has the expiries of a check keeps them** when someone gives the check to another ambulance by hand in the sheet.
 19. **A count that is opened again on another day seems to start over in the summary**, until the lead chooses the first day in "נספר מיום". A plan that was just saved also counts as if it had opened on its last day.
 20. **After the lead changes the number of a box, `סמים` and `סיכום סמים` keep the old number's quantity** until the next daily check and the next count of the storage room. The summary in הפלוגה is right at once.
-21. **A phone that is set up with one company has no button for moving to another.** Its soldier needs the app's data cleared, after everything was sent.
-22. **The codes of an added company cannot be replaced in the app.** That needs the script's properties, by hand.
+21. **A count of the storage room with no reception can use a number that was given elsewhere since the phone last heard from the sheet**, to a person or by another lead. Then only the newer count of that number stays in `סמים`. Until the person counts, they are shown as not counted, and one kit is missing from the storage room and has to be counted again. With reception the phone asks before it saves.
+22. **Some screens of the lead still show numbers**: "לפי מספר" in "מי מחזיק מה", the page that sums up the count, and the check of the storage room.
+23. **A phone that is set up with one company has no button for moving to another.** Its soldier needs the app's data cleared, after everything was sent.
+24. **The codes of an added company cannot be replaced in the app.** That needs the script's properties, by hand.
 
 ## 10. Planned, not built
 
@@ -863,3 +899,7 @@ Any change to saving or sending also needs these steps on a real iPhone (Safari,
 73. Turn on the phone's dark mode, and on an iPhone also larger text. Expect every state, number and button to be readable on היום, in the count and in the daily check, with the main button above the bottom bar of the phone.
 74. In airplane mode begin a daily check and a weekly check of one kit, close the app fully and open it. Expect a card for each on היום, and the same answers after "להמשיך בדיקה".
 75. As a medic open the daily check, press "לבנה אחרת", choose an ambulance there and go on. Press "כן, עברתי". In `מי מחזיק מה` expect the same number with the new place. In הגדרות choose "לילה", close the app and open it, and expect the dark colors also when the phone is in its light mode.
+76. Go from version 51 to this version on the phone of a senior medic who has a vest and a bag, with one report waiting. Expect "הווסט שלי" and "הסמים של תיק אר״ן" in the count with no number, and the report sent with the same number as before.
+77. On two phones set up two medics with "יש לי ווסט". On the first press "החזרתי את הווסט למחסן" and confirm. Then on the first press "קיבלתי ווסט ממישהו" and choose the second. Expect the second phone to have nothing when it is next opened, and only the first in `מי מחזיק מה`.
+78. As the lead open "ספירת המחסן" with reception. Close the app, turn on airplane mode and open it again. Count one open vest and two closed ones, close the app fully, open it and turn reception on. Expect three counts in `ספירות`, no number of a person among them, and the same quantities on the screen.
+79. Press "יש כאן יותר ממה שרשום", then "הוחזרה" for someone. Expect one more that should be there, and the message on that person's phone.

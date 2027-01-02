@@ -7,6 +7,15 @@ Changes soldiers will notice, newest first. The version is at the bottom of the 
 - Nothing changes for soldiers. The app can now serve several companies at once: the access code decides which company a phone belongs to, and each has its own sheet.
 - Medical equipment officers have screens of their own, opened by a personal code. They call up companies, record what each signed for from its emergency store, add signatures later for people who arrive late, and see how far each company is today.
 
+## Version 52
+
+- Equipment lead: the storage room is counted by quantity. "ספירת המחסן" shows, for each type, how many the company has, how many are registered to people and how many should be in the storage room. Kit numbers are no longer needed there.
+- An open vest is counted by what is in it, one after the other. Closed ones ("בפלומבה או בשקית") are counted together, by quantity and earliest expiry.
+- "יש כאן יותר ממה שרשום" shows who has such a kit, and one tap registers that it came back.
+- By platoons, without signatures on the screen: a medic has "הווסט שלי", and a senior medic has "הווסט שלי" and "הסמים של תיק אר״ן". Nobody has to know a kit number. The bag itself and its equipment belong to the ambulance.
+- "החלפה בלבנה" under the count: "קיבלתי", "מסרתי" and "החזרתי למחסן". Receiving asks only from whom.
+- The guides explain the new screens. The films of the medic, the senior medic and the lead showed kit numbers and were taken out until they are made again.
+
 ## Version 51
 
 - The guide of each role has a short film with narration. "לצפייה בסרטון" on its first step plays it. It needs reception, and the pictures go on working without it.

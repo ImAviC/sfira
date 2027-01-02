@@ -125,7 +125,7 @@ test('counting the same kit twice on one phone gives no notice', async ({ phone,
 
 test('kits marked together in storage mode are named in the notice', async ({ phone, receiver }) => {
   receiver.log.push(theirs('x', 'נועם', HOUR, 3));
-  await phone.start({ role: 'q', kits: {} });
+  await phone.start({ role: 'q', kits: {}, byNumber: true });
   await phone.page.click('.tbtn[data-k="medic"]');
   await phone.page.click('#ch button[data-i="1"]');
   await expect(phone.page.locator('#bo')).toBeHidden();

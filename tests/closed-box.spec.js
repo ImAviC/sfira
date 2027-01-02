@@ -5,7 +5,7 @@ const NOTE = 'לבקש ארגז חדש במקום הדמה';
 function closeBox(receiver) { const c = structuredClone(receiver.config); c.kits.tisp.groups[0].closed = NOTE; receiver.config = c; }
 /** Opens the box's count from the storage screen, where it can be sent alone. @param {object} phone @returns {object} Locator of its card. */
 async function openAlone(phone) {
-  await phone.start({ role: 'q', kits: {} });
+  await phone.start({ role: 'q', kits: {}, byNumber: true });
   await phone.page.click('.tbtn[data-k="tisp"]');
   await phone.page.click('#ch button[data-i="3"]');
   await phone.page.click('#one');

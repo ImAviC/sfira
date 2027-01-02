@@ -1,6 +1,6 @@
 const { test, expect, month } = require('./support/app');
 
-test.beforeEach(async ({ phone }) => { await phone.start({ role: 'q', kits: {} }); });
+test.beforeEach(async ({ phone }) => { await phone.start({ role: 'q', kits: {}, byNumber: true }); });
 
 test('several kits are reported from storage in one press', async ({ phone, receiver }) => {
   await phone.page.click('.tbtn[data-k="medic"]');

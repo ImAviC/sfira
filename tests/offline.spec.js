@@ -143,7 +143,7 @@ test('"arrived" appears only after the sheet confirms, and a second send does no
 
 test('a long queue is sent in batches of 40 with nothing lost', async ({ phone, receiver }) => {
   receiver.config.kits.medic.n = 45;
-  await phone.start({ role: 'q', kits: {} });
+  await phone.start({ role: 'q', kits: {}, byNumber: true });
   await phone.readyForOffline();
   await phone.airplane(true);
   await phone.page.click('.tbtn[data-k="medic"]');

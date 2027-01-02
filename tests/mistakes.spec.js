@@ -4,7 +4,7 @@ const { test, expect, month, STORE } = require('./support/app');
 const sent = async (receiver, n = 1) => { await expect.poll(() => receiver.log.length).toBe(n); return receiver.log.at(-1); };
 /** Opens the kit that holds several sealed packs, and fills in its expiry. @param {object} phone */
 async function openPacks(phone) {
-  await phone.start({ role: 'q', kits: {} });
+  await phone.start({ role: 'q', kits: {}, byNumber: true });
   await phone.page.click('.tbtn[data-k="box"]');
   await phone.page.fill('.sexp', month(24));
 }
@@ -122,7 +122,7 @@ test('a reason typed before the quantity was corrected is not sent', async ({ ph
 
 for (const [title, offset, status, note] of [['a past', -1, 'פג תוקף', 'פג תוקף'], ['a near', 3, 'תקין', 'תוקף קרוב']]) {
   test(`${title} expiry of kits reported together is marked and needs no reason`, async ({ phone, receiver }) => {
-    await phone.start({ role: 'q', kits: {} });
+    await phone.start({ role: 'q', kits: {}, byNumber: true });
     await phone.page.click('.tbtn[data-k="medic"]');
     await phone.page.click('#ch button[data-i="3"]');
     await phone.page.fill('#be', month(offset));
@@ -156,7 +156,7 @@ test('a new main place applies to an unfinished count too', async ({ phone }) =>
 });
 
 test('a place just chosen in storage mode applies to the detailed count', async ({ phone, receiver }) => {
-  await phone.start({ role: 'q', kits: {} });
+  await phone.start({ role: 'q', kits: {}, byNumber: true });
   await phone.page.click('.tbtn[data-k="medic"]');
   await phone.page.click('#ch button[data-i="3"]');
   await phone.page.fill('#be', month(24));
@@ -169,7 +169,7 @@ test('a place just chosen in storage mode applies to the detailed count', async 
 });
 
 test('a place just chosen wins over an unfinished count, also after starting again', async ({ phone }) => {
-  await phone.start({ role: 'q', kits: {} });
+  await phone.start({ role: 'q', kits: {}, byNumber: true });
   await phone.page.click('.tbtn[data-k="medic"]');
   await phone.page.click('#ch button[data-i="3"]');
   await phone.page.click('#one');

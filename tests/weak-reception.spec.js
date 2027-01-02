@@ -15,7 +15,7 @@ async function countAgain(phone) {
  */
 async function waitingReports(phone, receiver, n) {
   receiver.config.kits.medic.n = n;
-  await phone.start({ role: 'q', kits: {} });
+  await phone.start({ role: 'q', kits: {}, byNumber: true });
   await phone.readyForOffline();
   await phone.airplane(true);
   await phone.page.click('.tbtn[data-k="medic"]');
